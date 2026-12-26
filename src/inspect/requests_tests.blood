@@ -69,7 +69,7 @@ test "jumps to the ends and pages" {
     press(mut s, 'g')
     assert s.requests.selected == 0
     press(mut s, terminal.KEY_PAGE_DOWN)
-    assert s.requests.selected == list_rows(s.screen_rows)
+    assert s.requests.selected == list_rows(s.screen_rows, true)
 }
 
 test "keeps the selection visible while scrolling" {
@@ -112,7 +112,7 @@ test "pages by the height of the last frame" {
 
     observe(mut s, 80, 60)
     press(mut s, terminal.KEY_PAGE_DOWN)
-    assert s.requests.selected == list_rows(60)
+    assert s.requests.selected == list_rows(60, true)
 }
 
 test "tracks resize events for paging" {
@@ -120,9 +120,12 @@ test "tracks resize events for paging" {
 
     assert on_key(mut s, terminal.Event.Resize { cols: 120, rows: 60, width: 0, height: 0, inband: false }) == .Redraw
     assert s.screen_rows == 60
+    assert s.screen_cols == 120
 
+    // With the pane showing PgDn scrolls it; hide it to page the list.
+    s.detail_hidden = true
     press(mut s, terminal.KEY_PAGE_DOWN)
-    assert s.requests.selected == list_rows(60)
+    assert s.requests.selected == list_rows(60, true)
 }
 
 test "selects a request with a click" {
@@ -209,15 +212,12 @@ test "shows redacted paths in the list and the pane" {
 
     s.tab = .Requests
 
-    let app = tui.TestApp.new<Msg>(120, 24)
+    // The list cuts the path short beside the pane; the pane shows it whole.
+    let app = tui.TestApp.new<Msg>(160, 24)
 
     app.draw { mut v => draw(s, mut v) }
 
-    assert app.contains("#1    GET     /api/users/:id/orders")
-
-    s.detail_open = true
-    app.draw { mut v => draw(s, mut v) }
-
+    assert app.contains("#1    GET     /api/users/:id/ord")
     assert app.contains("Request #1")
     assert app.contains("  /api/users/:id/orders")
     assert !app.contains("shop.example.com")
@@ -235,6 +235,7 @@ test "shows the Decoded column only on wide terminals" {
 
     let wide = tui.TestApp.new<Msg>(120, 24)
 
+    s.detail_hidden = true
     wide.draw { mut v => draw(s, mut v) }
     assert wide.row(3).contains("Decoded")
 }

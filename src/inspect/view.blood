@@ -22,7 +22,9 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
             }
         }
 
-        tui.kit.key_hints(mut v, "keys", key_hints(s.tab, s.detail_open))
+        let cols = v.width()
+
+        tui.kit.key_hints(mut v, "keys", key_hints(s.tab, is_split(cols), pane_visible(s, cols)))
     }
 }
 
@@ -45,11 +47,12 @@ priv fn tab_items() -> Vec<tui.kit.TabItem> {
 }
 
 /// Navigation first, then keys for the active view, then quit or close;
-/// short enough for an 80-column terminal.
-priv fn key_hints(tab: Tab, detail_open: bool) -> Vec<tui.kit.KeyHint> {
+/// short enough for an 80-column terminal. split says the pane sits beside
+/// the list; pane says it shows.
+priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
     let hints: Vec<tui.kit.KeyHint> = [tui.kit.KeyHint { key: "Tab/Shift+Tab", label: "views" }]
 
-    if tab == .Requests && detail_open {
+    if tab == .Requests && pane && !split {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
         hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "scroll details" })
         hints.push(tui.kit.KeyHint { key: "Esc", label: "close details" })
@@ -58,7 +61,17 @@ priv fn key_hints(tab: Tab, detail_open: bool) -> Vec<tui.kit.KeyHint> {
 
     hints.push(tui.kit.KeyHint { key: "1-4", label: "jump" })
 
-    if tab == .Requests {
+    if tab == .Requests && split {
+        hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
+
+        if pane {
+            hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "scroll details" })
+            hints.push(tui.kit.KeyHint { key: "Enter", label: "hide details" })
+        } else {
+            hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
+            hints.push(tui.kit.KeyHint { key: "Enter", label: "show details" })
+        }
+    } else if tab == .Requests {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
         hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
         hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })

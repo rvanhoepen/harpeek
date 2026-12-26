@@ -46,8 +46,10 @@ pub struct State {
     pub tab: Tab = .Overview,
     /// Selection and scroll position in the Requests view.
     pub requests: tui.kit.TableState = tui.kit.TableState {},
-    /// Whether the details pane is open in the Requests view.
+    /// Narrow terminals: whether the details pane covers the list (Enter).
     pub detail_open: bool = false,
+    /// Wide terminals: whether the user hid the pane, shown by default (Enter).
+    pub detail_hidden: bool = false,
     /// First pane line shown; kept while the selection moves, so a section
     /// stays in view when stepping through requests. Clamped when drawn.
     pub detail_scroll: u64 = 0,
@@ -78,15 +80,15 @@ pub fn update(mut s: State, msg: Msg) -> tui.Action {
             .Redraw
         },
         .Select { index } => {
-            s.requests.select(index, s.report.requests.len(), list_rows(s.screen_rows))
+            s.requests.select(index, s.report.requests.len(), list_rows(s.screen_rows, !pane_visible(s, s.screen_cols)))
             .Redraw
         },
     }
 }
 
 /// Global keys: Tab / Shift+Tab cycle views, 1-4 jump, q / Esc quit.
-/// Other keys go to the active view. With the details pane open, q / Esc
-/// close it first.
+/// Other keys go to the active view. When the details pane covers the list
+/// (narrow terminals), q / Esc close it first.
 pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
     if ev is .Resize { cols, rows, .. } {
         s.screen_cols = std.num.min(cols, 65535).to_u16()
@@ -95,7 +97,7 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
     }
 
     if tui.matches_chord(tui.chord('q', 0), ev) || tui.matches_chord(tui.chord(terminal.KEY_ESCAPE, 0), ev) {
-        if s.tab == .Requests && s.detail_open {
+        if s.tab == .Requests && !is_split(s.screen_cols) && s.detail_open {
             s.detail_open = false
             return .Redraw
         }

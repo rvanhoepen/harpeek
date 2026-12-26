@@ -382,13 +382,18 @@ Rules:
 - The Path column takes the width left over and keeps at least 14 cells;
   the other columns join in priority order (duration, transferred, type,
   origin, decoded) while they fit the list's width.
-- A one-line summary under the list shows what the columns leave out
-  (protocol, priority, TTFB, connection, CDN verdict, flags).
-- Enter opens the details pane: beside the list from 100 columns (up to
-  60 cells, 45% of the width), over it below that. ↑/↓ keep moving the
-  selection and the pane follows; PgUp/PgDn scroll the pane; Esc or q close
-  it before they quit. The pane stays open across view switches, and its
-  scroll position is kept while the selection moves, clamped when drawn.
+- From 100 columns the details pane shows beside the list by default (up
+  to 60 cells, 45% of the width, behind a vertical line with two cells of
+  space on each side); Enter hides and shows it, and q / Esc quit at once.
+  Below 100 columns Enter opens the pane over the list, and Esc or q close
+  it before they quit. The two choices are kept apart across resizes.
+- While the pane shows, ↑/↓ keep moving the selection and the pane
+  follows, and PgUp/PgDn scroll the pane. It stays as it was across view
+  switches, and its scroll position is kept while the selection moves,
+  clamped when drawn.
+- When the pane is hidden, a one-line summary under the list shows what
+  the columns leave out (protocol, priority, TTFB, connection, CDN
+  verdict, flags); with the pane showing, the list takes those rows.
 - The pane is built as lines of styled spans (`inspect/detail.blood`) and
   draws a slice of them, so its scroll range is exact and its content is
   tested as text.
@@ -409,7 +414,8 @@ Steps, each a separate commit:
    placeholders.
 2. **Requests view.** *(done)* A scrollable list of every entry (#, method, path,
    status, type, origin, decoded, transferred, duration) with ↑/↓, j/k,
-   PgUp/PgDn, Home/End, a one-line summary, and an Enter details pane
+   PgUp/PgDn, Home/End, a details pane (shown beside the list on wide
+   terminals, opened with Enter on narrow ones) or a one-line summary
    (request facts, timing bar and phases, sizes and compression, cache
    headers, connection, findings).
 3. **Waterfall view.** One bar per request on the request-window time axis,

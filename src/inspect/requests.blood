@@ -24,14 +24,26 @@ priv fn content_rows(screen_rows: u16) -> u64 {
     }
 }
 
-/// Request rows that fit on a screen of the given height.
-priv fn list_rows(screen_rows: u16) -> u64 {
+/// Request rows that fit on a screen of the given height; without the
+/// summary line only the column titles take a row.
+priv fn list_rows(screen_rows: u16, summary: bool) -> u64 {
     let content = content_rows(screen_rows)
+    let extra: u64 = if summary { LIST_EXTRA_ROWS.to_u64() } else { 1 }
 
-    if content > LIST_EXTRA_ROWS.to_u64() {
-        content - LIST_EXTRA_ROWS.to_u64()
+    if content > extra {
+        content - extra
     } else {
         1
+    }
+}
+
+/// Whether the details pane shows: by default beside the list on wide
+/// terminals, only after Enter on narrow ones, where it covers the list.
+priv fn pane_visible(s: State, screen_cols: u16) -> bool {
+    if is_split(screen_cols) {
+        !s.detail_hidden
+    } else {
+        s.detail_open
     }
 }
 
@@ -177,8 +189,8 @@ priv fn is_capture_text(field: Field) -> bool {
     field == .Method || field == .Path
 }
 
-/// Keys of the Requests view. Enter opens and closes the pane; while it is
-/// open PgUp/PgDn scroll it and the other list keys still move the
+/// Keys of the Requests view. Enter shows and hides the pane; while it
+/// shows, PgUp/PgDn scroll it and the other list keys still move the
 /// selection, which the pane follows.
 priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
     let n = s.report.requests.len()
@@ -187,12 +199,19 @@ priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
         return .None
     }
 
+    let visible = pane_visible(s, s.screen_cols)
+
     if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
-        s.detail_open = !s.detail_open
+        if is_split(s.screen_cols) {
+            s.detail_hidden = !s.detail_hidden
+        } else {
+            s.detail_open = !s.detail_open
+        }
+
         return .Redraw
     }
 
-    if s.detail_open {
+    if visible {
         if tui.matches_chord(tui.chord(terminal.KEY_PAGE_DOWN, 0), ev) {
             return scroll_detail(mut s, true)
         }
@@ -202,7 +221,7 @@ priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
         }
     }
 
-    if s.requests.handle_key(ev, n, list_rows(s.screen_rows)) {
+    if s.requests.handle_key(ev, n, list_rows(s.screen_rows, !visible)) {
         .Redraw
     } else {
         .None
@@ -247,14 +266,14 @@ priv fn requests_view(s: State, mut v: tui.View<Msg>) {
     let selected = requests[std.num.min(s.requests.selected, requests.len() - 1)]
     let height = content_rows(screen_rows)
 
-    if !s.detail_open {
-        list_and_summary(s, list_width(screen_cols, false), screen_rows, mut v)
+    if !pane_visible(s, screen_cols) {
+        list_and_summary(s, list_width(screen_cols, false), screen_rows, true, mut v)
     } else if is_split(screen_cols) {
         let line = v.theme().border
 
         v.row(width: .Fill, height: .Fill, gap: SPLIT_GAP.to_u8()) { mut v =>
             v.col(width: .Fill, height: .Fill) { mut v =>
-                list_and_summary(s, list_width(screen_cols, true), screen_rows, mut v)
+                list_and_summary(s, list_width(screen_cols, true), screen_rows, false, mut v)
             }
             v.divider(.{ axis: .Vertical, foreground: line })
             detail_pane(s, selected, .fixed(pane_width(screen_cols)), pane_inner_width(screen_cols), height, mut v)
@@ -264,10 +283,12 @@ priv fn requests_view(s: State, mut v: tui.View<Msg>) {
     }
 }
 
-priv fn list_and_summary(s: State, width: u16, screen_rows: u16, mut v: tui.View<Msg>) {
+/// The request list, then the summary line when asked for (the pane is
+/// hidden, so nothing else shows the selected request).
+priv fn list_and_summary(s: State, width: u16, screen_rows: u16, summary: bool, mut v: tui.View<Msg>) {
     let requests = s.report.requests
     let n = requests.len()
-    let rows = list_rows(screen_rows)
+    let rows = list_rows(screen_rows, summary)
     let st = s.requests
 
     // Keep the selection visible at the real height, whatever on_key assumed.
@@ -312,12 +333,15 @@ priv fn list_and_summary(s: State, width: u16, screen_rows: u16, mut v: tui.View
         }
     }
 
+    if !summary {
+        return
+    }
+
+    let hint = if is_split(v.width()) { "Enter to show details" } else { "Enter for details" }
+
     v.row(width: .Fill, height: .fixed(1), gap: 2) { mut v =>
         v.text(summary_text(requests[st.selected]), width: .Fill)
-
-        if !s.detail_open {
-            v.text("Enter for details", foreground: quiet.foreground, attributes: quiet.attributes)
-        }
+        v.text(hint, foreground: quiet.foreground, attributes: quiet.attributes)
     }
 }
 

@@ -312,3 +312,81 @@ test "sanitizes capture text in the pane" {
 priv fn fields_for(width: u16) -> Vec<Field> {
     [c.field for c in columns(width)]
 }
+
+priv fn wide(mut s: State) {
+    observe(mut s, 120, 40)
+}
+
+test "shows the pane beside the list by default on wide terminals" {
+    let s = detailed()
+    let app = frame(s, 120, 40)
+
+    assert app.row(3).contains("Method")
+    assert app.row(3).contains("Request #1")
+    assert app.contains("Enter hide details")
+    assert app.contains("PgUp/Dn scroll details")
+    assert app.contains("q quit")
+
+    // The pane replaces the summary line.
+    assert !app.contains("#1 · h3")
+}
+
+test "hides and shows the wide pane with Enter" {
+    let s = detailed()
+
+    wide(mut s)
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.detail_hidden
+
+    let hidden = frame(s, 120, 40)
+
+    assert !hidden.contains("Request #1")
+    assert hidden.contains("#1 · h3")
+    assert hidden.contains("Enter to show details")
+    assert hidden.contains("Enter show details")
+    assert hidden.row(3).contains("Decoded")
+
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert frame(s, 120, 40).contains("Request #1")
+}
+
+test "quits from the wide pane with a single q or Esc" {
+    let s = detailed()
+
+    wide(mut s)
+    assert hit(mut s, 'q') == .Quit
+    assert hit(mut s, terminal.KEY_ESCAPE) == .Quit
+}
+
+test "scrolls the wide pane and pages the list once it is hidden" {
+    let s = detailed()
+
+    wide(mut s)
+    observe(mut s, 120, 20)
+    assert hit(mut s, terminal.KEY_PAGE_DOWN) == .Redraw
+    assert s.detail_scroll > 0
+    assert s.requests.selected == 0
+
+    hit(mut s, terminal.KEY_ENTER)
+    hit(mut s, terminal.KEY_PAGE_DOWN)
+    assert s.requests.selected == 1
+}
+
+test "keeps the wide and narrow choices apart across resizes" {
+    let s = detailed()
+
+    // Hidden on the wide screen; the narrow screen starts closed.
+    wide(mut s)
+    hit(mut s, terminal.KEY_ENTER)
+    observe(mut s, 80, 24)
+    assert !frame(s, 80, 24).contains("Request #1")
+
+    // Opened on the narrow screen; the wide screen keeps it hidden.
+    hit(mut s, terminal.KEY_ENTER)
+    assert frame(s, 80, 24).contains("Request #1")
+    assert !frame(s, 120, 40).contains("Request #1")
+}
+
+test "gives the list the summary rows when the pane shows" {
+    assert list_rows(40, false) == list_rows(40, true) + 2
+}
