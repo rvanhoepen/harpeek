@@ -27,8 +27,9 @@ Its output never includes URLs, headers, cookies, page titles or bodies:
 
 ## Install
 
-Harpeek builds from source with the Blood compiler (0.0.23) and Clang 16 or
-newer:
+Harpeek builds from source with the Blood compiler and Clang 16 or newer.
+The compiler version is pinned in `package.blood` (`toolchain: "0.0.23"`);
+`blood` switches to it automatically and offers to download it if needed:
 
 ```sh
 git clone https://github.com/rvanhoepen/harpeek.git

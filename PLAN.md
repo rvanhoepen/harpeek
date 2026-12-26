@@ -474,10 +474,12 @@ Steps, each a separate commit:
   hardware, input size, Blood version and commands.
 - README *(started: install, build, usage, sample output, privacy notes)*:
   add limitations and how to make comparable captures.
-- Pin the Blood toolchain (`blood toolchain use X.Y.Z`) and restrict package
+- Toolchain pinned *(done: `toolchain: "0.0.23"` in `package.blood`; CI
+  reads the pin)*. Upgrade with `blood toolchain use X.Y.Z` and move the
+  `setup-blood` tag in CI with it. Still to do: restrict package
   capabilities to what is used (`caps: [.Env, .Fs, .Stdio]`) once verified.
 - CI *(done: `.github/workflows/ci.yml` runs check, lint, test and build on
-  Linux x86-64 with `setup-blood`, compiler version set in the workflow)*.
+  Linux x86-64 with `setup-blood`, compiler version from the pin)*.
   Still to do: release artifacts with checksums; other platforms only after
   testing their binaries.
 - License *(done: MIT)*.

@@ -21,11 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Installs the compiler and caches it with the fetched packages.
-      # Keep the version in step with the action's tag.
+      # Installs the compiler pinned by `toolchain:` in package.blood and
+      # caches it with the fetched packages. Move the action's tag along
+      # with the pin.
       - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
-        with:
-          version: "0.0.23"
 
       - name: blood check
         run: blood check
