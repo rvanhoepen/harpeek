@@ -1,13 +1,72 @@
 namespace harpeek
 
-pub fn greet() -> str {
-    "hello from harpeek\n"
+const USAGE: str = "Usage: harpeek analyze <file.har>\n"
+
+pub fn main() -> u8 needs {
+  std.sys.Env,
+  std.sys.Fs,
+  std.sys.Stdio,
+} {
+  run_cli(std.os.args())
 }
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(greet())?
+pub fn run_cli(args: Vec<str>) -> u8 needs {
+  std.sys.Fs,
+  std.sys.Stdio,
+} {
+  if args.len() == 1 && args[0] == "--help" {
+    return try {
+      std.sys.Stdio.write_out(USAGE)?
+      0
+    } catch {
+      std.sys.IoError { .. } => 1,
+    }
+  }
+
+  if args.len() != 2 || args[0] != "analyze" {
+    std.sys.Stdio.eprintln(USAGE)
+    return 2
+  }
+
+  try {
+    let source = std.sys.Fs.read_text(args[1])?
+    let har = parse_har(source)?
+    let stats = analyze(har)
+
+    std.sys.Stdio.write_out(render_report(stats))?
+
+    0
+  } catch {
+    std.sys.IoError { .. } => {
+      std.sys.Stdio.eprintln("Error reading file or writing report.")
+      1
+    },
+    std.Malformed { .. } => {
+      std.sys.Stdio.eprintln("File contains invalid UTF-8.")
+      1
+    },
+    std.json.Bad { .. } => {
+      std.sys.Stdio.eprintln("Invalid HAR JSON.")
+      1
+    },
+  }
 }
 
-test "greets" {
-    assert greet() == "hello from harpeek\n"
+test "analyzes a HAR file" {
+  provide {
+    std.sys.MemFs,
+    std.sys.Stdio.Capture
+  } {
+    std.sys.write_text(
+      "/sample.har",
+      r#"{"log":{"entries":[]}}"#
+    )?
+
+    assert run_cli(["analyze", "/sample.har"]) == 0
+
+    let output = std.sys.Stdio.Capture.stdout_text()?
+
+    assert output.contains("Requests: 0")
+    assert output.contains("No latency data available.")
+  }
 }

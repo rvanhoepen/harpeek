@@ -1,0 +1,23 @@
+namespace harpeek
+
+pub fn render_report(stats: Stats) -> str {
+    let output = "Harpeek — Network Analysis\n"
+    output.push("==========================\n\n")
+
+    output.push("Requests: ${stats.total_requests}\n")
+    output.push("Failed:   ${stats.failed_requests}\n")
+
+    if stats.latency is .Some(latency) {
+        output.push("\nLatency\n")
+        output.push("--------------------------\n")
+        output.push("Min:     ${latency.min} ms\n")
+        output.push("Max:     ${latency.max} ms\n")
+        output.push("Mean:    ${latency.mean} ms\n")
+        output.push("Median:  ${latency.median} ms\n")
+        output.push("P95:     ${latency.p95} ms\n")
+    } else {
+        output.push("\nNo latency data available.\n")
+    }
+
+    output
+}
