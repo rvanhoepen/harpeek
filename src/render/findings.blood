@@ -25,8 +25,17 @@ pub fn findings(found: Vec<harpeek.analysis.Finding>, color: bool) -> str {
             .Low => .Muted,
         }
 
-        output.push("${harpeek.fmt.paint("${f.impact.label()} impact", style, color)}: ${f.title}\n")
+        output.push("${harpeek.fmt.paint("${f.impact.label()} impact", style, color)}, ${lowercase_label(f.confidence.label())} confidence: ${f.title}\n")
         output.push("  ${f.description}\n")
+
+        if !f.explanation.is_empty() {
+            output.push("  Why: ${f.explanation}\n")
+        }
+
+        if !f.potential.is_empty() {
+            output.push("  Potential impact: ${f.potential}\n")
+        }
+
         output.push("  Recommendation: ${f.recommendation}\n")
 
         if !f.requests.is_empty() {
@@ -35,6 +44,11 @@ pub fn findings(found: Vec<harpeek.analysis.Finding>, color: bool) -> str {
     }
 
     output
+}
+
+/// "High" -> "high", for labels mid-sentence.
+priv fn lowercase_label(label: str) -> str {
+    if label == "High" { "high" } else if label == "Medium" { "medium" } else { "low" }
 }
 
 /// "#1, #2, #3", or the first ten and "+N more".

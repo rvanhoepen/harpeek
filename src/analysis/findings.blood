@@ -30,6 +30,13 @@ pub const SETUP_MEDIUM_MS: f64 = 300.0
 pub const REVALIDATED_MEDIUM_COUNT: u64 = 5
 pub const REVALIDATED_MEDIUM_MS: f64 = 300.0
 
+/// A server wait this short counts as fast, for estimating savings.
+pub const TTFB_TARGET_MS: f64 = 200.0
+/// Waterfall gaps this tight keep medium confidence; looser ones are low.
+pub const CHAIN_TIGHT_MS: f64 = 20.0
+/// Share of text bytes compression typically saves, for estimates.
+pub const COMPRESSION_SAVING_PERCENT: u64 = 70
+
 /// Oversized resources this many times the threshold are high impact.
 pub const OVERSIZED_HIGH_FACTOR: u64 = 4
 
@@ -56,6 +63,32 @@ priv fn Impact.rank(impact: Impact) -> u64 {
     }
 }
 
+/// How sure the finding is: High when the capture records the fact
+/// directly, lower when it is inferred from timing or a guessed type.
+@derive(Copy, Eq)
+pub enum Confidence {
+    High,
+    Medium,
+    Low,
+}
+
+pub fn Confidence.label(c: Confidence) -> str {
+    match c {
+        .High => "High",
+        .Medium => "Medium",
+        .Low => "Low",
+    }
+}
+
+/// One level less sure, when a finding rests on a guess.
+pub fn Confidence.lowered(c: Confidence) -> Confidence {
+    match c {
+        .High => .Medium,
+        .Medium => .Low,
+        .Low => .Low,
+    }
+}
+
 @derive(Copy, Eq)
 pub enum FindingKind {
     ApiWaterfall,
@@ -79,6 +112,15 @@ pub struct Finding {
     /// One sentence with the numbers behind the finding.
     pub description: str,
     pub recommendation: str,
+    pub confidence: Confidence = .High,
+    /// Why it matters and what the finding rests on.
+    pub explanation: str = "",
+    /// What fixing it could gain, labeled as an estimate, or why there is
+    /// no estimate.
+    pub potential: str = "",
+    /// The estimate behind `potential`; zero when not estimated.
+    pub saving_ms: f64 = 0.0,
+    pub saving_bytes: u64 = 0,
     /// Indices into Report.requests, as evidence; the first is the one to
     /// open. Empty for capture-level findings.
     pub requests: Vec<u64> = [],
@@ -115,6 +157,8 @@ pub fn Finding.all(report: Report) -> Vec<Finding> {
             title: "Cache data unavailable",
             description: "This capture does not record whether requests used the browser cache, so cache findings are unavailable.",
             recommendation: "Export the capture from Chrome DevTools to include cache data.",
+            explanation: "Only Chrome DevTools exports record whether a response came from the memory cache, disk cache or a service worker.",
+            potential: "None; this notes a gap in the data, not a problem in the page.",
         })
     }
 
@@ -148,6 +192,12 @@ priv fn is_api(r: RequestInfo) -> bool {
     }
 
     r.kind == "JSON"
+}
+
+/// True when the request type is a guess from the response, not Chrome's
+/// recorded type.
+priv fn type_guessed(r: RequestInfo) -> bool {
+    r.detail.resource_type.is_empty()
 }
 
 priv fn served_from_cache(o: Origin) -> bool {
@@ -225,6 +275,23 @@ priv fn api_waterfalls(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         let requests = [candidates[k] for k in chain]
         let span = end - (r[requests[0]].start_ms ?? 0.0)
         let impact: Impact = if span >= CHAIN_HIGH_MS { .High } else if span >= CHAIN_MEDIUM_MS { .Medium } else { .Low }
+        let longest: f64 = 0.0
+        let widest_gap: f64 = 0.0
+        let guessed = false
+
+        for k in 0..requests.len() {
+            let q = r[requests[k]]
+
+            longest = std.num.max(longest, q.duration_ms ?? 0.0)
+            guessed = guessed || type_guessed(q)
+
+            if k > 0 {
+                widest_gap = std.num.max(widest_gap, (q.start_ms ?? 0.0) - end_ms(r[requests[k - 1]]))
+            }
+        }
+
+        let tight: Confidence = if widest_gap <= CHAIN_TIGHT_MS { .Medium } else { .Low }
+        let saving = std.num.max(span - longest, 0.0)
 
         found.push(Finding {
             kind: .ApiWaterfall,
@@ -232,6 +299,10 @@ priv fn api_waterfalls(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
             title: "Potential API waterfall",
             description: "${capitalized(count_words(requests.len()))} API requests appear to execute sequentially, consuming ${harpeek.fmt.short_ms(span)} collectively.",
             recommendation: "Investigate whether these requests can execute concurrently.",
+            confidence: if guessed { tight.lowered() } else { tight },
+            explanation: "Each request started within ${harpeek.fmt.short_ms(std.num.max(widest_gap, 0.0))} of the previous one finishing, which suggests it waited for that result. The capture does not record the dependency, so the timing may be a coincidence.",
+            potential: "Running them concurrently could save up to ${harpeek.fmt.short_ms(saving)} (estimate: the chain minus its longest request).",
+            saving_ms: saving,
             requests,
             cost_ms: span,
         })
@@ -296,6 +367,11 @@ priv fn redundant(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
                 title: "Redundant network activity",
                 description: "The same GET endpoint was requested $times$within.",
                 recommendation: "Investigate request deduplication or shared client-side state.",
+                confidence: if window.is_some() { .Medium } else { .Low },
+                explanation: "Each repeat that the browser cache did not serve cost a full round trip for the same URL. Whether every request was needed depends on the app, which the capture cannot show.",
+                potential: "Removing the repeats could save up to ${harpeek.fmt.short_ms(cost)} of request time and ${harpeek.fmt.short_bytes(bytes)} of transfer (estimate: the repeats' own cost).",
+                saving_ms: cost,
+                saving_bytes: bytes,
                 requests,
                 cost_ms: cost,
                 cost_bytes: bytes,
@@ -307,6 +383,9 @@ priv fn redundant(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
                 title: "Repeated requests served from cache",
                 description: "The same GET endpoint was requested $times$within; the repeats came from the browser cache.",
                 recommendation: "Usually cheap, but check whether every request is needed.",
+                confidence: if window.is_some() { .Medium } else { .Low },
+                explanation: "Cache hits cost almost no network time, but each repeat still runs the request and its handling code in the page.",
+                potential: "Small, since the repeats did not use the network.",
                 requests,
             })
         }
@@ -314,6 +393,16 @@ priv fn redundant(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
 }
 
 // Compression ---------------------------------------------------------------
+
+priv const UNCOMPRESSED_WHY: str = "The response is text from the network with no Content-Encoding header, so every byte crossed the wire as is. Text usually compresses well."
+
+priv fn compression_saving(body: u64) -> u64 {
+    body * COMPRESSION_SAVING_PERCENT / 100
+}
+
+priv fn compression_potential(body: u64) -> str {
+    "Compression could save about ${harpeek.fmt.short_bytes(compression_saving(body))} of transfer (estimate: text typically shrinks by ${COMPRESSION_SAVING_PERCENT}% or more)."
+}
 
 priv fn uncompressed(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
     let small: Vec<u64> = []
@@ -333,6 +422,10 @@ priv fn uncompressed(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
                 title: "Large uncompressed resource",
                 description: "${capitalized(a_or_an(harpeek.fmt.short_bytes(body)))} ${harpeek.fmt.short_bytes(body)} ${resource_noun(r[i].kind)} was transferred without observed compression.",
                 recommendation: "Review Brotli or gzip configuration.",
+                confidence: if r[i].detail.mime.is_empty() { .Medium } else { .High },
+                explanation: UNCOMPRESSED_WHY,
+                potential: compression_potential(body),
+                saving_bytes: compression_saving(body),
                 requests: [i],
                 cost_bytes: body,
             })
@@ -358,6 +451,9 @@ priv fn uncompressed(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         title: "Uncompressed text",
         description: "${capitalized(what)} transferred without observed compression.",
         recommendation: "Review Brotli or gzip configuration.",
+        explanation: UNCOMPRESSED_WHY,
+        potential: compression_potential(small_bytes),
+        saving_bytes: compression_saving(small_bytes),
         requests: small,
         cost_bytes: small_bytes,
     })
@@ -383,6 +479,10 @@ priv fn slow_server(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
                 title: "Slow server response",
                 description: "The main document waited ${harpeek.fmt.short_ms(wait)} for its first byte (TTFB).",
                 recommendation: "Check server processing, caching and redirects for the main document; everything else waits on it.",
+                confidence: if t.is_empty() { .Medium } else { .High },
+                explanation: "Time to first byte is the recorded wait after the request was sent, so it points at the server rather than the network. The browser cannot parse the page or request its resources until it arrives.",
+                potential: "Getting it to ${harpeek.fmt.short_ms(TTFB_TARGET_MS)} would save about ${harpeek.fmt.short_ms(wait - TTFB_TARGET_MS)} on every load (estimate).",
+                saving_ms: wait - TTFB_TARGET_MS,
                 requests: [i],
                 cost_ms: wait,
             })
@@ -395,14 +495,18 @@ priv fn slow_server(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
     let slow: Vec<u64> = []
     let total: f64 = 0.0
     let slowest: f64 = 0.0
+    let guessed = false
 
     for i in 0..r.len() {
         if is_api(r[i]) && r[i].timings.wait >= API_TTFB_SLOW_MS {
             slow.push(i)
             total += r[i].timings.wait
             slowest = std.num.max(slowest, r[i].timings.wait)
+            guessed = guessed || type_guessed(r[i])
         }
     }
+
+    let saving = total - TTFB_TARGET_MS * slow.len().to_f64()
 
     if slow.is_empty() {
         return
@@ -420,6 +524,10 @@ priv fn slow_server(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         title: "Slow API responses",
         description,
         recommendation: "Profile these endpoints on the server, or cache their responses.",
+        confidence: if guessed { .Medium } else { .High },
+        explanation: "Wait is the recorded time between sending the request and the first byte back, so it points at server work rather than the network.",
+        potential: "Getting each to ${harpeek.fmt.short_ms(TTFB_TARGET_MS)} would save about ${harpeek.fmt.short_ms(saving)} of server wait (estimate; requests that overlap save less).",
+        saving_ms: saving,
         requests: slow,
         cost_ms: total,
     })
@@ -452,6 +560,8 @@ priv fn connection_setup(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         title: "Connection setup cost",
         description: "$what spent ${harpeek.fmt.short_ms(total)} combined on DNS, TCP and TLS setup.",
         recommendation: "Reduce the number of origins, reuse connections, or preconnect to critical origins.",
+        explanation: "Every new connection pays for DNS, TCP and TLS before its first request can be sent; requests on a reused connection skip it.",
+        potential: "Not estimated, since some connections are needed and preconnecting hides setup behind other work rather than removing it.",
         requests: opened,
         cost_ms: total,
     })
@@ -482,6 +592,9 @@ priv fn revalidated(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         title: "Revalidated requests",
         description: "$what revalidated with the server (304), adding ${harpeek.fmt.short_ms(total)} of round trips.",
         recommendation: "Give versioned assets a long max-age (and immutable) so browsers skip the round trip.",
+        explanation: "A 304 means the browser had a copy but had to ask the server whether it was still valid. A fresh cache entry would have skipped the request.",
+        potential: "Longer caching could save up to ${harpeek.fmt.short_ms(total)} of round trips on repeat visits (estimate: their recorded time).",
+        saving_ms: total,
         requests: hits,
         cost_ms: total,
     })
@@ -525,6 +638,12 @@ priv fn large_resources(mut found: Vec<Finding>, r: Vec<RequestInfo>, options: O
                 "Remove unused rules, or inline critical CSS and load the rest later."
             } else {
                 "Check whether all of it is needed up front."
+            },
+            explanation: "Decoded size is what the browser has to parse, run or decode after the download. Large resources delay rendering and use memory, even when they transfer compressed.",
+            potential: if kind == "Images" {
+                "Not estimated, since the capture does not show the dimensions needed; modern formats and right-sized images are often much smaller."
+            } else {
+                "Not estimated, since it depends on how much is needed up front, which the capture cannot show."
             },
             requests,
             cost_bytes: size,
@@ -597,6 +716,8 @@ priv fn failures(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         title: "Failed requests",
         description,
         recommendation: "Check the failing endpoints; failed requests waste time and can break features.",
+        explanation: "The capture records each failure directly: no response, a browser network error, or an HTTP error status.",
+        potential: "Not estimated, since the cost depends on what each request was for.",
         requests: failed,
     })
 }
@@ -652,6 +773,8 @@ priv fn slow_requests(mut found: Vec<Finding>, r: Vec<RequestInfo>, options: Opt
         title: "Slow requests",
         description,
         recommendation: "Open each one to see whether server wait (TTFB) or download time dominates.",
+        explanation: "Duration covers the whole request, from queueing to the last byte, so it does not say by itself which phase was slow.",
+        potential: "Not estimated, since it depends on which phase dominates.",
         requests: slow,
         cost_ms: slowest,
     })

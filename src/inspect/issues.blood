@@ -8,19 +8,119 @@ namespace harpeek.inspect
 priv const FINDING_IMPACT: u16 = 8
 priv const FINDING_COUNT: u16 = 12
 priv const FINDING_COST: u16 = 10
-// Evidence requests shown at once in the panel.
-priv const EVIDENCE_ROWS: u16 = 3
-// The panel: title and rule (2), description (2), recommendation (2),
-// evidence rows.
-priv const FINDING_PANEL_ROWS: u16 = 6 + EVIDENCE_ROWS
+// Evidence requests shown at once in the panel, at most.
+priv const EVIDENCE_ROWS: u64 = 3
+// Finding rows kept visible above the panel, at least.
+priv const MIN_FINDING_ROWS: u64 = 3
+// The panel's title and rule.
+priv const PANEL_CHROME_ROWS: u64 = 2
+// The panel's border and padding on each side.
+priv const PANEL_INSET: u64 = 2
 
-/// Finding rows that fit: the content area less the column titles, the gap
-/// and the panel.
-priv fn finding_rows(screen_rows: u16) -> u64 {
+/// Rows `text` takes when word-wrapped to `width` cells.
+priv fn wrapped_rows(text: str, width: u64) -> u64 {
+    let bytes: [u8] = text
+    let w = std.num.max(width, 1)
+    let rows: u64 = 1
+    let line: u64 = 0
+    let word: u64 = 0
+
+    for k in 0..bytes.len() + 1 {
+        let b: u8 = if k < bytes.len() { bytes[k] } else { ' ' }
+
+        if b != ' ' {
+            if b & 0xC0 != 0x80 {
+                word += 1
+            }
+
+            continue
+        }
+
+        if word == 0 {
+            continue
+        }
+
+        if line == 0 {
+            line = word
+        } else if line + 1 + word <= w {
+            line += 1 + word
+        } else {
+            rows += 1
+            line = word
+        }
+
+        while line > w {
+            rows += 1
+            line -= w
+        }
+
+        word = 0
+    }
+
+    rows
+}
+
+/// The panel's text blocks, in display order.
+priv fn panel_texts(f: harpeek.analysis.Finding) -> Vec<str> {
+    [
+        f.description.clone(),
+        "Why: ${f.explanation}",
+        "Potential impact: ${f.potential}",
+        "Recommendation: ${f.recommendation}",
+    ]
+}
+
+priv fn text_rows(f: harpeek.analysis.Finding, cols: u16) -> u64 {
+    let width = if cols.to_u64() > PANEL_INSET * 2 { cols.to_u64() - PANEL_INSET * 2 } else { 1 }
+    let rows: u64 = 0
+
+    for t in panel_texts(f) {
+        rows += wrapped_rows(t, width)
+    }
+
+    rows
+}
+
+priv fn evidence_rows_of(f: harpeek.analysis.Finding) -> u64 {
+    std.num.max(std.num.min(f.requests.len(), EVIDENCE_ROWS), 1)
+}
+
+/// Panel and list sizes for the screen. The panel fits the tallest
+/// finding, so the list keeps its height while the selection moves; on
+/// short screens evidence shrinks to one row, then the text is cut.
+@derive(Copy)
+priv struct IssuesLayout {
+    list: u64,
+    panel: u64,
+    evidence: u64,
+}
+
+priv fn issues_layout(s: State, cols: u16, screen_rows: u16) -> IssuesLayout {
     let content = content_rows(screen_rows)
-    let used = (FINDING_PANEL_ROWS + 2).to_u64()
+    let text: u64 = 0
+    let evidence: u64 = 1
 
-    if content > used { content - used } else { 1 }
+    for f in s.findings {
+        text = std.num.max(text, text_rows(f, cols))
+        evidence = std.num.max(evidence, evidence_rows_of(f))
+    }
+
+    // The column titles and the gap above the panel.
+    let room = if content > MIN_FINDING_ROWS + 2 { content - MIN_FINDING_ROWS - 2 } else { 0 }
+
+    if PANEL_CHROME_ROWS + text + evidence > room {
+        evidence = 1
+    }
+
+    let panel = std.num.min(PANEL_CHROME_ROWS + text + evidence, std.num.max(room, PANEL_CHROME_ROWS + 1))
+    let list = if content > panel + 2 { content - panel - 2 } else { 1 }
+
+    IssuesLayout { list, panel, evidence }
+}
+
+/// Finding rows that fit beside the panel.
+priv fn finding_rows(s: State) -> u64 {
+    issues_layout(s, s.screen_cols, s.screen_rows).list
 }
 
 priv fn impact_tone(impact: harpeek.analysis.Impact) -> Tone {
@@ -101,9 +201,7 @@ priv const ISSUE_NUMBER: u16 = 5
 priv const ISSUE_METHOD: u16 = 7
 
 /// The first evidence row shown, keeping `chosen` in view.
-priv fn evidence_window(chosen: u64, count: u64) -> u64 {
-    let rows = EVIDENCE_ROWS.to_u64()
-
+priv fn evidence_window(chosen: u64, count: u64, rows: u64) -> u64 {
     if count <= rows || chosen < rows {
         0
     } else {
@@ -111,28 +209,34 @@ priv fn evidence_window(chosen: u64, count: u64) -> u64 {
     }
 }
 
-priv fn finding_panel(s: State, f: harpeek.analysis.Finding, mut v: tui.View<Msg>) {
+priv fn finding_panel(s: State, f: harpeek.analysis.Finding, layout: IssuesLayout, mut v: tui.View<Msg>) {
     let n = f.requests.len()
     let chosen = std.num.min(s.evidence, if n > 0 { n - 1 } else { 0 })
     let title = if n > 1 {
-        "${f.impact.label()} impact · ${f.title} · request ${chosen + 1} of $n"
+        "${f.impact.label()} impact · ${f.confidence.label()} confidence · ${f.title} · request ${chosen + 1} of $n"
     } else {
-        "${f.impact.label()} impact · ${f.title}"
+        "${f.impact.label()} impact · ${f.confidence.label()} confidence · ${f.title}"
     }
+    let width = if v.width().to_u64() > PANEL_INSET * 2 { v.width().to_u64() - PANEL_INSET * 2 } else { 1 }
     let quiet = v.theme().quiet
 
-    tui.kit.panel(mut v, "finding", title, .{ width: .Fill, height: .fixed(FINDING_PANEL_ROWS) }) { mut v =>
-        v.text(f.description, width: .Fill, height: .fixed(2), wrap: true)
-        v.text("Recommendation: ${f.recommendation}", width: .Fill, height: .fixed(2), wrap: true)
+    tui.kit.panel(mut v, "finding", title, .{ width: .Fill, height: .fixed(layout.panel.to_u16()) }) { mut v =>
+        let texts = panel_texts(f)
+
+        for k in 0..texts.len() {
+            let rows = wrapped_rows(texts[k], width)
+
+            v.text(texts[k], width: .Fill, height: .fixed(rows.to_u16()), wrap: true)
+        }
 
         if n == 0 {
             v.text("About the whole capture: no request to open.", foreground: quiet.foreground, attributes: quiet.attributes)
             return
         }
 
-        let first = evidence_window(chosen, n)
+        let first = evidence_window(chosen, n, layout.evidence)
 
-        for k in first..std.num.min(first + EVIDENCE_ROWS.to_u64(), n) {
+        for k in first..std.num.min(first + layout.evidence, n) {
             let index = f.requests[k]
 
             if index < s.report.requests.len() {
@@ -150,7 +254,8 @@ priv fn issues_view(s: State, mut v: tui.View<Msg>) {
         return
     }
 
-    let rows = finding_rows(v.height())
+    let layout = issues_layout(s, v.width(), v.height())
+    let rows = layout.list
     let st = s.findings_table
 
     st.clamp(n, rows)
@@ -174,7 +279,7 @@ priv fn issues_view(s: State, mut v: tui.View<Msg>) {
         }
     }
 
-    finding_panel(s, s.findings[st.selected], mut v)
+    finding_panel(s, s.findings[st.selected], layout, mut v)
 }
 
 /// ↑/↓ and the other list keys pick a finding; ←/→ (h/l) pick an evidence
@@ -218,7 +323,7 @@ priv fn issues_key(mut s: State, ev: terminal.Event) -> tui.Action {
 
     let before = s.findings_table.selected
 
-    if s.findings_table.handle_key(ev, n, finding_rows(s.screen_rows)) {
+    if s.findings_table.handle_key(ev, n, finding_rows(s)) {
         if s.findings_table.selected != before {
             s.evidence = 0
         }

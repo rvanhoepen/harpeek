@@ -82,8 +82,9 @@ Reports on one capture:
   revalidated (304) or network
 - pages with their onContentLoad and onLoad times, the request window, and
   timing phases (blocked, DNS, connect, send, wait, receive)
-- findings ranked by impact, each with a recommendation and the requests
-  involved: potential API waterfalls, redundant requests, uncompressed or
+- findings ranked by impact, each with a confidence level, an
+  explanation, the potential impact (an estimated saving where there is an
+  honest one), a recommendation and the requests involved: potential API waterfalls, redundant requests, uncompressed or
   large resources, slow server responses, connection setup, revalidations
   and failures
 
@@ -126,7 +127,8 @@ Opens a full-screen inspector in the terminal:
   Requests, and Enter opens the selected request there.
 - **Issues:** the findings ranked by impact, with how many requests each
   involves and the time or bytes at stake. A panel shows the selected
-  finding's description and recommendation and lists its requests; ←/→
+  finding's confidence, explanation, potential impact and recommendation
+  and lists its requests; ←/→
   pick one and Enter opens it in Requests.
 
 | Key | Action |

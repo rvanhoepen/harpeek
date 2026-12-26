@@ -50,6 +50,13 @@ test "finds a potential API waterfall" {
     assert f.recommendation == "Investigate whether these requests can execute concurrently."
     assert f.entries() == [1, 2, 3]
     assert f.cost_ms == 840.0
+
+    // Gaps of 10 and 40 ms: looser than 20 ms, so low confidence.
+    assert f.confidence == .Low
+    assert f.explanation.starts_with("Each request started within 40 ms of the previous one finishing")
+    assert f.explanation.contains("may be a coincidence")
+    assert f.saving_ms == 540.0
+    assert f.potential == "Running them concurrently could save up to 540 ms (estimate: the chain minus its longest request)."
 }
 
 test "does not call parallel or spaced-out API requests a waterfall" {
@@ -94,7 +101,25 @@ test "rates short waterfalls lower" {
         api_call(160.0, 80.0, "https://example.com/api/c"),
     ])
 
-    assert only(found, .ApiWaterfall).impact == .Medium
+    let f = only(found, .ApiWaterfall)
+
+    assert f.impact == .Medium
+    // Back-to-back requests keep medium confidence.
+    assert f.confidence == .Medium
+    assert f.saving_ms == 160.0
+}
+
+test "lowers waterfall confidence when the API type is guessed" {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for k in 0..3 {
+        let e = at(k.to_f64() * 100.0, 100.0, "https://example.com/api/$k", 200)
+
+        e.response.content = .Some(harpeek.har.Content { size: 10, mime_type: "application/json" })
+        entries.push(e)
+    }
+
+    assert only(findings_of(move entries), .ApiWaterfall).confidence == .Low
 }
 
 test "finds redundant network activity" {
@@ -112,6 +137,9 @@ test "finds redundant network activity" {
     assert f.recommendation == "Investigate request deduplication or shared client-side state."
     assert f.entries() == [1, 2, 3, 4, 5, 6]
     assert f.cost_ms == 150.0
+    assert f.confidence == .Medium
+    assert f.saving_ms == 150.0
+    assert f.potential.starts_with("Removing the repeats could save up to 150 ms of request time")
 }
 
 test "rates two spread-out repeats low and cached repeats separately" {
@@ -143,6 +171,10 @@ test "finds large uncompressed resources" {
     assert f.title == "Large uncompressed resource"
     assert f.description == "A 420 KiB JavaScript resource was transferred without observed compression."
     assert f.recommendation == "Review Brotli or gzip configuration."
+    assert f.confidence == .High
+    assert f.explanation.contains("no Content-Encoding header")
+    assert f.saving_bytes == 301056
+    assert f.potential == "Compression could save about 294 KiB of transfer (estimate: text typically shrinks by 70% or more)."
 }
 
 test "groups small uncompressed text at low impact" {
@@ -188,11 +220,15 @@ test "finds a slow main document and slow APIs" {
 
     assert d.impact == .High
     assert d.description == "The main document waited 1.20 s for its first byte (TTFB)."
+    assert d.confidence == .High
+    assert d.saving_ms == 1000.0
+    assert d.potential == "Getting it to 200 ms would save about 1.00 s on every load (estimate)."
 
     let a = only(found, .SlowApi)
 
     assert a.impact == .Medium
     assert a.description == "An API request waited 1.50 s for the server's first byte."
+    assert a.saving_ms == 1300.0
 }
 
 test "adds up connection setup" {
@@ -209,6 +245,8 @@ test "adds up connection setup" {
 
     assert f.impact == .Medium
     assert f.description == "Six new connections spent 420 ms combined on DNS, TCP and TLS setup."
+    assert f.potential.starts_with("Not estimated")
+    assert f.saving_ms == 0.0
 }
 
 test "adds up revalidations" {
@@ -281,6 +319,33 @@ test "words repeat counts" {
     assert times_words(2) == "twice"
     assert times_words(6) == "six times"
     assert times_words(12) == "12 times"
+}
+
+test "explains every finding and states its potential" {
+    let doc = at(0.0, 1300.0, "https://example.com/", 200)
+
+    doc.timings = harpeek.har.Timings { wait: 1200.0, receive: 100.0 }
+    doc.response.content = .Some(harpeek.har.Content { size: 10, mime_type: "text/html" })
+
+    let found = findings_of([
+        doc,
+        api_call(1400.0, 300.0, "https://example.com/api/a"),
+        api_call(1700.0, 300.0, "https://example.com/api/b"),
+        api_call(2000.0, 300.0, "https://example.com/api/b"),
+        at(0.0, 5.0, "https://example.com/x", 404),
+        at(0.0, 120.0, "https://example.com/a.js", 304),
+        resource(900000, "application/javascript"),
+    ])
+
+    assert found.len() >= 5
+
+    for f in found {
+        assert !f.explanation.is_empty()
+        assert !f.potential.is_empty()
+    }
+
+    // A document known only by its HTML response is a guess.
+    assert only(found, .SlowDocument).confidence == .Medium
 }
 
 test "notes captures without cache data" {

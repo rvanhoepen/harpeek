@@ -297,10 +297,23 @@ The inspector's details pane (`analysis.RequestDetail`, built with each
 **Findings**
 
 `analysis.Finding.all` (tests in `findings_tests.blood`) turns the
-per-request data into ranked findings, each with an impact (High, Medium,
-Low), a title, a one-sentence description with the numbers, a
-recommendation, and evidence (request indices; the first is the one Enter
-opens). A HAR records what happened, not why, so the wording hedges
+per-request data into ranked findings. Each has:
+- an impact (High, Medium, Low) and a confidence (High when the capture
+  records the fact directly; Medium or Low when it is inferred from timing;
+  one level lower when it rests on a guessed type, such as an API call or
+  document known only by its response MIME type);
+- a title and a one-sentence description with the numbers;
+- an explanation: why it matters and what the finding rests on;
+- a potential impact: an estimated saving (`saving_ms`, `saving_bytes`)
+  labeled as an estimate, or a reason why there is none;
+- a recommendation, and evidence (request indices; the first is the one
+  Enter opens).
+
+Estimates: a waterfall could save its span minus its longest request;
+redundant repeats their own time and transfer; uncompressed text 70% of
+its body; a slow document or API its wait above 200 ms; revalidations
+their recorded time. Large resources, failures, slow requests and
+connection setup are not estimated. A HAR records what happened, not why, so the wording hedges
 ("appear to", "potential", "without observed compression"). Rules, with
 the constants in `findings.blood`:
 - Potential API waterfall: API requests (Chrome `xhr`/`fetch`, else a JSON
@@ -308,7 +321,7 @@ the constants in `findings.blood`:
   previous one ends (5 ms tolerance). Chains are built greedily in start
   order, taking the earliest next start; each request joins one chain; at
   least 3 requests. Cost is the chain span; High from 500 ms, Medium from
-  200 ms.
+  200 ms. Confidence Medium when every gap is at most 20 ms, else Low.
 - Redundant network activity: one per URL requested with GET more than
   once, when at least two of them used the network. Medium for three or
   more network requests, or when all starts fall within 1 s; else Low.
@@ -336,11 +349,16 @@ the constants in `findings.blood`:
 - Order: impact, then time at stake (descending), then bytes, then the
   first request.
 
-The text report ends with a Findings section (impact, title, description,
-recommendation, entry numbers, at most ten then "+N more"); the sections
-before it are unchanged. The Issues view lists the findings with requests
-and what is at stake; a panel shows the selected one's description,
-recommendation and evidence. ↑/↓ pick a finding, ←/→ (h/l) a request in
+The text report ends with a Findings section ("High impact, low
+confidence: title", then the description, Why, Potential impact,
+Recommendation and entry numbers, at most ten then "+N more"); the
+sections before it are unchanged. The Issues view lists the findings with
+requests and what is at stake; a panel shows the selected one's impact and
+confidence, description, explanation, potential impact, recommendation and
+evidence. The panel is sized from the word-wrapped text of the tallest
+finding, so the list keeps its height while the selection moves; at least
+three findings stay visible, then evidence shrinks to one row and text is
+cut. ↑/↓ pick a finding, ←/→ (h/l) a request in
 its evidence, Enter opens that request in Requests with the pane showing.
 
 **Display**

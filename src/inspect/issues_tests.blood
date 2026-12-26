@@ -37,9 +37,13 @@ test "shows the selected finding with its evidence" {
     let s = troubled()
     let app = frame(s, 80, 24)
 
-    assert app.contains("High impact · Failed requests · request 1 of 2")
+    assert app.contains("High impact · High confidence · Failed requests · request 1 of 2")
     assert app.contains("Two requests failed: one without a response and one with HTTP 5xx.")
+    assert app.contains("Why: The capture records each failure directly")
+    assert app.contains("Potential impact: Not estimated, since the cost depends")
     assert app.contains("Recommendation: Check the failing endpoints")
+    // Wrapped text keeps its last line.
+    assert app.contains("  can break features.")
     assert app.contains("› #1    GET     /api/orders")
     assert app.contains("  #5    POST    /beacon")
 
@@ -47,7 +51,7 @@ test "shows the selected finding with its evidence" {
 
     let next = frame(s, 80, 24)
 
-    assert next.contains("Medium impact · Large image")
+    assert next.contains("Medium impact · High confidence · Large image")
     assert next.contains("An image decodes to 684 KiB.")
     assert next.contains("› #4    GET     /hero.png")
 }
@@ -102,9 +106,9 @@ test "scrolls long evidence lists" {
     assert app.contains("request 5 of 6")
     assert app.contains("› #5 ")
     assert !app.contains("#1    GET")
-    assert evidence_window(4, 6) == 2
-    assert evidence_window(1, 6) == 0
-    assert evidence_window(5, 6) == 3
+    assert evidence_window(4, 6, 3) == 2
+    assert evidence_window(1, 6, 3) == 0
+    assert evidence_window(5, 6, 3) == 3
 }
 
 test "keeps private capture data out of the Issues view" {
@@ -176,4 +180,40 @@ test "keeps q global in the Issues view" {
     let s = troubled()
 
     assert hit(mut s, 'q') == .Quit
+}
+
+test "wraps words like the terminal does" {
+    assert wrapped_rows("", 10) == 1
+    assert wrapped_rows("one two", 7) == 1
+    assert wrapped_rows("one two", 6) == 2
+    assert wrapped_rows("one two three", 9) == 2
+    assert wrapped_rows("abcdefghijkl", 5) == 3
+    assert wrapped_rows("· · ·", 5) == 1
+}
+
+test "sizes the panel for the tallest finding" {
+    let s = troubled()
+    let tall = issues_layout(s, 80, 24)
+    let wide = issues_layout(s, 160, 24)
+
+    // 80 columns: description 1, why 2, potential 2, recommendation 2,
+    // plus title, rule and two evidence rows.
+    assert tall.evidence == 2
+    assert tall.panel >= 11
+    assert tall.list + tall.panel + 2 == content_rows(24)
+    assert wide.panel < tall.panel
+    assert wide.list > tall.list
+
+    // The list keeps its height as the selection moves.
+    hit(mut s, 'j')
+    assert issues_layout(s, 80, 24).list == tall.list
+}
+
+test "keeps three findings visible on short screens" {
+    let s = troubled()
+    let short = issues_layout(s, 80, 16)
+
+    assert short.list == 3
+    assert short.evidence == 1
+    assert frame(s, 80, 16).contains("Low     Slow requests")
 }

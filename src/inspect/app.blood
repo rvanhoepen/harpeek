@@ -101,7 +101,7 @@ pub fn update(mut s: State, msg: Msg) -> tui.Action {
                 s.evidence = 0
             }
 
-            s.findings_table.select(index, s.findings.len(), finding_rows(s.screen_rows))
+            s.findings_table.select(index, s.findings.len(), finding_rows(s))
             .Redraw
         },
     }
