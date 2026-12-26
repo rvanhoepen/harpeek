@@ -123,6 +123,7 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
 
     match s.tab {
         .Requests => requests_key(mut s, ev),
+        .Waterfall => waterfall_key(mut s, ev),
         _ => .None,
     }
 }

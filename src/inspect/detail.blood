@@ -19,6 +19,8 @@ priv enum Tone {
     Danger,
     /// One of the six timing phases, by index into phase_names().
     Phase { index: u64 },
+    /// A page event line in the waterfall.
+    Marker { event: harpeek.analysis.PageEvent },
 }
 
 priv struct Span {
@@ -417,35 +419,40 @@ priv fn detail_pane(s: State, r: harpeek.analysis.RequestInfo, width: tui.Sizing
 }
 
 priv fn draw_line(line: Line, mut v: tui.View<Msg>) {
-    let th = v.theme()
+    v.row(width: .Fill, height: .fixed(1)) { mut v =>
+        draw_spans(line, mut v)
+    }
+}
 
+/// The spans of a line, into a row the caller opened.
+priv fn draw_spans(line: Line, mut v: tui.View<Msg>) {
+    let th = v.theme()
     let last = if line.spans.len() > 0 { line.spans.len() - 1 } else { 0 }
 
-    v.row(width: .Fill, height: .fixed(1)) { mut v =>
-        for k in 0..line.spans.len() {
-            let span = line.spans[k]
-            let pen = match span.tone {
-                .Text => th.text,
-                .Quiet => th.quiet,
-                .Heading => th.title,
-                .Warn => th.warn,
-                .Danger => th.danger,
-                .Phase { index } => phase_pen(th, index),
-            }
-            let bold = span.tone is .Heading
-            let width: tui.Sizing = if span.width > 0 {
-                .fixed(span.width)
-            } else if k == last {
-                .Fill
-            } else {
-                .Hug
-            }
+    for k in 0..line.spans.len() {
+        let span = line.spans[k]
+        let pen = match span.tone {
+            .Text => th.text,
+            .Quiet => th.quiet,
+            .Heading => th.title,
+            .Warn => th.warn,
+            .Danger => th.danger,
+            .Phase { index } => phase_pen(th, index),
+            .Marker { event } => if event == .Load { th.danger } else { th.link },
+        }
+        let bold = span.tone is .Heading
+        let width: tui.Sizing = if span.width > 0 {
+            .fixed(span.width)
+        } else if k == last {
+            .Fill
+        } else {
+            .Hug
+        }
 
-            if span.untrusted {
-                v.text_untrusted(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
-            } else {
-                v.text(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
-            }
+        if span.untrusted {
+            v.text_untrusted(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
+        } else {
+            v.text(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
         }
     }
 }

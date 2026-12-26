@@ -1,0 +1,38 @@
+namespace harpeek.analysis
+
+test "places page events on the request axis" {
+    let p = page("page_1", 400.0, 900.0)
+
+    p.started_date_time = "2026-12-26T14:46:37.900Z"
+
+    let markers = PageMarker.all(paged([p], [
+        started("2026-12-26T14:46:38.000Z", 50.0, "page_1"),
+        started("2026-12-26T14:46:38.500Z", 50.0, "page_1"),
+    ]))
+
+    assert markers.len() == 2
+    assert markers[0].page == 1
+    assert markers[0].event == .ContentLoad
+    assert markers[0].at_ms == 300.0
+    assert markers[1].event == .Load
+    assert markers[1].at_ms == 800.0
+}
+
+test "skips pages without a start time or events" {
+    let undated = page("page_1", 400.0, 900.0)
+    let silent = page("page_2", -1.0, -1.0)
+
+    silent.started_date_time = "2026-12-26T14:46:38.000Z"
+
+    let markers = PageMarker.all(paged([undated, silent], [started("2026-12-26T14:46:38.000Z", 5.0, "page_1")]))
+
+    assert markers.is_empty()
+}
+
+test "needs a dated request to anchor the axis" {
+    let p = page("page_1", 400.0, 900.0)
+
+    p.started_date_time = "2026-12-26T14:46:38.000Z"
+
+    assert PageMarker.all(paged([p], [get(5.0, 200)])).is_empty()
+}

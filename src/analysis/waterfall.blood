@@ -1,0 +1,56 @@
+namespace harpeek.analysis
+
+@derive(Copy, Eq)
+pub enum PageEvent {
+    ContentLoad,
+    Load,
+}
+
+/// A page's onContentLoad or onLoad on the same axis as RequestInfo.start_ms:
+/// milliseconds after the first dated, timed request.
+@derive(Copy)
+pub struct PageMarker {
+    /// One-based page number, as in Timeline.
+    pub page: u64,
+    pub event: PageEvent,
+    pub at_ms: f64,
+}
+
+/// Markers for every page with a valid start time and event, in page order
+/// (onContentLoad before onLoad). None without a dated request to anchor
+/// the axis.
+pub fn PageMarker.all(capture: harpeek.har.Capture) -> Vec<PageMarker> {
+    let entries = capture.log.entries
+    let starts: Vec<Option<i64>> = [start_ns(e) for e in entries]
+    let markers: Vec<PageMarker> = []
+    let .Some(origin_ns) = window_origin(entries, starts) else {
+        return markers
+    }
+
+    let pages = capture.log.pages
+
+    for i in 0..pages.len() {
+        let page = pages[i]
+        let started: Option<i64> = try {
+            .Some(std.time.parse_rfc3339(page.started_date_time)?.ns)
+        } catch {
+            std.Malformed { .. } => .None,
+        }
+        let .Some(page_ns) = started else {
+            continue
+        }
+
+        let offset = (page_ns - origin_ns).to_f64() / 1000000.0
+        let timings = page.page_timings
+
+        if timings.on_content_load >= 0.0 {
+            markers.push(PageMarker { page: i + 1, event: .ContentLoad, at_ms: offset + timings.on_content_load })
+        }
+
+        if timings.on_load >= 0.0 {
+            markers.push(PageMarker { page: i + 1, event: .Load, at_ms: offset + timings.on_load })
+        }
+    }
+
+    markers
+}

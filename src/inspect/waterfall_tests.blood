@@ -1,0 +1,233 @@
+namespace harpeek.inspect
+
+/// A Requests-style state over GETs given as (start ms, duration ms, wait ms),
+/// all on one page whose events are at the given times (ms after the page
+/// start, which is the first request's start; -1 for none).
+priv fn timed(specs: Vec<(f64, f64, f64)>, content_load: f64, load: f64) -> State {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for spec in specs {
+        let (start, duration, wait) = spec
+        let ns = 1798296398000000000i64 + (start * 1000000.0).to_i64()
+
+        entries.push(harpeek.har.Entry {
+            time: duration,
+            started_date_time: std.time.format_rfc3339(std.time.Timestamp { ns }),
+            pageref: .Some("page_1"),
+            timings: harpeek.har.Timings { wait, receive: if wait >= 0.0 { duration - wait } else { -1.0 } },
+            request: harpeek.har.Request { method: "GET", url: "https://example.com/x" },
+            response: harpeek.har.Response { status: 200 },
+        })
+    }
+
+    let capture = harpeek.har.Capture {
+        log: harpeek.har.Log {
+            pages: [
+                harpeek.har.Page {
+                    id: "page_1",
+                    started_date_time: std.time.format_rfc3339(std.time.Timestamp { ns: 1798296398000000000i64 }),
+                    page_timings: harpeek.har.PageTimings { on_content_load: content_load, on_load: load },
+                },
+            ],
+            entries,
+        },
+    }
+
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "timed.har")
+
+    s.tab = .Waterfall
+    s
+}
+
+priv fn bar_text(tones: Vec<Option<Tone>>) -> str {
+    let out = ""
+
+    for t in tones {
+        out.push(match t {
+            .Some(.Phase { index }) => "${index}",
+            .Some(.Quiet) => "q",
+            .Some(_) => "?",
+            .None => ".",
+        })
+    }
+
+    out
+}
+
+test "maps time to cells, rounded and clamped" {
+    let axis = Axis { span_ms: 1000.0, width: 10 }
+
+    assert column_at(axis, 0.0) == 0
+    assert column_at(axis, -5.0) == 0
+    assert column_at(axis, 149.0) == 1
+    assert column_at(axis, 151.0) == 2
+    assert column_at(axis, 1000.0) == 10
+    assert column_at(axis, 5000.0) == 10
+}
+
+test "spans the axis to the last request end or page event" {
+    let s = timed([(0.0, 100.0, 50.0), (200.0, 300.0, 100.0)], 400.0, 900.0)
+
+    assert axis_for(s.report, 50).span_ms == 900.0
+
+    let late = timed([(0.0, 100.0, 50.0), (2000.0, 500.0, 100.0)], 400.0, 900.0)
+
+    assert axis_for(late.report, 50).span_ms == 2500.0
+}
+
+test "draws phases in order from the request start" {
+    let s = timed([(0.0, 1000.0, 400.0), (500.0, 500.0, 250.0)], -1.0, -1.0)
+    let axis = Axis { span_ms: 1000.0, width: 10 }
+
+    // Wait (index 4) then receive (index 5).
+    assert bar_text(bar_tones(s.report.requests[0], axis)) == "4444555555"
+    assert bar_text(bar_tones(s.report.requests[1], axis)) == ".....44455"
+}
+
+test "falls back to the duration without phases, and never draws nothing" {
+    let s = timed([(0.0, 1000.0, -1.0), (500.0, 0.1, -1.0), (998.0, 0.1, -1.0)], -1.0, -1.0)
+    let axis = Axis { span_ms: 1000.0, width: 10 }
+
+    assert bar_text(bar_tones(s.report.requests[0], axis)) == "qqqqqqqqqq"
+    assert bar_text(bar_tones(s.report.requests[1], axis)) == ".....q...."
+    // A request at the right edge keeps a cell inside the axis.
+    assert bar_text(bar_tones(s.report.requests[2], axis)) == ".........q"
+}
+
+test "leaves undated requests without a bar" {
+    let r = many(1).report.requests[0]
+
+    assert r.start_ms.is_none()
+    assert bar_text(bar_tones(r, Axis { span_ms: 100.0, width: 5 })) == "....."
+}
+
+test "marks page events, onLoad winning a shared cell" {
+    let markers: Vec<harpeek.analysis.PageMarker> = [
+        harpeek.analysis.PageMarker { page: 1, event: .ContentLoad, at_ms: 300.0 },
+        harpeek.analysis.PageMarker { page: 1, event: .Load, at_ms: 320.0 },
+        harpeek.analysis.PageMarker { page: 1, event: .ContentLoad, at_ms: 700.0 },
+        harpeek.analysis.PageMarker { page: 1, event: .Load, at_ms: -50.0 },
+    ]
+    let cells = marker_cells(markers, Axis { span_ms: 1000.0, width: 10 })
+
+    assert cells[3] is .Some(.Load)
+    assert cells[7] is .Some(.ContentLoad)
+    assert cells[0].is_none()
+}
+
+test "labels the axis without collisions" {
+    assert axis_labels(Axis { span_ms: 2000.0, width: 30 }) == "0 ms        1.00 s      2.00 s"
+    assert axis_labels(Axis { span_ms: 800.0, width: 12 }) == "0 ms  800 ms"
+    assert axis_labels(Axis { span_ms: 2000.0, width: 8 }) == "0 ms"
+}
+
+test "formats short axis times" {
+    assert time_label(0.4) == "0 ms"
+    assert time_label(999.4) == "999 ms"
+    assert time_label(1000.0) == "1.00 s"
+    assert time_label(1234.0) == "1.23 s"
+    assert time_label(12050.0) == "12.05 s"
+    assert time_label(3007.0) == "3.01 s"
+}
+
+test "draws the waterfall with axis, bars, durations and legend" {
+    let s = timed([(0.0, 1000.0, 400.0), (500.0, 500.0, 250.0)], 600.0, 1200.0)
+    let app = frame(s, 80, 24)
+
+    assert app.row(3).contains("#     Path")
+    assert app.row(3).contains("0 ms")
+    assert app.row(3).contains("1.20 s")
+    assert app.row(3).contains("Duration")
+    assert app.row(4).contains("#1    /x")
+    assert app.row(4).contains("█")
+    assert app.row(4).contains("1000.00 ms")
+    assert app.row(5).contains("500.00 ms")
+    assert app.contains("■ Blocked")
+    assert app.contains("│ DCL 600 ms")
+    assert app.contains("│ Load 1.20 s")
+    assert app.contains("Enter details")
+}
+
+test "drops the path column on very narrow terminals" {
+    let s = timed([(0.0, 100.0, 50.0)], -1.0, -1.0)
+
+    assert frame(s, 80, 12).row(4).contains("/x")
+    assert !frame(s, 50, 12).row(4).contains("/x")
+    assert frame(s, 50, 12).row(4).contains("100.00 ms")
+}
+
+test "says when a request has no start time" {
+    let s = many(2)
+
+    s.tab = .Waterfall
+    assert frame(s, 80, 12).row(4).contains("no start time")
+}
+
+test "shares the selection with the Requests view" {
+    let s = timed([(0.0, 10.0, 5.0), (10.0, 10.0, 5.0), (20.0, 10.0, 5.0)], -1.0, -1.0)
+
+    assert hit(mut s, terminal.KEY_DOWN) == .Redraw
+    assert hit(mut s, 'j') == .Redraw
+    assert s.requests.selected == 2
+
+    hit(mut s, '2')
+    assert s.requests.selected == 2
+    assert frame(s, 120, 30).contains("Request #3")
+}
+
+test "opens the selected request in Requests with Enter" {
+    let narrow = timed([(0.0, 10.0, 5.0), (10.0, 10.0, 5.0)], -1.0, -1.0)
+
+    hit(mut narrow, 'j')
+    assert hit(mut narrow, terminal.KEY_ENTER) == .Redraw
+    assert narrow.tab == .Requests
+    assert narrow.detail_open
+    assert frame(narrow, 80, 24).contains("Request #2")
+
+    let wide = timed([(0.0, 10.0, 5.0)], -1.0, -1.0)
+
+    observe(mut wide, 120, 40)
+    wide.detail_hidden = true
+    hit(mut wide, terminal.KEY_ENTER)
+    assert wide.tab == .Requests
+    assert !wide.detail_hidden
+}
+
+test "selects a waterfall row with a click" {
+    let s = timed([(0.0, 10.0, 5.0), (10.0, 10.0, 5.0), (20.0, 10.0, 5.0)], -1.0, -1.0)
+    let app = frame(s, 80, 24)
+
+    // Row 3 is the axis, so row 6 is the third request.
+    if app.click(30, 6) is .Some(i) {
+        update(mut s, app.rt.view.msgs[i])
+    }
+
+    assert s.requests.selected == 2
+}
+
+test "keeps q global in the Waterfall view" {
+    let s = timed([(0.0, 10.0, 5.0)], -1.0, -1.0)
+
+    assert hit(mut s, 'q') == .Quit
+}
+
+test "explains an empty waterfall" {
+    let s = many(0)
+
+    s.tab = .Waterfall
+    assert frame(s, 80, 12).contains("No requests in this capture.")
+    assert hit(mut s, terminal.KEY_ENTER) == .None
+}
+
+test "sanitizes paths in the waterfall" {
+    let capture = harpeek.har.parse("{\"log\":{\"entries\":[{\"time\":1,\"startedDateTime\":\"2026-12-26T14:46:38.000Z\",\"request\":{\"method\":\"GET\",\"url\":\"/a\\u001b]0;x\\u0007b\"},\"response\":{\"status\":200}}]}}")?
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "x.har")
+
+    s.tab = .Waterfall
+
+    let app = frame(s, 80, 12)
+
+    for row in 0..12 {
+        assert !terminal.has_term_hazard(app.row(row))
+    }
+}

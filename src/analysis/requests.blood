@@ -31,15 +31,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<Re
     let entries = capture.log.entries
     let chrome = capture.is_chrome_export()
     let starts: Vec<Option<i64>> = [start_ns(e) for e in entries]
-
-    // Same origin as the request window: the first dated, timed request.
-    let first: Option<i64> = .None
-
-    for i in 0..entries.len() {
-        if starts[i] is .Some(ns) && entries[i].time >= 0.0 {
-            first = .Some(std.num.min(first ?? ns, ns))
-        }
-    }
+    let first = window_origin(entries, starts)
 
     let index = DetailIndex.from_capture(capture)
     let infos: Vec<RequestInfo> = []
@@ -70,6 +62,20 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<Re
     }
 
     infos
+}
+
+/// Same origin as the request window: the start of the first dated, timed
+/// request, in ns since the epoch.
+priv fn window_origin(entries: Vec<harpeek.har.Entry>, starts: Vec<Option<i64>>) -> Option<i64> {
+    let first: Option<i64> = .None
+
+    for i in 0..entries.len() {
+        if starts[i] is .Some(ns) && entries[i].time >= 0.0 {
+            first = .Some(std.num.min(first ?? ns, ns))
+        }
+    }
+
+    first
 }
 
 priv fn page_number(pages: Vec<harpeek.har.Page>, entry: harpeek.har.Entry) -> Option<u64> {

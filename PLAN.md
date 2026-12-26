@@ -309,9 +309,9 @@ Mark items done here when they land.
 
 - Typed HAR parsing of the fields Harpeek needs
 - README, MIT license, and GitHub Actions CI (check, lint, test, build)
-- Inspector steps 1-2: `harpeek inspect` with header, tabs, key hints, view
-  switching, the Overview view, and the Requests list with a summary line
-  and a details pane (see "Request details" in section 4)
+- Inspector steps 1-3: `harpeek inspect` with header, tabs, key hints, view
+  switching, the Overview view, the Requests list with a summary line and
+  a details pane (see "Request details" in section 4), and the Waterfall
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -395,6 +395,16 @@ Rules:
 - When the pane is hidden, a one-line summary under the list shows what
   the columns leave out (protocol, priority, TTFB, connection, CDN
   verdict, flags); with the pane showing, the list takes those rows.
+- Waterfall: the axis runs from the first dated, timed request (0 ms) to
+  the last request end or page event; each request's phases are drawn in
+  order from its start, with cell edges rounded from running totals. A
+  request without phase times gets a quiet bar of its duration, and every
+  dated request gets at least one cell. Page events come from
+  `analysis.PageMarker` (page start + onContentLoad / onLoad, on the same
+  axis); events before the first request are left out, and onLoad wins a
+  cell shared with DCL. The path column drops below 60 columns.
+- The Waterfall shares the Requests view's selection; Enter switches to
+  Requests with the details pane showing.
 - The pane is built as lines of styled spans (`inspect/detail.blood`) and
   draws a slice of them, so its scroll range is exact and its content is
   tested as text.
@@ -419,9 +429,10 @@ Steps, each a separate commit:
    terminals, opened with Enter on narrow ones) or a one-line summary
    (request facts, timing bar and phases, sizes and compression, cache
    headers, connection, findings).
-3. **Waterfall view.** One bar per request on the request-window time axis,
-   scaled to the terminal width, shaded by phase (blocked, wait, receive),
-   with onContentLoad and onLoad markers; scrolls with the selection.
+3. **Waterfall view.** *(done)* One bar per request on the request-window
+   time axis, scaled to the terminal width, colored by phase, with
+   onContentLoad (DCL) and onLoad lines; shares the Requests selection, and
+   Enter opens the request there.
 4. **Issues view.** Findings from diagnostics, transfer and cache: failures by
    class, slow requests, repeated GET groups, oversized resources and cache
    notes, each naming its entry numbers. Enter jumps to the request.
@@ -556,6 +567,9 @@ Lessons learned in this codebase:
   only for display are `Option<std.json.Value>`.
 - Text in a `v.row` shrinks to fit, earlier items included: give labels a
   `.fixed` width and the last item `.Fill` so only the value is cut.
+- A `priv fn Type.method` is visible only in its own file, unlike `priv`
+  functions, which the whole namespace shares. Use a plain function when
+  tests or other files need it.
 - A fresh machine needs `blood pkg fetch` before `check`, `test` or `build`:
   without the fetched packages' provenance receipts `package.lock` is
   refused. A local fresh clone does not show this when the user cache

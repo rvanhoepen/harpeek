@@ -10,6 +10,8 @@ pub struct Report {
     pub phases: PhaseBreakdown,
     /// Every entry, in file order.
     pub requests: Vec<RequestInfo>,
+    /// Page events on the request-window axis, for the waterfall.
+    pub markers: Vec<PageMarker>,
     /// The options this report was computed with.
     pub options: Options,
 }
@@ -23,6 +25,7 @@ pub fn Report.from_capture(capture: harpeek.har.Capture, options: Options) -> Re
         timeline: Timeline.from_capture(capture),
         phases: PhaseBreakdown.from_capture(capture),
         requests: RequestInfo.all(capture, options),
+        markers: PageMarker.all(capture),
         options,
     }
 }

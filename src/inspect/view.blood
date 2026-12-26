@@ -17,7 +17,7 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
             match s.tab {
                 .Overview => overview(s.report, mut v),
                 .Requests => requests_view(s, mut v),
-                .Waterfall => placeholder(mut v, "Waterfall", "Request timing bars on the capture's timeline."),
+                .Waterfall => waterfall_view(s, mut v),
                 .Issues => placeholder(mut v, "Issues", "Failures, slow and repeated requests, and oversized resources."),
             }
         }
@@ -60,6 +60,12 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
     }
 
     hints.push(tui.kit.KeyHint { key: "1-4", label: "jump" })
+
+    if tab == .Waterfall {
+        hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
+        hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
+        hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })
+    }
 
     if tab == .Requests && split {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })

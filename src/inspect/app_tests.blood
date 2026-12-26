@@ -118,7 +118,8 @@ test "highlights the active tab" {
     s.tab = .Waterfall
     app.draw { mut v => draw(s, mut v) }
 
-    assert app.contains("Request timing bars")
+    assert app.row(3).contains("Duration")
+    assert app.contains("■ Blocked")
 }
 
 test "fits a small terminal" {

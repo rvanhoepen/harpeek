@@ -1,0 +1,411 @@
+namespace harpeek.inspect
+
+// The Waterfall view: one bar per request on the request-window axis,
+// colored by phase, with page events as vertical lines. It shares the
+// Requests view's selection, and Enter opens the selected request there.
+
+priv const WF_NUMBER: u16 = 5
+priv const WF_PATH: u16 = 18
+priv const WF_DURATION: u16 = 10
+// Below this width the path column is dropped to keep room for the bars.
+priv const WF_PATH_COLUMNS: u16 = 60
+// Narrowest bar area drawn.
+priv const WF_MIN_BAR: u64 = 10
+
+priv const BAR_GLYPH: str = "█"
+priv const MARKER_GLYPH: str = "│"
+
+/// Milliseconds to cells: 0 at the first request, `span_ms` at the right edge.
+@derive(Copy)
+priv struct Axis {
+    span_ms: f64,
+    width: u64,
+}
+
+/// The cell where time `ms` falls, rounded, clamped to the axis.
+priv fn column_at(a: Axis, ms: f64) -> u64 {
+    if !(ms > 0.0) {
+        return 0
+    }
+
+    std.num.min((ms / a.span_ms * a.width.to_f64() + 0.5).to_u64(), a.width)
+}
+
+/// From the first request to the last request end or page event, so every
+/// bar and marker fits.
+priv fn axis_for(report: harpeek.analysis.Report, width: u64) -> Axis {
+    let span: f64 = 0.0
+
+    for r in report.requests {
+        if r.start_ms is .Some(start) {
+            span = std.num.max(span, start + (r.duration_ms ?? 0.0))
+        }
+    }
+
+    for m in visible_markers(report.markers) {
+        span = std.num.max(span, m.at_ms)
+    }
+
+    Axis { span_ms: std.num.max(span, 1.0), width }
+}
+
+priv fn shows_path(screen_cols: u16) -> bool {
+    screen_cols >= WF_PATH_COLUMNS
+}
+
+/// Cells left for bars: the content width minus number, path and duration
+/// columns and the single spaces between them.
+priv fn bar_cells(screen_cols: u16) -> u64 {
+    let content: u64 = if screen_cols > 2 { (screen_cols - 2).to_u64() } else { 0 }
+    let path: u64 = if shows_path(screen_cols) { WF_PATH.to_u64() + 1 } else { 0 }
+    let used = WF_NUMBER.to_u64() + 1 + path + 1 + WF_DURATION.to_u64()
+
+    if content > used + WF_MIN_BAR {
+        content - used
+    } else {
+        WF_MIN_BAR
+    }
+}
+
+/// Cell tones of one request's bar: phases in order from its start, or a
+/// quiet bar of its duration when no phase time is recorded. A request
+/// that rounds to no cells still gets one, so every request is visible.
+priv fn bar_tones(r: harpeek.analysis.RequestInfo, axis: Axis) -> Vec<Option<Tone>> {
+    let tones: Vec<Option<Tone>> = [.None for _ in 0..axis.width]
+    let .Some(start) = r.start_ms else {
+        return tones
+    }
+
+    let values = phase_values(r.timings)
+    let at = start
+    let drawn = false
+
+    for i in 0..values.len() {
+        if values[i] > 0.0 {
+            let from = column_at(axis, at)
+
+            at += values[i]
+
+            let to = column_at(axis, at)
+
+            for c in from..to {
+                tones[c] = .Some(.Phase { index: i })
+                drawn = true
+            }
+        }
+    }
+
+    if at == start {
+        // No phase time: fall back to the entry's duration.
+        let to = column_at(axis, start + (r.duration_ms ?? 0.0))
+
+        for c in column_at(axis, start)..to {
+            tones[c] = .Some(.Quiet)
+            drawn = true
+        }
+    }
+
+    if !drawn && axis.width > 0 {
+        let c = std.num.min(column_at(axis, start), axis.width - 1)
+
+        tones[c] = .Some(if at == start { .Quiet } else { .Phase { index: longest_phase(values) } })
+    }
+
+    tones
+}
+
+priv fn longest_phase(values: Vec<f64>) -> u64 {
+    let best: u64 = 0
+
+    for i in 0..values.len() {
+        if values[i] > values[best] {
+            best = i
+        }
+    }
+
+    best
+}
+
+/// Bar cells as spans: runs of bar glyphs per tone, page event lines in
+/// empty cells, spaces elsewhere.
+priv fn bar_spans(mut line: Line, tones: Vec<Option<Tone>>, markers: Vec<Option<harpeek.analysis.PageEvent>>) {
+    let i: u64 = 0
+    let n = tones.len()
+
+    while i < n {
+        let cell = cell_kind(tones[i], markers[i])
+        let j = i + 1
+
+        while j < n && cell_kind(tones[j], markers[j]) == cell {
+            j += 1
+        }
+
+        let text = ""
+        let glyph = match cell {
+            .Bar { .. } => BAR_GLYPH,
+            .Mark { .. } => MARKER_GLYPH,
+            .Empty => " ",
+        }
+
+        for _ in i..j {
+            text.push(glyph)
+        }
+
+        let tone: Tone = match cell {
+            .Bar { tone } => tone,
+            .Mark { event } => .Marker { event },
+            .Empty => .Text,
+        }
+
+        line.spans.push(Span { text, tone, width: (j - i).to_u16() })
+        i = j
+    }
+}
+
+@derive(Copy, Eq)
+priv enum Cell {
+    Bar { tone: Tone },
+    Mark { event: harpeek.analysis.PageEvent },
+    Empty,
+}
+
+priv fn cell_kind(tone: Option<Tone>, marker: Option<harpeek.analysis.PageEvent>) -> Cell {
+    if tone is .Some(t) {
+        return .Bar { tone: t }
+    }
+
+    if marker is .Some(event) {
+        return .Mark { event }
+    }
+
+    .Empty
+}
+
+/// Page events on the axis. One before the first request (a page that
+/// started earlier) has no cell to mark, so it is left out.
+priv fn visible_markers(markers: Vec<harpeek.analysis.PageMarker>) -> Vec<harpeek.analysis.PageMarker> {
+    let out: Vec<harpeek.analysis.PageMarker> = []
+
+    for m in markers {
+        if m.at_ms >= 0.0 {
+            out.push(m)
+        }
+    }
+
+    out
+}
+
+/// The page event in each cell, onLoad winning when both land together.
+priv fn marker_cells(markers: Vec<harpeek.analysis.PageMarker>, axis: Axis) -> Vec<Option<harpeek.analysis.PageEvent>> {
+    let cells: Vec<Option<harpeek.analysis.PageEvent>> = [.None for _ in 0..axis.width]
+
+    if axis.width == 0 {
+        return cells
+    }
+
+    for m in visible_markers(markers) {
+        let c = std.num.min(column_at(axis, m.at_ms), axis.width - 1)
+
+        if !(cells[c] is .Some(.Load)) {
+            cells[c] = .Some(m.event)
+        }
+    }
+
+    cells
+}
+
+/// One request's row: number, path, bar and duration.
+priv fn waterfall_line(r: harpeek.analysis.RequestInfo, axis: Axis, marks: Vec<Option<harpeek.analysis.PageEvent>>, path: bool) -> Line {
+    let line = Line {
+        spans: [Span { text: "#${r.entry_number}", width: WF_NUMBER + 1 }],
+    }
+
+    if path {
+        line.spans.push(Span { text: r.path.clone(), untrusted: true, width: WF_PATH })
+        line.spans.push(Span { text: " ", width: 1 })
+    }
+
+    if r.start_ms.is_none() {
+        let note = "no start time"
+
+        line.spans.push(Span { text: note, tone: .Quiet, width: axis.width.to_u16() })
+    } else {
+        bar_spans(mut line, bar_tones(r, axis), marks)
+    }
+
+    line.spans.push(Span { text: " ", width: 1 })
+    line.spans.push(Span { text: harpeek.fmt.pad_left(optional_ms(r.duration_ms), WF_DURATION.to_u64()), width: WF_DURATION })
+    line
+}
+
+/// Column titles, with time labels at the start, middle and end of the axis.
+priv fn axis_line(axis: Axis, path: bool) -> Line {
+    let line = Line {
+        spans: [Span { text: "#", tone: .Quiet, width: WF_NUMBER + 1 }],
+    }
+
+    if path {
+        line.spans.push(Span { text: "Path", tone: .Quiet, width: WF_PATH + 1 })
+    }
+
+    line.spans.push(Span { text: axis_labels(axis), tone: .Quiet, width: axis.width.to_u16() })
+    line.spans.push(Span { text: " ", width: 1 })
+    line.spans.push(Span { text: harpeek.fmt.pad_left("Duration", WF_DURATION.to_u64()), tone: .Quiet, width: WF_DURATION })
+    line
+}
+
+/// "0 ms", the midpoint and the end, placed where they fall; a label that
+/// would collide with another is left out.
+priv fn axis_labels(axis: Axis) -> str {
+    let w = axis.width
+    let start = "0 ms"
+    let middle = time_label(axis.span_ms / 2.0)
+    let end = time_label(axis.span_ms)
+    let out = start.clone()
+
+    if end.len() + start.len() + 1 > w {
+        return out
+    }
+
+    let middle_at = (w - middle.len()) / 2
+
+    if middle_at > start.len() + 1 && middle_at + middle.len() + 1 < w - end.len() {
+        pad_to(mut out, middle_at)
+        out.push(middle)
+    }
+
+    pad_to(mut out, w - end.len())
+    out.push(end)
+    out
+}
+
+priv fn pad_to(mut out: str, width: u64) {
+    while out.len() < width {
+        out.push(" ")
+    }
+}
+
+/// Short axis times: whole milliseconds below a second, else seconds.
+priv fn time_label(ms: f64) -> str {
+    if ms < 1000.0 {
+        return "${(ms + 0.5).to_u64()} ms"
+    }
+
+    let hundredths = (ms / 10.0 + 0.5).to_u64()
+    let fraction = hundredths % 100
+
+    if fraction < 10 {
+        "${hundredths / 100}.0$fraction s"
+    } else {
+        "${hundredths / 100}.$fraction s"
+    }
+}
+
+/// Phase colors, then the page event lines (DCL is onContentLoad, as in
+/// DevTools); with one page, their times. Fits 80 columns.
+priv fn legend_line(all: Vec<harpeek.analysis.PageMarker>) -> Line {
+    let markers = visible_markers(all)
+    let names = ["Blocked", "DNS", "Connect", "Send", "Wait", "Receive"]
+    let line = Line {}
+
+    for i in 0..names.len() {
+        line.spans.push(Span { text: "■", tone: .Phase { index: i }, width: 2 })
+        line.spans.push(Span { text: names[i].clone(), tone: .Quiet, width: (names[i].len() + 1).to_u16() })
+    }
+
+    let single = markers.len() <= 2
+
+    for event in [harpeek.analysis.PageEvent.ContentLoad, .Load] {
+        let label = if event == .Load { "Load" } else { "DCL" }
+        let at: Option<f64> = .None
+        let seen = false
+
+        for m in markers {
+            if m.event == event {
+                seen = true
+                at = .Some(m.at_ms)
+            }
+        }
+
+        if !seen {
+            continue
+        }
+
+        line.spans.push(Span { text: " ", width: 1 })
+        line.spans.push(Span { text: MARKER_GLYPH, tone: .Marker { event }, width: 2 })
+
+        let text = if single && at is .Some(ms) { "$label ${time_label(ms)}" } else { label.clone() }
+
+        line.spans.push(Span { text, tone: .Quiet, width: (char_count(text) + 1).to_u16() })
+    }
+
+    line
+}
+
+priv fn waterfall_view(s: State, mut v: tui.View<Msg>) {
+    let requests = s.report.requests
+    let n = requests.len()
+
+    if n == 0 {
+        v.text("No requests in this capture.")
+        return
+    }
+
+    let screen_cols = v.width()
+    let rows = list_rows(v.height(), true)
+    let path = shows_path(screen_cols)
+    let axis = axis_for(s.report, bar_cells(screen_cols))
+    let marks = marker_cells(s.report.markers, axis)
+    let st = s.requests
+
+    st.clamp(n, rows)
+
+    let (first, end) = st.visible_bounds(n, rows)
+    let selected_bg = v.theme().selected
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        draw_line(axis_line(axis, path), mut v)
+
+        for i in first..end {
+            let line = waterfall_line(requests[i], axis, marks, path)
+            let background = if i == st.selected { selected_bg } else { tui.Color {} }
+
+            v.indexed(i) { mut v =>
+                v.row_keyed("waterfall", width: .Fill, height: .fixed(1), background: background) { mut v =>
+                    draw_spans(line, mut v)
+                }
+                v.on_click(.Select { index: i })
+            }
+        }
+    }
+
+    draw_line(legend_line(s.report.markers), mut v)
+}
+
+/// List keys move the shared selection; Enter opens it in Requests with
+/// the details pane showing.
+priv fn waterfall_key(mut s: State, ev: terminal.Event) -> tui.Action {
+    let n = s.report.requests.len()
+
+    if n == 0 {
+        return .None
+    }
+
+    if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
+        s.tab = .Requests
+
+        if is_split(s.screen_cols) {
+            s.detail_hidden = false
+        } else {
+            s.detail_open = true
+        }
+
+        return .Redraw
+    }
+
+    if s.requests.handle_key(ev, n, list_rows(s.screen_rows, true)) {
+        .Redraw
+    } else {
+        .None
+    }
+}

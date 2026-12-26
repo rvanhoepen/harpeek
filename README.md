@@ -102,7 +102,10 @@ Opens a full-screen inspector in the terminal:
   protocol, priority, a timing bar and phases, sizes and compression, cache
   headers, connection reuse, and findings such as slow, oversized,
   uncompressed or repeated requests.
-- **Waterfall** and **Issues** are coming next.
+- **Waterfall:** every request as a bar on one time axis, colored by phase,
+  with DCL and Load lines for the page. It shares the selection with
+  Requests, and Enter opens the selected request there.
+- **Issues** is coming next.
 
 | Key | Action |
 | --- | --- |
