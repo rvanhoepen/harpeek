@@ -1,0 +1,135 @@
+namespace harpeek
+
+@derive(Copy)
+pub struct LatencyStats {
+  min: f64,
+  max: f64,
+  mean: f64,
+  median: f64,
+  p95: f64,
+}
+
+@derive(Copy)
+pub struct Stats {
+  total_requests: u64,
+  failed_requests: u64,
+  latency: Option<LatencyStats>,
+}
+
+pub fn analyze(har: Har) -> Stats {
+  let total_requests = har.log.entries.len()
+  let failed_requests: u64 = 0
+  let durations: Vec<f64> = []
+  let sum: f64 = 0.0
+
+  for entry in har.log.entries {
+    let status = entry.response.status
+
+    if status == 0 || status >= 400 {
+      failed_requests += 1
+    }
+
+    if entry.time >= 0.0 {
+      durations.push(entry.time)
+      sum += entry.time
+    }
+  }
+
+  let n = durations.len()
+
+  if n == 0 {
+    return Stats {
+      total_requests,
+      failed_requests,
+      latency: .None
+    }
+  }
+
+  durations.sort_by { a, b => 
+    if a < b {
+      .Less
+    } else if a > b {
+      .Greater
+    } else {
+      .Equal
+    }
+  }
+
+  let median = (
+    durations[(n - 1) / 2] + durations[n / 2]
+  ) / 2.0
+
+  let p95_index = n - n / 20 - 1
+
+  Stats {
+    total_requests,
+    failed_requests,
+    latency: .Some(LatencyStats {
+      min: durations[0],
+      max: durations[n - 1],
+      mean: sum / n.to_f64(),
+      median,
+      p95: durations[p95_index],
+    }),
+  }
+}
+
+test "calculates request statistics" {
+  let source = r#"{
+      "log": {
+          "entries": [
+              {
+                  "time": 400.0,
+                  "request": {
+                      "method": "GET",
+                      "url": "https://example.com/a"
+                  },
+                  "response": { "status": 500 }
+              },
+              {
+                  "time": 100.0,
+                  "request": {
+                      "method": "GET",
+                      "url": "https://example.com/b"
+                  },
+                  "response": { "status": 200 }
+              },
+              {
+                  "time": 200.0,
+                  "request": {
+                      "method": "GET",
+                      "url": "https://example.com/c"
+                  },
+                  "response": { "status": 200 }
+              }
+          ]
+      }
+  }"#
+
+  let har = parse_har(source)?
+  let stats = analyze(har)
+
+  assert stats.total_requests == 3
+  assert stats.failed_requests == 1
+
+  if stats.latency is .Some(latency) {
+    assert latency.min == 100.0
+    assert latency.max == 400.0
+    assert latency.median == 200.0
+    assert latency.p95 == 400.00
+    assert latency.mean > 233.3
+    assert latency.mean < 233.4
+  } else {
+    assert false
+  }
+}
+
+test "handles an empty capture" {
+  let har = parse_har(r#"{"log":{"entries":[]}}"#)?
+  let stats = analyze(har)
+
+  assert stats.total_requests == 0
+  assert stats.failed_requests == 0
+  assert stats.latency.is_none()
+}
+
