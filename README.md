@@ -34,6 +34,7 @@ The compiler version is pinned in `package.blood` (`toolchain: "0.0.23"`);
 ```sh
 git clone https://github.com/rvanhoepen/harpeek.git
 cd harpeek
+blood pkg fetch
 blood build harpeek.main -o harpeek
 ./harpeek --help
 ```

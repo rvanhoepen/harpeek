@@ -26,6 +26,11 @@ jobs:
       # with the pin.
       - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
 
+      # Downloads and verifies the packages pinned in package.lock; a fresh
+      # runner has none, and check refuses to run without them.
+      - name: blood pkg fetch
+        run: blood pkg fetch
+
       - name: blood check
         run: blood check
 

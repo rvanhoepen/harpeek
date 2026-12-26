@@ -556,6 +556,10 @@ Lessons learned in this codebase:
   only for display are `Option<std.json.Value>`.
 - Text in a `v.row` shrinks to fit, earlier items included: give labels a
   `.fixed` width and the last item `.Fill` so only the value is cut.
+- A fresh machine needs `blood pkg fetch` before `check`, `test` or `build`:
+  without the fetched packages' provenance receipts `package.lock` is
+  refused. A local fresh clone does not show this when the user cache
+  (`~/.cache/blood`) already has them; test with an empty `XDG_CACHE_HOME`.
 - Frames are sent as deltas, so scraping raw pty output misses unchanged
   text; to check a real run, drive it in `tmux` and read `capture-pane`.
 - `tui.run` returns `ENOTTY` (25) without a terminal; `tui.TestApp` draws
