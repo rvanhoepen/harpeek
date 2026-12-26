@@ -1,0 +1,93 @@
+namespace harpeek.render
+
+priv fn recorded(counts: harpeek.analysis.OriginCounts) -> harpeek.analysis.CacheStats {
+    harpeek.analysis.CacheStats {
+        recorded: true,
+        counts,
+        network_latency: .None,
+    }
+}
+
+test "lists every origin with its share" {
+    let output = cache(recorded(harpeek.analysis.OriginCounts { memory_cache: 1, network: 3 }), false)
+
+    assert output.contains("Memory cache       1 (25.00%)\n")
+    assert output.contains("Network            3 (75.00%)\n")
+    assert output.contains("Unknown             0 (0.00%)\n")
+    assert output.contains("No network-only latency data available.")
+    assert !output.contains("Only Chrome DevTools")
+}
+
+test "explains captures that do not record cache use" {
+    let stats = harpeek.analysis.CacheStats {
+        recorded: false,
+        counts: harpeek.analysis.OriginCounts { unknown: 2 },
+        network_latency: .None,
+    }
+
+    let output = cache(stats, false)
+
+    assert output.contains("Only Chrome DevTools exports record")
+    assert !output.contains("No network-only latency")
+}
+
+test "shows network-only latency" {
+    let stats = harpeek.analysis.CacheStats {
+        recorded: true,
+        counts: harpeek.analysis.OriginCounts { network: 1 },
+        network_latency: .Some(harpeek.analysis.LatencyStats {
+            min: 1.0,
+            max: 1.0,
+            mean: 1.0,
+            median: 1.0,
+            p95: 1.0,
+        }),
+    }
+
+    let output = cache(stats, false)
+
+    assert output.contains("Network-only latency (excludes cache, service worker and 304 responses)\n")
+    assert output.contains("P95:     1.00 ms\n")
+}
+
+test "warns when cache mixes differ" {
+    let output = cache_context(
+        recorded(harpeek.analysis.OriginCounts { disk_cache: 9, network: 1 }),
+        recorded(harpeek.analysis.OriginCounts { memory_cache: 9, network: 1 }),
+        .Different { distance_permille: 900 },
+        false
+    )
+
+    assert output.contains("Disk cache         9 (90.00%)   0 (0.00%)\n")
+    assert output.contains(CACHE_WARNING)
+    assert output.contains("Cache mix differs by 90.00% (warning threshold 10.00%).")
+}
+
+test "does not warn when cache mixes are similar" {
+    let counts = harpeek.analysis.OriginCounts { network: 1 }
+    let output = cache_context(recorded(counts), recorded(counts), .Similar { distance_permille: 0 }, false)
+
+    assert !output.contains("Warning")
+    assert output.contains("Cache mix differs by 0.00% (below the 10.00% warning threshold).")
+}
+
+test "discloses when comparability cannot be assessed" {
+    let counts = harpeek.analysis.OriginCounts { unknown: 1 }
+    let output = cache_context(recorded(counts), recorded(counts), .Unassessed, false)
+
+    assert !output.contains("Warning")
+    assert output.contains("comparability could not be assessed")
+}
+
+test "colors the warning but not the cache counts" {
+    let output = cache_context(
+        recorded(harpeek.analysis.OriginCounts { disk_cache: 1 }),
+        recorded(harpeek.analysis.OriginCounts { memory_cache: 1 }),
+        .Different { distance_permille: 1000 },
+        true
+    )
+
+    assert output.contains("[1;33mWarning:")
+    assert !output.contains("[31m")
+    assert !output.contains("[32m")
+}

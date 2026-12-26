@@ -28,8 +28,28 @@ pub fn percent_change(before: f64, after: f64) -> Option<f64> {
     .Some((after - before) / before * 100.0)
 }
 
-pub fn compare(before: Report, after: Report) -> Vec<Metric> {
-    [
+/// Project heuristic: warn when cache mixes differ by at least this many
+/// permille (10 percentage points) of total variation distance.
+pub const CACHE_MIX_WARNING_PERMILLE: u64 = 100
+
+/// Whether the two captures used the cache similarly enough to compare.
+@derive(Copy)
+pub enum CacheMix {
+    Similar { distance_permille: u64 },
+    Different { distance_permille: u64 },
+    /// One or both captures do not record cache use, or are empty.
+    Unassessed,
+}
+
+pub struct Comparison {
+    pub metrics: Vec<Metric>,
+    pub before_cache: CacheStats,
+    pub after_cache: CacheStats,
+    pub cache_mix: CacheMix,
+}
+
+pub fn compare(before: Report, after: Report) -> Comparison {
+    let metrics: Vec<Metric> = [
         count_metric("Requests", before.stats.total_requests, after.stats.total_requests),
         count_metric("Failed requests", before.stats.failed_requests, after.stats.failed_requests),
         Metric {
@@ -38,10 +58,64 @@ pub fn compare(before: Report, after: Report) -> Vec<Metric> {
             after: known_transfer(after.transfer),
             unit: .Bytes,
         },
-        latency_metric("Mean latency", before.stats, after.stats) { l => l.mean },
-        latency_metric("Median latency", before.stats, after.stats) { l => l.median },
-        latency_metric("P95 latency", before.stats, after.stats) { l => l.p95 },
+        latency_metric("Mean latency", before.stats.latency, after.stats.latency) { l => l.mean },
+        latency_metric("Median latency", before.stats.latency, after.stats.latency) { l => l.median },
+        latency_metric("P95 latency", before.stats.latency, after.stats.latency) { l => l.p95 },
+        latency_metric("Network mean latency", before.cache.network_latency, after.cache.network_latency) { l => l.mean },
+        latency_metric("Network median latency", before.cache.network_latency, after.cache.network_latency) { l => l.median },
+        latency_metric("Network P95 latency", before.cache.network_latency, after.cache.network_latency) { l => l.p95 },
     ]
+
+    Comparison {
+        metrics,
+        before_cache: before.cache.clone(),
+        after_cache: after.cache.clone(),
+        cache_mix: cache_mix(before.cache, after.cache),
+    }
+}
+
+pub fn cache_mix(before: CacheStats, after: CacheStats) -> CacheMix {
+    if !before.recorded || !after.recorded {
+        return .Unassessed
+    }
+
+    let .Some(distance) = mix_distance_permille(before.counts, after.counts) else {
+        return .Unassessed
+    }
+
+    if distance >= CACHE_MIX_WARNING_PERMILLE {
+        .Different { distance_permille: distance }
+    } else {
+        .Similar { distance_permille: distance }
+    }
+}
+
+/// Total variation distance between the two origin distributions, in
+/// permille (rounded down): half the sum of per-origin share differences.
+/// None when either capture is empty.
+pub fn mix_distance_permille(a: OriginCounts, b: OriginCounts) -> Option<u64> {
+    let total_a = a.total()
+    let total_b = b.total()
+
+    if total_a == 0 || total_b == 0 {
+        return .None
+    }
+
+    // |a_i / A - b_i / B| scaled by A * B keeps the math exact.
+    let scaled: u64 = 0
+
+    for o in origins() {
+        let left = a.count(o) * total_b
+        let right = b.count(o) * total_a
+
+        scaled += if left > right {
+            left - right
+        } else {
+            right - left
+        }
+    }
+
+    .Some(scaled * 500 / (total_a * total_b))
 }
 
 priv fn count_metric(name: str, before: u64, after: u64) -> Metric {
@@ -63,8 +137,8 @@ priv fn known_transfer(transfer: TransferStats) -> Option<f64> {
 
 priv fn latency_metric(
     name: str,
-    before: Stats,
-    after: Stats,
+    before: Option<LatencyStats>,
+    after: Option<LatencyStats>,
     pick: LatencyStats -> f64
 ) -> Metric {
     Metric {
@@ -75,8 +149,8 @@ priv fn latency_metric(
     }
 }
 
-priv fn pick_latency(stats: Stats, pick: LatencyStats -> f64) -> Option<f64> {
-    if stats.latency is .Some(l) {
+priv fn pick_latency(latency: Option<LatencyStats>, pick: LatencyStats -> f64) -> Option<f64> {
+    if latency is .Some(l) {
         .Some(pick(l))
     } else {
         .None

@@ -81,3 +81,17 @@ pub fn percent(value: f64) -> str {
 
     "$sign${decimal2(round_hundredths(magnitude))}%"
 }
+
+/// Formats part / total as an unsigned percentage such as "56.76%".
+pub fn share(part: u64, total: u64) -> str {
+    if total == 0 {
+        return "N/A"
+    }
+
+    "${decimal2(round_hundredths(part.to_f64() * 100.0 / total.to_f64()))}%"
+}
+
+/// Formats a permille value as a percentage: 512 is "51.20%".
+pub fn permille(value: u64) -> str {
+    "${decimal2(value * 10)}%"
+}

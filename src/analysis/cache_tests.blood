@@ -1,0 +1,115 @@
+namespace harpeek.analysis
+
+test "classifies each cache origin in a Chrome export" {
+    let stats = CacheStats.from_capture(chrome_capture([
+        cached(0.1, "memory"),
+        cached(2.0, "disk"),
+        via_service_worker(30.0),
+        get(40.0, 304),
+        get(100.0, 200),
+        get(300.0, 500),
+        get(5.0, 0),
+    ]))
+
+    assert stats.recorded
+    assert stats.counts.memory_cache == 1
+    assert stats.counts.disk_cache == 1
+    assert stats.counts.service_worker == 1
+    assert stats.counts.revalidated == 1
+    assert stats.counts.network == 2
+    assert stats.counts.unknown == 1
+    assert stats.counts.total() == 7
+}
+
+test "does not count 304 revalidations as cache hits" {
+    let stats = CacheStats.from_capture(chrome_capture([get(40.0, 304)]))
+
+    assert stats.counts.revalidated == 1
+    assert stats.counts.memory_cache + stats.counts.disk_cache == 0
+}
+
+test "trusts Chrome's cache marker over the status" {
+    let entry = cached(1.0, "disk")
+
+    entry.response.status = 304
+
+    assert origin(entry, true) is .DiskCache
+}
+
+test "treats unrecognized cache markers as unknown" {
+    assert origin(cached(1.0, "prefetch"), true) is .Unknown
+}
+
+test "treats requests with no status as unknown" {
+    assert origin(get(1.0, 0), true) is .Unknown
+}
+
+test "never infers network use outside Chrome exports" {
+    let stats = CacheStats.from_capture(capture([
+        get(100.0, 200),
+        cached(0.1, "memory"),
+        get(40.0, 304),
+    ]))
+
+    assert !stats.recorded
+    assert stats.counts.network == 0
+    assert stats.counts.unknown == 1
+    assert stats.counts.memory_cache == 1
+    assert stats.counts.revalidated == 1
+    assert stats.network_latency.is_none()
+}
+
+test "summarizes network-only latency" {
+    let stats = CacheStats.from_capture(chrome_capture([
+        cached(0.1, "memory"),
+        cached(1.0, "disk"),
+        get(40.0, 304),
+        via_service_worker(30.0),
+        get(100.0, 200),
+        get(300.0, 200),
+        get(-1.0, 200),
+    ]))
+
+    assert stats.counts.network == 3
+
+    if stats.network_latency is .Some(latency) {
+        assert latency.min == 100.0
+        assert latency.max == 300.0
+        assert latency.median == 200.0
+        assert latency.mean == 200.0
+    } else {
+        assert false
+    }
+}
+
+test "reports no network latency when every request was cached" {
+    let stats = CacheStats.from_capture(chrome_capture([cached(0.1, "memory")]))
+
+    assert stats.network_latency.is_none()
+}
+
+test "reads real Chrome HAR JSON" {
+    let capture = harpeek.har.parse(r#"{
+        "log": {
+            "creator": { "name": "WebInspector", "version": "537.36" },
+            "entries": [
+                {
+                    "time": 0.08,
+                    "_fromCache": "memory",
+                    "request": { "method": "GET", "url": "https://example.com/a.png" },
+                    "response": { "status": 200, "_transferSize": 0, "_fetchedViaServiceWorker": false }
+                },
+                {
+                    "time": 120,
+                    "request": { "method": "GET", "url": "https://example.com/" },
+                    "response": { "status": 200, "_transferSize": 5000, "_fetchedViaServiceWorker": false }
+                }
+            ]
+        }
+    }"#)?
+
+    let stats = CacheStats.from_capture(capture)
+
+    assert stats.counts.memory_cache == 1
+    assert stats.counts.network == 1
+}

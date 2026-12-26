@@ -82,6 +82,41 @@ test "reads renamed size fields" {
     }
 }
 
+test "reads Chrome cache extensions" {
+    let capture = parse(r#"{
+        "log": {
+            "creator": { "name": "WebInspector", "version": "537.36" },
+            "entries": [
+                {
+                    "time": 1,
+                    "_fromCache": "memory",
+                    "request": { "method": "GET", "url": "https://example.com/a" },
+                    "response": { "status": 200, "_fetchedViaServiceWorker": false }
+                },
+                {
+                    "time": 1,
+                    "request": { "method": "GET", "url": "https://example.com/b" },
+                    "response": { "status": 200, "_fetchedViaServiceWorker": true }
+                }
+            ]
+        }
+    }"#)?
+
+    assert capture.is_chrome_export()
+    assert capture.log.entries[0].from_cache is .Some("memory")
+    assert !capture.log.entries[0].response.fetched_via_service_worker
+    assert capture.log.entries[1].from_cache.is_none()
+    assert capture.log.entries[1].response.fetched_via_service_worker
+}
+
+test "does not treat other exporters as Chrome" {
+    let firefox = parse(r#"{"log":{"creator":{"name":"Firefox"},"entries":[]}}"#)?
+    let anonymous = parse(r#"{"log":{"entries":[]}}"#)?
+
+    assert !firefox.is_chrome_export()
+    assert !anonymous.is_chrome_export()
+}
+
 test "parses an empty HAR capture" {
     let capture = parse(r#"{"log":{"entries":[]}}"#)?
 

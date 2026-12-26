@@ -33,6 +33,30 @@ test "compares two HAR files" {
     }
 }
 
+test "warns about differing cache mixes in Chrome captures" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/before.har", r#"{"log":{"creator":{"name":"WebInspector"},"entries":[
+            {"time":100,"request":{"method":"GET","url":"https://example.com/a"},"response":{"status":200}},
+            {"time":2,"_fromCache":"disk","request":{"method":"GET","url":"https://example.com/b"},"response":{"status":200}}
+        ]}}"#)?
+        std.sys.write_text("/after.har", r#"{"log":{"creator":{"name":"WebInspector"},"entries":[
+            {"time":100,"request":{"method":"GET","url":"https://example.com/a"},"response":{"status":200}},
+            {"time":0.1,"_fromCache":"memory","request":{"method":"GET","url":"https://example.com/b"},"response":{"status":200}}
+        ]}}"#)?
+
+        assert run(["compare", "/before.har", "/after.har"]) == 0
+
+        let output = std.sys.Stdio.Capture.stdout_text()?
+
+        assert output.contains("Cache characteristics differ between captures.")
+        assert output.contains("Network mean latency")
+        assert !output.contains("example.com")
+    }
+}
+
 test "prints help" {
     provide {
         std.sys.MemFs,

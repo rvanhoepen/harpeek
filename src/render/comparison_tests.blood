@@ -33,9 +33,8 @@ test "renders metrics with units" {
         },
     ]
 
-    let output = comparison(metrics, false)
+    let output = metrics_table(metrics, false)
 
-    assert output.starts_with("Harpeek — Performance comparison\n\n")
     assert output.contains("Transferred    2.00 KiB       N/A      N/A\n")
     assert output.contains("Mean latency  100.00 ms  75.00 ms  -25.00%\n")
 }

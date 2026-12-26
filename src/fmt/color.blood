@@ -8,6 +8,7 @@ pub enum Style {
     Improved,
     Regressed,
     Muted,
+    Warning,
 }
 
 pub fn Style.code(style: Style) -> str {
@@ -16,6 +17,7 @@ pub fn Style.code(style: Style) -> str {
         .Improved => "32",
         .Regressed => "31",
         .Muted => "2",
+        .Warning => "1;33",
     }
 }
 

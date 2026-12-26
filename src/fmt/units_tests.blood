@@ -38,3 +38,16 @@ test "rejects unreasonable percentages" {
     assert percent(DISPLAY_LIMIT) == "N/A"
     assert percent(-DISPLAY_LIMIT) == "N/A"
 }
+
+test "formats shares" {
+    assert share(21, 37) == "56.76%"
+    assert share(0, 5) == "0.00%"
+    assert share(5, 5) == "100.00%"
+    assert share(0, 0) == "N/A"
+}
+
+test "formats permille as percent" {
+    assert permille(0) == "0.00%"
+    assert permille(100) == "10.00%"
+    assert permille(512) == "51.20%"
+}

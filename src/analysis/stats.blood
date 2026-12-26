@@ -21,7 +21,6 @@ pub fn Stats.from_capture(capture: harpeek.har.Capture) -> Stats {
     let total_requests = capture.log.entries.len()
     let failed_requests: u64 = 0
     let durations: Vec<f64> = []
-    let sum = 0.0
 
     for entry in capture.log.entries {
         let status = entry.response.status
@@ -32,23 +31,30 @@ pub fn Stats.from_capture(capture: harpeek.har.Capture) -> Stats {
 
         if entry.time >= 0.0 {
             durations.push(entry.time)
-            sum += entry.time
         }
     }
 
     Stats {
         total_requests,
         failed_requests,
-        latency: summarize_latency(mut durations, sum),
+        latency: latency_summary(mut durations),
     }
 }
 
-/// Summarizes durations, sorting them in place.
-priv fn summarize_latency(mut durations: Vec<f64>, sum: f64) -> Option<LatencyStats> {
+/// Summarizes non-negative durations, sorting them in place.
+/// Every latency cohort goes through here so they share one definition.
+priv fn latency_summary(mut durations: Vec<f64>) -> Option<LatencyStats> {
     let n = durations.len()
 
     if n == 0 {
         return .None
+    }
+
+    // Sum in capture order, before sorting, so the mean is reproducible.
+    let sum = 0.0
+
+    for d in durations {
+        sum += d
     }
 
     durations.sort_by { a, b =>

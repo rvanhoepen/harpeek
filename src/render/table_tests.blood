@@ -22,7 +22,7 @@ test "styles only the last column of styled rows" {
     ]
 
     let rows: Vec<Vec<str>> = [["x", "y"], ["z", "w"]]
-    let styles: Vec<harpeek.fmt.Style> = [.Regressed]
+    let styles: Vec<Option<harpeek.fmt.Style>> = [.Some(.Regressed), .None]
 
     let output = table_styled(columns, rows, styles, true)
 

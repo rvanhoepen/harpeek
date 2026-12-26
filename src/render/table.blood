@@ -10,17 +10,17 @@ pub fn table(
     rows: Vec<Vec<str>>,
     color: bool
 ) -> str {
-    let styles: Vec<harpeek.fmt.Style> = []
+    let styles: Vec<Option<harpeek.fmt.Style>> = []
 
     table_styled(columns, rows, styles, color)
 }
 
-/// Renders a table whose last column in row i uses styles[i].
+/// Renders a table whose last column in row i uses styles[i], if any.
 /// Widths come from unstyled text; styling is applied after padding.
 pub fn table_styled(
     columns: Vec<Column>,
     rows: Vec<Vec<str>>,
-    styles: Vec<harpeek.fmt.Style>,
+    styles: Vec<Option<harpeek.fmt.Style>>,
     color: bool
 ) -> str {
     if columns.is_empty() {
@@ -77,8 +77,14 @@ pub fn table_styled(
 
             let text = cell(rows[row_index][i], widths[i], columns[i].right_align)
 
-            if i == last && row_index < styles.len() {
-                output.push(harpeek.fmt.paint(text, styles[row_index], color))
+            let style: Option<harpeek.fmt.Style> = if i == last && row_index < styles.len() {
+                styles[row_index]
+            } else {
+                .None
+            }
+
+            if style is .Some(s) {
+                output.push(harpeek.fmt.paint(text, s, color))
             } else {
                 output.push(text)
             }

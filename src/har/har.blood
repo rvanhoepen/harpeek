@@ -1,15 +1,37 @@
 namespace harpeek.har
 
 // Minimal typed HAR model: only the fields Harpeek reads.
+// Fields with a leading underscore in JSON are browser extensions, not
+// part of HAR 1.2; their meaning is documented where they are declared.
+
+/// creator.name written by Chrome DevTools exports.
+pub const CHROME_DEVTOOLS: str = "WebInspector"
 
 @derive(std.Json)
 pub struct Capture {
     pub log: Log,
 }
 
+/// True for Chrome DevTools exports, whose extension fields Harpeek
+/// interprets (see Entry.from_cache).
+pub fn Capture.is_chrome_export(capture: Capture) -> bool {
+    if capture.log.creator is .Some(creator) {
+        creator.name == CHROME_DEVTOOLS
+    } else {
+        false
+    }
+}
+
 @derive(std.Json)
 pub struct Log {
+    pub creator: Option<Creator> = .None,
     pub entries: Vec<Entry>,
+}
+
+@derive(std.Json)
+pub struct Creator {
+    pub name: str = "",
+    pub version: str = "",
 }
 
 @derive(std.Json)
@@ -17,6 +39,11 @@ pub struct Entry {
     pub time: f64,
     pub request: Request,
     pub response: Response,
+
+    /// Chrome extension: "memory" or "disk" when the browser served the
+    /// request from its cache; absent when it did not.
+    @std.Json(rename: "_fromCache")
+    pub from_cache: Option<str> = .None,
 }
 
 @derive(std.Json)
@@ -39,6 +66,10 @@ pub struct Response {
     pub transfer_size: i64 = -1,
 
     pub content: Option<Content> = .None,
+
+    /// Chrome extension: true when a service worker produced the response.
+    @std.Json(rename: "_fetchedViaServiceWorker")
+    pub fetched_via_service_worker: bool = false,
 }
 
 @derive(std.Json)

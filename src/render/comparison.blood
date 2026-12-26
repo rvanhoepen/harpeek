@@ -1,7 +1,19 @@
 namespace harpeek.render
 
-/// Renders the compare command's before/after table.
-pub fn comparison(metrics: Vec<harpeek.analysis.Metric>, color: bool) -> str {
+pub const CACHE_WARNING: str = "Warning: Cache characteristics differ between captures. Request latency and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions."
+
+/// Renders the compare command: metrics, cache context and caveats.
+pub fn comparison(c: harpeek.analysis.Comparison, color: bool) -> str {
+    let output = harpeek.fmt.paint("Harpeek — Performance comparison", .Heading, color)
+
+    output.push("\n\n")
+    output.push(metrics_table(c.metrics, color))
+    output.push(cache_context(c.before_cache, c.after_cache, c.cache_mix, color))
+
+    output
+}
+
+priv fn metrics_table(metrics: Vec<harpeek.analysis.Metric>, color: bool) -> str {
     let columns: Vec<Column> = [
         Column { title: "Metric" },
         Column { title: "Before", right_align: true },
@@ -10,16 +22,16 @@ pub fn comparison(metrics: Vec<harpeek.analysis.Metric>, color: bool) -> str {
     ]
 
     let rows: Vec<Vec<str>> = []
-    let styles: Vec<harpeek.fmt.Style> = []
+    let styles: Vec<Option<harpeek.fmt.Style>> = []
 
     for metric in metrics {
         let delta = match (metric.before, metric.after) {
             (.Some(b), .Some(a)) => {
-                styles.push(trend(b, a))
+                styles.push(.Some(trend(b, a)))
                 change(b, a)
             },
             _ => {
-                styles.push(.Muted)
+                styles.push(.Some(.Muted))
                 "N/A"
             },
         }
@@ -32,10 +44,52 @@ pub fn comparison(metrics: Vec<harpeek.analysis.Metric>, color: bool) -> str {
         ])
     }
 
-    let output = harpeek.fmt.paint("Harpeek — Performance comparison", .Heading, color)
+    table_styled(columns, rows, styles, color)
+}
 
-    output.push("\n\n")
-    output.push(table_styled(columns, rows, styles, color))
+/// Cache counts are context, not wins or losses, so they stay unstyled.
+priv fn cache_context(
+    before: harpeek.analysis.CacheStats,
+    after: harpeek.analysis.CacheStats,
+    mix: harpeek.analysis.CacheMix,
+    color: bool
+) -> str {
+    let output = "\nCache origin\n"
+
+    let columns: Vec<Column> = [
+        Column { title: "Origin" },
+        Column { title: "Before", right_align: true },
+        Column { title: "After", right_align: true },
+    ]
+
+    let rows: Vec<Vec<str>> = []
+
+    for o in harpeek.analysis.origins() {
+        rows.push([
+            origin_label(o),
+            origin_share(before.counts, o),
+            origin_share(after.counts, o),
+        ])
+    }
+
+    output.push(table(columns, rows, color))
+    output.push("\n")
+
+    let threshold = harpeek.fmt.permille(harpeek.analysis.CACHE_MIX_WARNING_PERMILLE)
+
+    match mix {
+        .Different { distance_permille } => {
+            output.push(harpeek.fmt.paint(CACHE_WARNING, .Warning, color))
+            output.push("\n")
+            output.push("Cache mix differs by ${harpeek.fmt.permille(distance_permille)} (warning threshold $threshold).\n")
+        },
+        .Similar { distance_permille } => {
+            output.push("Cache mix differs by ${harpeek.fmt.permille(distance_permille)} (below the $threshold warning threshold).\n")
+        },
+        .Unassessed => {
+            output.push("Cache use is not recorded for every request in one or both captures, so comparability could not be assessed.\n")
+        },
+    }
 
     output
 }

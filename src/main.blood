@@ -24,9 +24,9 @@ pub fn run(args: Vec<str>) -> u8 needs {
             .Help => cli.USAGE,
             .Analyze { path, color } => render.report(load(path)?, color),
             .Compare { before, after, color } => {
-                let metrics = analysis.compare(load(before)?, load(after)?)
+                let comparison = analysis.compare(load(before)?, load(after)?)
 
-                render.comparison(metrics, color)
+                render.comparison(comparison, color)
             },
         }
 

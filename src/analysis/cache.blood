@@ -1,0 +1,122 @@
+namespace harpeek.analysis
+
+/// Where a response came from, judged only from what the browser recorded.
+/// See PLAN.md "Cache" for the evidence behind each rule.
+@derive(Copy)
+pub enum Origin {
+    /// Chrome _fromCache: "memory".
+    MemoryCache,
+    /// Chrome _fromCache: "disk".
+    DiskCache,
+    /// Chrome _fetchedViaServiceWorker: true.
+    ServiceWorker,
+    /// HTTP 304: the cached copy was confirmed, usually with a round trip.
+    Revalidated,
+    /// A Chrome export without a cache marker and with an HTTP status.
+    Network,
+    /// Not enough evidence: other exporters, status 0, unrecognized markers.
+    Unknown,
+}
+
+/// Every origin, in display order.
+pub fn origins() -> Vec<Origin> {
+    [.MemoryCache, .DiskCache, .ServiceWorker, .Revalidated, .Network, .Unknown]
+}
+
+/// chrome says whether a missing _fromCache marker means "not cached".
+pub fn origin(entry: harpeek.har.Entry, chrome: bool) -> Origin {
+    if entry.from_cache is .Some(marker) {
+        if marker == "memory" {
+            return .MemoryCache
+        }
+
+        if marker == "disk" {
+            return .DiskCache
+        }
+
+        return .Unknown
+    }
+
+    if entry.response.fetched_via_service_worker {
+        return .ServiceWorker
+    }
+
+    if entry.response.status == 304 {
+        return .Revalidated
+    }
+
+    if chrome && entry.response.status > 0 {
+        return .Network
+    }
+
+    .Unknown
+}
+
+@derive(Copy)
+pub struct OriginCounts {
+    pub memory_cache: u64 = 0,
+    pub disk_cache: u64 = 0,
+    pub service_worker: u64 = 0,
+    pub revalidated: u64 = 0,
+    pub network: u64 = 0,
+    pub unknown: u64 = 0,
+}
+
+pub fn OriginCounts.count(counts: OriginCounts, origin: Origin) -> u64 {
+    match origin {
+        .MemoryCache => counts.memory_cache,
+        .DiskCache => counts.disk_cache,
+        .ServiceWorker => counts.service_worker,
+        .Revalidated => counts.revalidated,
+        .Network => counts.network,
+        .Unknown => counts.unknown,
+    }
+}
+
+pub fn OriginCounts.total(counts: OriginCounts) -> u64 {
+    counts.memory_cache + counts.disk_cache + counts.service_worker +
+        counts.revalidated + counts.network + counts.unknown
+}
+
+pub fn OriginCounts.add(mut counts: OriginCounts, origin: Origin) {
+    match origin {
+        .MemoryCache => counts.memory_cache += 1,
+        .DiskCache => counts.disk_cache += 1,
+        .ServiceWorker => counts.service_worker += 1,
+        .Revalidated => counts.revalidated += 1,
+        .Network => counts.network += 1,
+        .Unknown => counts.unknown += 1,
+    }
+}
+
+pub struct CacheStats {
+    /// True when the capture records cache use for every request (a Chrome
+    /// DevTools export). Otherwise uncached requests count as unknown.
+    pub recorded: bool,
+    pub counts: OriginCounts,
+    /// Latency of Network-origin requests only: no cache hits, service
+    /// worker responses or 304 revalidations.
+    pub network_latency: Option<LatencyStats>,
+}
+
+pub fn CacheStats.from_capture(capture: harpeek.har.Capture) -> CacheStats {
+    let chrome = capture.is_chrome_export()
+    let counts = OriginCounts {}
+    let network_durations: Vec<f64> = []
+
+    for entry in capture.log.entries {
+        let o = origin(entry, chrome)
+
+        counts.add(o)
+
+        if o is .Network && entry.time >= 0.0 {
+            network_durations.push(entry.time)
+        }
+    }
+
+    CacheStats {
+        recorded: chrome,
+        counts,
+        network_latency: latency_summary(mut network_durations),
+    }
+}

@@ -38,3 +38,49 @@ priv fn with_response(move response: harpeek.har.Response) -> harpeek.har.Entry 
         response,
     }
 }
+
+/// A capture whose creator is Chrome DevTools, so cache use is recorded.
+priv fn chrome_capture(move entries: Vec<harpeek.har.Entry>) -> harpeek.har.Capture {
+    harpeek.har.Capture {
+        log: harpeek.har.Log {
+            creator: .Some(harpeek.har.Creator { name: harpeek.har.CHROME_DEVTOOLS }),
+            entries,
+        },
+    }
+}
+
+/// A 200 response Chrome marked with _fromCache ("memory" or "disk").
+priv fn cached(time: f64, marker: str) -> harpeek.har.Entry {
+    let entry = get(time, 200)
+
+    entry.from_cache = .Some(marker.clone())
+    entry
+}
+
+priv fn via_service_worker(time: f64) -> harpeek.har.Entry {
+    let entry = get(time, 200)
+
+    entry.response.fetched_via_service_worker = true
+    entry
+}
+
+/// n copies of an entry built by make.
+priv fn repeat(n: u64, make: () -> harpeek.har.Entry) -> Vec<harpeek.har.Entry> {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for _ in 0..n {
+        entries.push(make())
+    }
+
+    entries
+}
+
+priv fn concat(move a: Vec<harpeek.har.Entry>, move b: Vec<harpeek.har.Entry>) -> Vec<harpeek.har.Entry> {
+    let out = a
+
+    for e in b {
+        out.push(e.clone())
+    }
+
+    out
+}

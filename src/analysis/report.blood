@@ -5,6 +5,7 @@ pub struct Report {
     pub stats: Stats,
     pub diagnostics: Diagnostics,
     pub transfer: TransferStats,
+    pub cache: CacheStats,
 }
 
 pub fn Report.from_capture(capture: harpeek.har.Capture) -> Report {
@@ -12,5 +13,6 @@ pub fn Report.from_capture(capture: harpeek.har.Capture) -> Report {
         stats: Stats.from_capture(capture),
         diagnostics: Diagnostics.from_capture(capture),
         transfer: TransferStats.from_capture(capture),
+        cache: CacheStats.from_capture(capture),
     }
 }

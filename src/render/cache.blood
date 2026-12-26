@@ -1,0 +1,53 @@
+namespace harpeek.render
+
+priv fn origin_label(o: harpeek.analysis.Origin) -> str {
+    match o {
+        .MemoryCache => "Memory cache",
+        .DiskCache => "Disk cache",
+        .ServiceWorker => "Service worker",
+        .Revalidated => "Revalidated (304)",
+        .Network => "Network",
+        .Unknown => "Unknown",
+    }
+}
+
+/// "21 (56.76%)": the count and its share of all requests.
+priv fn origin_share(counts: harpeek.analysis.OriginCounts, o: harpeek.analysis.Origin) -> str {
+    let n = counts.count(o)
+
+    "$n (${harpeek.fmt.share(n, counts.total())})"
+}
+
+/// The analyze command's cache section.
+priv fn cache(stats: harpeek.analysis.CacheStats, color: bool) -> str {
+    let output = "\nCache\n"
+
+    output.push("--------------------------------\n")
+
+    if !stats.recorded {
+        output.push("Only Chrome DevTools exports record whether each request used the network;\n")
+        output.push("requests without a cache marker are counted as unknown.\n\n")
+    }
+
+    let columns: Vec<Column> = [
+        Column { title: "Origin" },
+        Column { title: "Requests", right_align: true },
+    ]
+
+    let rows: Vec<Vec<str>> = []
+
+    for o in harpeek.analysis.origins() {
+        rows.push([origin_label(o), origin_share(stats.counts, o)])
+    }
+
+    output.push(table(columns, rows, color))
+
+    if stats.network_latency is .Some(latency) {
+        output.push("\nNetwork-only latency (excludes cache, service worker and 304 responses)\n")
+        output.push(latency_lines(latency))
+    } else if stats.recorded {
+        output.push("\nNo network-only latency data available.\n")
+    }
+
+    output
+}

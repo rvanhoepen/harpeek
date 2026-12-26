@@ -15,9 +15,9 @@ test "compares two reports" {
     let before = Report.from_capture(capture([get(100.0, 200), get(300.0, 500)]))
     let after = Report.from_capture(capture([get(50.0, 200)]))
 
-    let metrics = compare(before, after)
+    let metrics = compare(before, after).metrics
 
-    assert metrics.len() == 6
+    assert metrics.len() == 9
     assert metrics[0].name == "Requests"
     assert (metrics[0].before ?? 0.0) == 2.0
     assert (metrics[0].after ?? 0.0) == 1.0
@@ -33,7 +33,7 @@ test "marks unknown transfer totals as unavailable" {
         with_response(harpeek.har.Response { status: 200, transfer_size: 10 }),
     ]))
 
-    let metrics = compare(before, after)
+    let metrics = compare(before, after).metrics
 
     assert metrics[2].name == "Transferred"
     assert metrics[2].before.is_none()
@@ -41,8 +41,73 @@ test "marks unknown transfer totals as unavailable" {
 }
 
 test "marks missing latency as unavailable" {
-    let metrics = compare(Report.from_capture(capture([])), Report.from_capture(capture([])))
+    let metrics = compare(Report.from_capture(capture([])), Report.from_capture(capture([]))).metrics
 
     assert metrics[3].before.is_none()
     assert metrics[5].after.is_none()
+}
+
+test "compares network-only latency" {
+    let before = Report.from_capture(chrome_capture([cached(0.1, "disk"), get(100.0, 200)]))
+    let after = Report.from_capture(chrome_capture([cached(0.1, "memory"), get(80.0, 200)]))
+
+    let metrics = compare(before, after).metrics
+
+    assert metrics[6].name == "Network mean latency"
+    assert (metrics[6].before ?? 0.0) == 100.0
+    assert (metrics[6].after ?? 0.0) == 80.0
+}
+
+test "identical captures have a similar cache mix" {
+    let entries: Vec<harpeek.har.Entry> = [cached(0.1, "memory"), cached(1.0, "disk"), get(100.0, 200)]
+    let c = compare(Report.from_capture(chrome_capture(entries.clone())), Report.from_capture(chrome_capture(move entries)))
+
+    assert c.cache_mix is .Similar { distance_permille: 0 }
+}
+
+test "measures cache mix distance exactly" {
+    let a = OriginCounts { network: 10 }
+    let b = OriginCounts { network: 9, memory_cache: 1 }
+
+    // Shares differ by 10% for network and 10% for memory: half of 20% is 10%.
+    assert mix_distance_permille(a, b) is .Some(100)
+    assert mix_distance_permille(a, a) is .Some(0)
+    assert mix_distance_permille(a, OriginCounts { memory_cache: 3 }) is .Some(1000)
+    assert mix_distance_permille(a, OriginCounts {}).is_none()
+}
+
+test "warns at the cache mix threshold, not below it" {
+    let ten = chrome_capture(repeat(10) { => get(100.0, 200) })
+    let nine_and_hit = chrome_capture(concat(repeat(9) { => get(100.0, 200) }, [cached(0.1, "memory")]))
+    let many = chrome_capture(repeat(100) { => get(100.0, 200) })
+    let many_and_hits = chrome_capture(concat(repeat(91) { => get(100.0, 200) }, repeat(9) { => cached(0.1, "memory") }))
+
+    let at = compare(Report.from_capture(ten), Report.from_capture(nine_and_hit)).cache_mix
+    let below = compare(Report.from_capture(many), Report.from_capture(many_and_hits)).cache_mix
+
+    assert at is .Different { distance_permille: 100 }
+    assert below is .Similar { distance_permille: 90 }
+}
+
+test "warns when cache sources shift between memory and disk" {
+    let before = chrome_capture(concat(repeat(23) { => cached(1.0, "disk") }, repeat(2) { => cached(0.1, "memory") }))
+    let after = chrome_capture(concat(repeat(5) { => cached(1.0, "disk") }, repeat(21) { => cached(0.1, "memory") }))
+
+    let c = compare(Report.from_capture(before), Report.from_capture(after))
+
+    assert c.cache_mix is .Different { .. }
+}
+
+test "cannot assess captures that do not record cache use" {
+    let chrome = Report.from_capture(chrome_capture([get(100.0, 200)]))
+    let other = Report.from_capture(capture([get(100.0, 200)]))
+
+    assert compare(chrome, Report.from_capture(capture([get(100.0, 200)]))).cache_mix is .Unassessed
+    assert compare(Report.from_capture(capture([cached(1.0, "memory")])), other).cache_mix is .Unassessed
+}
+
+test "cannot assess empty captures" {
+    let c = compare(Report.from_capture(chrome_capture([])), Report.from_capture(chrome_capture([get(1.0, 200)])))
+
+    assert c.cache_mix is .Unassessed
 }
