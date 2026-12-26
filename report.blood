@@ -48,3 +48,48 @@ pub fn render_diagnostics(d: Diagnostics) -> str {
 
     output
 }
+
+pub fn render_transfer(stats: TransferStats) -> str {
+    let output = "\nNetwork transfer\n"
+
+    output.push("--------------------------------\n")
+
+    output.push(pad_right("Known transferred:", 20))
+
+    output.push(
+        "${format_bytes(stats.transferred_bytes)}\n"
+    )
+
+    output.push(
+        "Decoded content:    ${format_bytes(stats.decoded_bytes)}\n"
+    )
+
+    output.push(
+        "Oversized resources: ${stats.oversized_resources}\n"
+    )
+
+    output.push(
+        "Unknown transfers:   ${stats.unknown_transfer}\n"
+    )
+
+    output.push(
+        "Unknown content:     ${stats.unknown_decoded}\n"
+    )
+
+    if !stats.by_type.is_empty() {
+        output.push("\nDecoded content by type\n")
+        output.push("--------------------------------\n")
+
+        for resource in stats.by_type {
+            let kind = pad_right(resource.kind, 16)
+            let size = pad_left(
+                format_bytes(resource.bytes),
+                16
+            )
+
+            output.push("$kind$size\n")
+        }
+    }
+
+    output
+}

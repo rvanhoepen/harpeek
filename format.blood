@@ -81,3 +81,47 @@ test "padding handles zero width" {
     assert pad_left("", 0) == ""
     assert pad_right("", 0) == ""
 }
+
+pub fn format_bytes(bytes: u64) -> str {
+    if bytes < 1024 {
+        return "$bytes B"
+    }
+
+    let unit: u64 = if bytes >= 1073741824 {
+        1073741824
+    } else if bytes >= 1048576 {
+        1048576
+    } else {
+        1024
+    }
+
+    let suffix = if unit == 1073741824 {
+        "GiB"
+    } else if unit == 1048576 {
+        "MiB"
+    } else {
+        "KiB"
+    }
+
+    let hundredths = (
+        (bytes % unit) * 100 + unit / 2
+    ) / unit
+
+    let whole = bytes / unit + hundredths / 100
+    let fraction = hundredths % 100
+
+    if fraction < 10 {
+        "$whole.0$fraction $suffix"
+    } else {
+        "$whole.$fraction $suffix"
+    }
+}
+
+test "formats byte sizes" {
+    assert format_bytes(0) == "0 B"
+    assert format_bytes(512) == "512 B"
+    assert format_bytes(1024) == "1.00 KiB"
+    assert format_bytes(1536) == "1.50 KiB"
+    assert format_bytes(1048576) == "1.00 MiB"
+    assert format_bytes(1073741824) == "1.00 GiB"
+}

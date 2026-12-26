@@ -23,9 +23,28 @@ pub struct HarRequest {
     url: str,
 }
 
-@derive(Copy, std.Json)
+@derive(std.Json)
 pub struct HarResponse {
     status: u64, 
+
+    @std.Json(rename: "bodySize")
+    body_size: i64 = -1,
+
+    @std.Json(rename: "headersSize")
+    headers_size: i64 = -1,
+
+    @std.Json(rename: "_transferSize")
+    transfer_size: i64 = -1,
+
+    content: Option<HarContent> = .None
+}
+
+@derive(std.Json)
+pub struct HarContent {
+    size: i64 = -1,
+
+    @std.Json(rename: "mimeType")
+    mime_type: str = "",
 }
 
 pub fn parse_har(source: str) -> Har fails { std.json.Bad } {

@@ -34,9 +34,11 @@ pub fn run_cli(args: Vec<str>) -> u8 needs {
 
         let stats = analyze(har)
         let diagnostics = diagnose(har)
+        let transfer = analyze_transfer(har)
 
         let report = render_report(stats)
         report.push(render_diagnostics(diagnostics))
+        report.push(render_transfer(transfer))
 
         std.sys.Stdio.write_out(report)?
 
