@@ -8,6 +8,8 @@ pub struct Report {
     pub cache: CacheStats,
     pub timeline: Timeline,
     pub phases: PhaseBreakdown,
+    /// Every entry, in file order.
+    pub requests: Vec<RequestInfo>,
     /// The options this report was computed with.
     pub options: Options,
 }
@@ -20,6 +22,7 @@ pub fn Report.from_capture(capture: harpeek.har.Capture, options: Options) -> Re
         cache: CacheStats.from_capture(capture),
         timeline: Timeline.from_capture(capture),
         phases: PhaseBreakdown.from_capture(capture),
+        requests: RequestInfo.all(capture),
         options,
     }
 }

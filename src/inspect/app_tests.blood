@@ -44,9 +44,10 @@ test "draws the header, tabs and key hints" {
     assert app.row(1).contains("Requests")
     assert app.row(1).contains("Waterfall")
     assert app.row(1).contains("Issues")
-    assert app.contains("Tab next view")
-    assert app.contains("Shift+Tab previous view")
+    assert app.contains("Tab/Shift+Tab switch view")
+    assert app.contains("1-4 jump")
     assert app.contains("q quit")
+    assert !app.contains("PgUp/PgDn")
 }
 
 test "shows the overview from the report" {

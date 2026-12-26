@@ -1,0 +1,193 @@
+namespace harpeek.inspect
+
+/// A Requests-view state over n synthetic GETs, entry k taking k ms.
+priv fn many(n: u64) -> State {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for i in 0..n {
+        entries.push(harpeek.har.Entry {
+            time: (i + 1).to_f64(),
+            request: harpeek.har.Request { method: "GET", url: "https://example.com/x" },
+            response: harpeek.har.Response { status: 200 },
+        })
+    }
+
+    let capture = harpeek.har.Capture { log: harpeek.har.Log { entries } }
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "many.har")
+
+    s.tab = .Requests
+    s
+}
+
+priv fn press(mut s: State, code: u32) -> tui.Action {
+    on_key(mut s, terminal.Event.Key { code, mods: 0, kind: terminal.KEY_PRESS })
+}
+
+priv fn screen(s: State, rows: u16) -> tui.TestApp<Msg> {
+    let app = tui.TestApp.new<Msg>(80, rows)
+
+    app.draw { mut v => draw(s, mut v) }
+    app
+}
+
+test "lists requests with their details" {
+    let s = sample()
+
+    s.tab = .Requests
+
+    let app = screen(s, 24)
+
+    assert app.row(3).contains("Method")
+    assert app.row(3).contains("Transferred")
+    assert app.contains("#1    GET     200")
+    assert app.contains("Network")
+    assert app.contains("2.00 KiB  120.00 ms")
+    assert app.contains("Request #1")
+    assert app.contains("Start +0.00 ms")
+    assert app.contains("↑/↓ select")
+}
+
+test "moves the selection with arrows and j/k" {
+    let s = many(10)
+
+    assert press(mut s, terminal.KEY_DOWN) == .Redraw
+    assert press(mut s, 'j') == .Redraw
+    assert s.requests.selected == 2
+    press(mut s, 'k')
+    assert s.requests.selected == 1
+    press(mut s, terminal.KEY_UP)
+    assert press(mut s, terminal.KEY_UP) == .None
+    assert s.requests.selected == 0
+}
+
+test "jumps to the ends and pages" {
+    let s = many(100)
+
+    press(mut s, terminal.KEY_END)
+    assert s.requests.selected == 99
+    press(mut s, 'g')
+    assert s.requests.selected == 0
+    press(mut s, terminal.KEY_PAGE_DOWN)
+    assert s.requests.selected == list_rows(s.screen_rows)
+}
+
+test "keeps the selection visible while scrolling" {
+    let s = many(100)
+
+    for _ in 0..40 {
+        press(mut s, 'j')
+    }
+
+    let app = screen(s, 24)
+
+    assert app.contains("Request #41")
+    assert app.contains("#41 ")
+    assert !app.contains("#1    ")
+
+    press(mut s, terminal.KEY_END)
+
+    let bottom = screen(s, 24)
+
+    assert bottom.contains("#100 ")
+    assert bottom.contains("Request #100")
+}
+
+test "uses the real height when drawing a taller terminal" {
+    let s = many(100)
+
+    // on_key assumed 24 rows; the selection must still show on 50 rows.
+    for _ in 0..30 {
+        press(mut s, 'j')
+    }
+
+    let app = screen(s, 50)
+
+    assert app.contains("#31 ")
+    assert app.contains("Request #31")
+}
+
+test "pages by the height of the last frame" {
+    let s = many(100)
+
+    observe(mut s, 60)
+    press(mut s, terminal.KEY_PAGE_DOWN)
+    assert s.requests.selected == list_rows(60)
+}
+
+test "tracks resize events for paging" {
+    let s = many(100)
+
+    assert on_key(mut s, terminal.Event.Resize { cols: 120, rows: 60, width: 0, height: 0, inband: false }) == .Redraw
+    assert s.screen_rows == 60
+
+    press(mut s, terminal.KEY_PAGE_DOWN)
+    assert s.requests.selected == list_rows(60)
+}
+
+test "selects a request with a click" {
+    let s = many(10)
+    let app = screen(s, 24)
+
+    // Row 0 header, 1 tabs, 2 padding, 3 column titles, 4 first request.
+    if app.click(10, 7) is .Some(i) {
+        update(mut s, app.rt.view.msgs[i])
+    }
+
+    assert s.requests.selected == 3
+}
+
+test "leaves list keys alone in other views" {
+    let s = many(10)
+
+    s.tab = .Overview
+    assert press(mut s, 'j') == .None
+    assert s.requests.selected == 0
+}
+
+test "keeps navigation keys global in the Requests view" {
+    let s = many(10)
+
+    assert press(mut s, 'q') == .Quit
+    assert press(mut s, terminal.KEY_TAB) == .Redraw
+    assert s.tab == .Waterfall
+}
+
+test "sanitizes the recorded method" {
+    let capture = harpeek.har.Capture {
+        log: harpeek.har.Log {
+            entries: [
+                harpeek.har.Entry {
+                    time: 1.0,
+                    request: harpeek.har.Request { method: "GET\u{1b}[2J", url: "https://example.com/" },
+                    response: harpeek.har.Response { status: 0 },
+                },
+            ],
+        },
+    }
+
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "x.har")
+
+    s.tab = .Requests
+
+    let app = screen(s, 24)
+
+    for row in 0..24 {
+        assert !terminal.has_term_hazard(app.row(row))
+    }
+
+    assert !app.contains("[2J")
+    assert app.contains("#1    GET     none")
+}
+
+test "explains an empty capture" {
+    let s = many(0)
+
+    assert screen(s, 24).contains("No requests in this capture.")
+    assert press(mut s, 'j') == .None
+}
+
+test "shows TLS inside connect" {
+    assert connect_text(30.0, 20.0) == "30.00 ms (TLS 20.00 ms)"
+    assert connect_text(30.0, -1.0) == "30.00 ms"
+    assert connect_text(-1.0, -1.0) == "N/A"
+}

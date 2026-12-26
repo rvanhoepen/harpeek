@@ -1,0 +1,53 @@
+namespace harpeek.analysis
+
+test "describes every request in file order" {
+    let first = started("2026-12-26T14:46:38.000Z", 120.0, "page_1")
+    let second = cached(0.1, "memory")
+
+    second.started_date_time = "2026-12-26T14:46:38.250Z"
+    second.request.method = "POST"
+    second.response.content = .Some(harpeek.har.Content { size: 4096, mime_type: "application/json" })
+    first.response.transfer_size = 2048
+    first.timings = harpeek.har.Timings { blocked: 1.0, send: 0.5, wait: 100.0, receive: 18.5 }
+
+    let capture = paged([page("page_1", 10.0, 20.0)], [first, second])
+    capture.log.creator = .Some(harpeek.har.Creator { name: harpeek.har.CHROME_DEVTOOLS })
+
+    let infos = RequestInfo.all(capture)
+
+    assert infos.len() == 2
+    assert infos[0].entry_number == 1
+    assert infos[0].method == "GET"
+    assert infos[0].status == 200
+    assert infos[0].origin is .Network
+    assert infos[0].page is .Some(1)
+    assert (infos[0].start_ms ?? -1.0) == 0.0
+    assert (infos[0].duration_ms ?? -1.0) == 120.0
+    assert infos[0].transferred_bytes is .Some(2048)
+    assert infos[0].decoded_bytes.is_none()
+    assert infos[0].timings.wait == 100.0
+
+    assert infos[1].entry_number == 2
+    assert infos[1].method == "POST"
+    assert infos[1].kind == "JSON"
+    assert infos[1].origin is .MemoryCache
+    assert infos[1].page.is_none()
+    assert (infos[1].start_ms ?? -1.0) == 250.0
+    assert infos[1].decoded_bytes is .Some(4096)
+}
+
+test "marks unknown durations and start times" {
+    let undated = get(-1.0, 0)
+    let infos = RequestInfo.all(capture([undated, started("not a date", 5.0, "")]))
+
+    assert infos[0].duration_ms.is_none()
+    assert infos[0].start_ms.is_none()
+    assert infos[0].origin is .Unknown
+    assert infos[1].start_ms.is_none()
+}
+
+test "ignores pagerefs that name no page" {
+    let infos = RequestInfo.all(paged([page("page_1", 1.0, 2.0)], [started("2026-12-26T14:46:38.000Z", 1.0, "page_9")]))
+
+    assert infos[0].page.is_none()
+}

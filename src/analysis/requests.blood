@@ -1,0 +1,98 @@
+namespace harpeek.analysis
+
+/// One entry, in file order, with everything the inspector shows about it.
+/// There is no URL field: requests are identified by entry number.
+pub struct RequestInfo {
+    /// One-based position in the HAR file.
+    pub entry_number: u64,
+    /// As recorded; display it as untrusted text.
+    pub method: str,
+    pub status: u64,
+    /// Resource type from the response MIME type, as in the transfer breakdown.
+    pub kind: str,
+    pub origin: Origin,
+    /// Number of the page this entry belongs to (see Timeline), if any.
+    pub page: Option<u64>,
+    /// Start relative to the first request of the request window, in ms.
+    pub start_ms: Option<f64>,
+    /// The entry's time; None when negative (unknown).
+    pub duration_ms: Option<f64>,
+    pub decoded_bytes: Option<u64>,
+    pub transferred_bytes: Option<u64>,
+    pub timings: harpeek.har.Timings,
+}
+
+pub fn RequestInfo.all(capture: harpeek.har.Capture) -> Vec<RequestInfo> {
+    let entries = capture.log.entries
+    let chrome = capture.is_chrome_export()
+    let starts: Vec<Option<i64>> = [start_ns(e) for e in entries]
+
+    // Same origin as the request window: the first dated, timed request.
+    let first: Option<i64> = .None
+
+    for i in 0..entries.len() {
+        if starts[i] is .Some(ns) && entries[i].time >= 0.0 {
+            first = .Some(std.num.min(first ?? ns, ns))
+        }
+    }
+
+    let infos: Vec<RequestInfo> = []
+
+    for i in 0..entries.len() {
+        let entry = entries[i]
+
+        infos.push(RequestInfo {
+            entry_number: i + 1,
+            method: entry.request.method.clone(),
+            status: entry.response.status,
+            kind: kind_of(entry),
+            origin: origin(entry, chrome),
+            page: page_number(capture.log.pages, entry),
+            start_ms: offset_ms(starts[i], first),
+            duration_ms: if entry.time >= 0.0 {
+                .Some(entry.time)
+            } else {
+                .None
+            },
+            decoded_bytes: decoded_size(entry),
+            transferred_bytes: transferred_size(entry.response),
+            timings: entry.timings,
+        })
+    }
+
+    infos
+}
+
+priv fn page_number(pages: Vec<harpeek.har.Page>, entry: harpeek.har.Entry) -> Option<u64> {
+    let .Some(id) = entry.pageref else {
+        return .None
+    }
+
+    for i in 0..pages.len() {
+        if pages[i].id == id {
+            return .Some(i + 1)
+        }
+    }
+
+    .None
+}
+
+priv fn offset_ms(start: Option<i64>, first: Option<i64>) -> Option<f64> {
+    if start is .Some(ns) {
+        if first is .Some(origin_ns) {
+            return .Some((ns - origin_ns).to_f64() / 1000000.0)
+        }
+    }
+
+    .None
+}
+
+priv fn decoded_size(entry: harpeek.har.Entry) -> Option<u64> {
+    if entry.response.content is .Some(content) {
+        if content.size >= 0 {
+            return .Some(content.size.to_u64())
+        }
+    }
+
+    .None
+}

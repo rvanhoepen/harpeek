@@ -31,10 +31,12 @@ pub fn Tab.index(tab: Tab) -> u64 {
     }
 }
 
-/// No widget sends messages yet; every key goes through on_key.
+/// Messages from mouse clicks; keys go through on_key.
 @derive(Copy)
 pub enum Msg {
     Show { tab: Tab },
+    /// Select a request by its index in report.requests.
+    Select { index: u64 },
 }
 
 pub struct State {
@@ -42,6 +44,11 @@ pub struct State {
     /// Base name of the capture file, already sanitized for the terminal.
     pub file_name: str,
     pub tab: Tab = .Overview,
+    /// Selection and scroll position in the Requests view.
+    pub requests: tui.kit.TableState = tui.kit.TableState {},
+    /// Terminal height as of the last frame; sizes PgUp/PgDn steps. Drawing
+    /// always uses the real height.
+    pub screen_rows: u16 = 24,
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
@@ -51,17 +58,33 @@ pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
     }
 }
 
+/// Records the frame size before each draw. tui.run resizes its screen
+/// without sending the app a Resize event, so this is how keys learn it.
+pub fn observe(mut s: State, rows: u16) {
+    s.screen_rows = rows
+}
+
 pub fn update(mut s: State, msg: Msg) -> tui.Action {
     match msg {
         .Show { tab } => {
             s.tab = tab
             .Redraw
         },
+        .Select { index } => {
+            s.requests.select(index, s.report.requests.len(), list_rows(s.screen_rows))
+            .Redraw
+        },
     }
 }
 
 /// Global keys: Tab / Shift+Tab cycle views, 1-4 jump, q / Esc quit.
+/// Other keys go to the active view.
 pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
+    if ev is .Resize { rows, .. } {
+        s.screen_rows = std.num.min(rows, 65535).to_u16()
+        return .Redraw
+    }
+
     if tui.matches_chord(tui.chord('q', 0), ev) || tui.matches_chord(tui.chord(terminal.KEY_ESCAPE, 0), ev) {
         return .Quit
     }
@@ -82,7 +105,16 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
         }
     }
 
-    .None
+    match s.tab {
+        .Requests => {
+            if s.requests.handle_key(ev, s.report.requests.len(), list_rows(s.screen_rows)) {
+                .Redraw
+            } else {
+                .None
+            }
+        },
+        _ => .None,
+    }
 }
 
 priv fn show(mut s: State, tab: Tab) -> tui.Action {

@@ -255,8 +255,8 @@ Mark items done here when they land.
 ### Done
 
 - Typed HAR parsing of the fields Harpeek needs
-- Inspector step 1: `harpeek inspect` with header, tabs, key hints, view
-  switching and the Overview view
+- Inspector steps 1-2: `harpeek inspect` with header, tabs, key hints, view
+  switching, the Overview view, and the Requests list with details
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -316,6 +316,14 @@ Rules:
 - Views are pure `draw(state, view)` functions over `analysis` types, with
   key handling as pure `State` updates, tested headless with
   `tui.TestApp`. Only the run loop touches the terminal.
+- Rows are never focusable: Tab always switches views. Lists keep their own
+  selection (`tui.kit.TableState`) and answer ↑/↓, j/k, PgUp/PgDn, Home/End
+  and g/G; a click selects a row.
+- Every frame redraws from state at the real terminal height, keeping the
+  selection visible; the run loop records that height for paging.
+- Per-request data comes from `analysis.RequestInfo` (entry number,
+  method, status, type, origin, page, start offset, duration, sizes and
+  phases), using the same rules as the report; it has no URL field.
 - File names are shown as base names only, never full local paths, and all
   capture-derived text goes through `text_untrusted`.
 - The same privacy rules as text output apply: requests are identified by
@@ -331,7 +339,7 @@ Steps, each a separate commit:
    and 1-4 to switch views, q/Esc/Ctrl-C to quit. Overview shows request,
    latency, transfer, page and cache summaries. Other views are labeled
    placeholders.
-2. **Requests view.** A scrollable list of every entry (#, method, status,
+2. **Requests view.** *(done)* A scrollable list of every entry (#, method, status,
    type, origin, decoded, transferred, duration) with ↑/↓, j/k, PgUp/PgDn,
    Home/End, and a detail panel for the selected request (phases, cache
    origin, sizes, page).
@@ -460,6 +468,12 @@ Lessons learned in this codebase:
 - Locked package sources are not on disk in readable form; read their docs
   at the locked commit upstream, and signatures with `blood show tui.X` or
   `blood map --sig tui.kit`.
+- `tui.run` resizes its screen itself and does not pass `Resize` events to
+  `on_event`; its `draw` callback gets `mut S`, so record `v.height()` there
+  if key handling needs the size. `tui.kit.table_row` makes rows
+  focusable, which captures Tab; draw rows with `v.row_keyed` instead.
+- Frames are sent as deltas, so scraping raw pty output misses unchanged
+  text; to check a real run, drive it in `tmux` and read `capture-pane`.
 - `tui.run` returns `ENOTTY` (25) without a terminal; `tui.TestApp` draws
   headless, and `app.row(n)` / `app.contains(s)` check the frame.
 - Slices of a `str` are views: keep one with `s[a..b].clone()`.

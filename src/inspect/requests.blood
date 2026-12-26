@@ -1,0 +1,201 @@
+namespace harpeek.inspect
+
+// Rows outside the request list: header, tabs and footer (3), content
+// padding (2), the list's column header (1), the gap before the details (1).
+priv const CHROME_ROWS: u16 = 7
+// The details panel: title and rule (2) plus five lines.
+priv const DETAIL_ROWS: u16 = 7
+
+/// Request rows that fit on a screen of the given height.
+priv fn list_rows(screen_rows: u16) -> u64 {
+    let used = CHROME_ROWS + DETAIL_ROWS
+
+    if screen_rows > used {
+        (screen_rows - used).to_u64()
+    } else {
+        1
+    }
+}
+
+priv struct Col {
+    title: str,
+    width: u16,
+    right: bool = false,
+}
+
+priv fn columns() -> Vec<Col> {
+    [
+        Col { title: "#", width: 5 },
+        Col { title: "Method", width: 7 },
+        Col { title: "Status", width: 6 },
+        Col { title: "Type", width: 10 },
+        Col { title: "Origin", width: 7 },
+        Col { title: "Decoded", width: 10, right: true },
+        Col { title: "Transferred", width: 11, right: true },
+        Col { title: "Duration", width: 10, right: true },
+    ]
+}
+
+priv fn requests_view(s: State, mut v: tui.View<Msg>) {
+    let requests = s.report.requests
+    let n = requests.len()
+
+    if n == 0 {
+        v.text("No requests in this capture.")
+        return
+    }
+
+    let rows = list_rows(v.height())
+    let st = s.requests
+
+    // Keep the selection visible at the real height, whatever on_key assumed.
+    st.clamp(n, rows)
+
+    let (first, end) = st.visible_bounds(n, rows)
+    let th = v.theme()
+    let quiet = th.quiet
+    let selected_bg = th.selected
+    let cols = columns()
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        v.row(width: .Fill, height: .fixed(1), gap: 1) { mut v =>
+            for c in cols {
+                cell(mut v, c.title, c, foreground: quiet.foreground, bold: true)
+            }
+        }
+
+        for i in first..end {
+            let r = requests[i]
+            let selected = i == st.selected
+            let background = if selected {
+                selected_bg
+            } else {
+                tui.Color {}
+            }
+
+            v.indexed(i) { mut v =>
+                v.row_keyed("request", width: .Fill, height: .fixed(1), gap: 1, background: background) { mut v =>
+                    cell(mut v, "#${r.entry_number}", cols[0], bold: selected)
+                    untrusted_cell(mut v, r.method, cols[1])
+                    cell(mut v, status_text(r.status), cols[2])
+                    cell(mut v, r.kind, cols[3])
+                    cell(mut v, origin_short(r.origin), cols[4])
+                    cell(mut v, optional_bytes(r.decoded_bytes), cols[5])
+                    cell(mut v, optional_bytes(r.transferred_bytes), cols[6])
+                    cell(mut v, optional_ms(r.duration_ms), cols[7])
+                }
+                v.on_click(.Select { index: i })
+            }
+        }
+    }
+
+    details(requests[st.selected], mut v)
+}
+
+priv fn cell(mut v: tui.View<Msg>, text: str, c: Col, options: tui.TextOptions = .{}) {
+    v.text(text, .{ width: .fixed(c.width), align: if c.right { .End } else { .Start }, ..options })
+}
+
+/// Capture text such as the method may hold control characters.
+priv fn untrusted_cell(mut v: tui.View<Msg>, text: str, c: Col) {
+    v.text_untrusted(text, width: .fixed(c.width))
+}
+
+priv fn details(r: harpeek.analysis.RequestInfo, mut v: tui.View<Msg>) {
+    let t = r.timings
+
+    tui.kit.panel(mut v, "details", "Request #${r.entry_number}", .{ width: .Fill, height: .fixed(DETAIL_ROWS) }) { mut v =>
+        v.row(width: .Fill, gap: 2) { mut v =>
+            v.text_untrusted(r.method, bold: true)
+            v.text(status_text(r.status), bold: true)
+            v.text(r.kind)
+            v.text(origin_name(r.origin))
+            v.text(if r.page is .Some(p) { "Page #$p" } else { "No page" })
+        }
+        v.row(width: .Fill, gap: 3) { mut v =>
+            pair(mut v, "Start", start_text(r.start_ms))
+            pair(mut v, "Duration", optional_ms(r.duration_ms))
+        }
+        v.row(width: .Fill, gap: 3) { mut v =>
+            pair(mut v, "Decoded", optional_bytes(r.decoded_bytes))
+            pair(mut v, "Transferred", optional_bytes(r.transferred_bytes))
+        }
+        v.row(width: .Fill, gap: 3) { mut v =>
+            pair(mut v, "Blocked", phase_ms(t.blocked))
+            pair(mut v, "DNS", phase_ms(t.dns))
+            pair(mut v, "Connect", connect_text(t.connect, t.ssl))
+        }
+        v.row(width: .Fill, gap: 3) { mut v =>
+            pair(mut v, "Send", phase_ms(t.send))
+            pair(mut v, "Wait (TTFB)", phase_ms(t.wait))
+            pair(mut v, "Receive", phase_ms(t.receive))
+        }
+    }
+}
+
+priv fn pair(mut v: tui.View<Msg>, label: str, value: str) {
+    let quiet = v.theme().quiet
+
+    v.rich { mut v =>
+        v.span(label, .{ foreground: quiet.foreground, attributes: quiet.attributes })
+        v.span(" ")
+        v.span(value)
+    }
+}
+
+/// HAR uses -1 for a phase that does not apply.
+priv fn phase_ms(value: f64) -> str {
+    if value >= 0.0 {
+        harpeek.fmt.ms(value)
+    } else {
+        "N/A"
+    }
+}
+
+/// Connect includes TLS in HAR; show TLS inside it rather than beside it.
+priv fn connect_text(connect: f64, ssl: f64) -> str {
+    if connect >= 0.0 && ssl >= 0.0 {
+        "${harpeek.fmt.ms(connect)} (TLS ${harpeek.fmt.ms(ssl)})"
+    } else {
+        phase_ms(connect)
+    }
+}
+
+priv fn start_text(start: Option<f64>) -> str {
+    let .Some(ms) = start else {
+        return "N/A"
+    }
+
+    if ms < 0.0 {
+        return "before the first request"
+    }
+
+    "+${harpeek.fmt.ms(ms)}"
+}
+
+priv fn status_text(status: u64) -> str {
+    if status == 0 {
+        "none"
+    } else {
+        "$status"
+    }
+}
+
+priv fn optional_bytes(value: Option<u64>) -> str {
+    if value is .Some(bytes) {
+        harpeek.fmt.bytes(bytes)
+    } else {
+        "N/A"
+    }
+}
+
+priv fn origin_short(o: harpeek.analysis.Origin) -> str {
+    match o {
+        .MemoryCache => "Memory",
+        .DiskCache => "Disk",
+        .ServiceWorker => "SW",
+        .Revalidated => "304",
+        .Network => "Network",
+        .Unknown => "Unknown",
+    }
+}
