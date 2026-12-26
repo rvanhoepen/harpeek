@@ -39,7 +39,7 @@ test "lists requests with their details" {
 
     assert app.row(3).contains("Method")
     assert app.row(3).contains("Transferred")
-    assert app.contains("#1    GET     200")
+    assert app.contains("#1    GET     /token=abc      200")
     assert app.contains("Network")
     assert app.contains("2.00 KiB  120.00 ms")
     assert app.contains("Request #1")
@@ -176,7 +176,8 @@ test "sanitizes the recorded method" {
     }
 
     assert !app.contains("[2J")
-    assert app.contains("#1    GET     none")
+    assert app.contains("#1    GET     /")
+    assert app.contains("none")
 }
 
 test "explains an empty capture" {
@@ -190,4 +191,49 @@ test "shows TLS inside connect" {
     assert connect_text(30.0, 20.0) == "30.00 ms (TLS 20.00 ms)"
     assert connect_text(30.0, -1.0) == "30.00 ms"
     assert connect_text(-1.0, -1.0) == "N/A"
+}
+
+test "shows redacted paths in the list and details" {
+    let capture = harpeek.har.Capture {
+        log: harpeek.har.Log {
+            entries: [
+                harpeek.har.Entry {
+                    time: 1.0,
+                    request: harpeek.har.Request {
+                        method: "GET",
+                        url: "https://user:pw@shop.example.com/api/users/12345/orders?token=s3cr3t#frag",
+                    },
+                    response: harpeek.har.Response { status: 200 },
+                },
+            ],
+        },
+    }
+
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "x.har")
+
+    s.tab = .Requests
+
+    let app = tui.TestApp.new<Msg>(120, 24)
+
+    app.draw { mut v => draw(s, mut v) }
+
+    assert app.contains("#1    GET     /api/users/:id/orders")
+    assert app.contains("Path /api/users/:id/orders")
+    assert !app.contains("shop.example.com")
+    assert !app.contains("12345")
+    assert !app.contains("s3cr3t")
+    assert !app.contains("user:pw")
+}
+
+test "shows the Decoded column only on wide terminals" {
+    let s = sample()
+
+    s.tab = .Requests
+
+    assert !screen(s, 24).row(3).contains("Decoded")
+
+    let wide = tui.TestApp.new<Msg>(120, 24)
+
+    wide.draw { mut v => draw(s, mut v) }
+    assert wide.row(3).contains("Decoded")
 }

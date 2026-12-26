@@ -1,0 +1,70 @@
+namespace harpeek.analysis
+
+test "drops scheme, host and port" {
+    assert redacted_path("https://shop.example.com/api/cart") == "/api/cart"
+    assert redacted_path("http://localhost:8080/health") == "/health"
+    assert redacted_path("wss://live.example.com/socket") == "/socket"
+    assert redacted_path("HTTPS://Example.com/A") == "/A"
+}
+
+test "drops credentials" {
+    assert redacted_path("https://user:secret@example.com/private") == "/private"
+}
+
+test "drops the query string and fragment" {
+    assert redacted_path("https://example.com/search?q=alice@example.com&token=abc") == "/search"
+    assert redacted_path("https://example.com/page#section") == "/page"
+    assert redacted_path("https://example.com/a?x=1#y") == "/a"
+}
+
+test "shows the root for empty paths" {
+    assert redacted_path("https://example.com") == "/"
+    assert redacted_path("https://example.com/") == "/"
+    assert redacted_path("https://example.com?q=1") == "/"
+    assert redacted_path("") == "/"
+}
+
+test "masks numeric IDs" {
+    assert redacted_path("https://example.com/users/12345/orders/7") == "/users/:id/orders/:id"
+}
+
+test "masks UUIDs" {
+    assert redacted_path("https://example.com/orders/9f8a7b6c-1d2e-4f3a-8b9c-0d1e2f3a4b5c/items") == "/orders/:id/items"
+}
+
+test "masks long hex strings" {
+    assert redacted_path("https://example.com/blob/3f9a8b7c6d5e4f3a2b1c") == "/blob/:id"
+    // Short hex-looking words stay.
+    assert redacted_path("https://example.com/cafe/beef") == "/cafe/beef"
+}
+
+test "masks tokens and emails" {
+    assert redacted_path("https://example.com/reset/aB3dE5fG7hJ9kL1mN3pQ5rS7tU9") == "/reset/:id"
+    assert redacted_path("https://example.com/users/alice@example.com") == "/users/:id"
+}
+
+test "keeps readable segments and file names" {
+    assert redacted_path("https://example.com/static/js/main.3f9a8b7c.chunk.js") == "/static/js/main.3f9a8b7c.chunk.js"
+    assert redacted_path("https://example.com/api/v2/products") == "/api/v2/products"
+    assert redacted_path("https://example.com/fonts/inter-var-latin.woff2") == "/fonts/inter-var-latin.woff2"
+}
+
+test "shows only the scheme of non-web URLs" {
+    assert redacted_path("data:image/png;base64,iVBORw0KGgoAAAANSUhEUg") == "data:"
+    assert redacted_path("blob:https://example.com/9f8a7b6c-1d2e-4f3a-8b9c-0d1e2f3a4b5c") == "blob:"
+    assert redacted_path("about:blank") == "about:"
+}
+
+test "masks relative paths too" {
+    assert redacted_path("/users/42?x=1") == "/users/:id"
+}
+
+test "classifies ID-like segments" {
+    assert is_id_like("0")
+    assert is_id_like("1234567890")
+    assert !is_id_like("")
+    assert !is_id_like("v1")
+    assert !is_id_like("users")
+    assert !is_id_like("abcdefghijklmnopqrstuvwxyz")
+    assert is_id_like("abc123def456ghi789jkl012")
+}

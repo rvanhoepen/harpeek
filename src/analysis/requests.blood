@@ -1,12 +1,15 @@
 namespace harpeek.analysis
 
 /// One entry, in file order, with everything the inspector shows about it.
-/// There is no URL field: requests are identified by entry number.
+/// There is no URL field: requests are identified by entry number, and
+/// `path` keeps only the redacted path (see paths.blood).
 pub struct RequestInfo {
     /// One-based position in the HAR file.
     pub entry_number: u64,
     /// As recorded; display it as untrusted text.
     pub method: str,
+    /// Redacted path: no host, query or IDs. Display it as untrusted text.
+    pub path: str,
     pub status: u64,
     /// Resource type from the response MIME type, as in the transfer breakdown.
     pub kind: str,
@@ -44,6 +47,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture) -> Vec<RequestInfo> {
         infos.push(RequestInfo {
             entry_number: i + 1,
             method: entry.request.method.clone(),
+            path: redacted_path(entry.request.url),
             status: entry.response.status,
             kind: kind_of(entry),
             origin: origin(entry, chrome),

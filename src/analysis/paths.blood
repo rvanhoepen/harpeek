@@ -1,0 +1,190 @@
+namespace harpeek.analysis
+
+// Redaction policy for showing where a request went. See PLAN.md "Paths".
+//
+// - Scheme, credentials, host and port are dropped: only the path remains.
+// - The query string and fragment are dropped.
+// - ID-like path segments become ":id": all digits, UUIDs, 16+ hex digits,
+//   anything with "@", and 24+ character tokens mixing letters and digits.
+// - Non-HTTP URLs (data:, blob:, about:, ...) show only their scheme, so
+//   inline payloads never appear.
+// - The result is still capture text: display it as untrusted.
+
+pub const ID_MASK: str = ":id"
+
+priv const LONG_HEX: u64 = 16
+priv const LONG_TOKEN: u64 = 24
+
+/// The path of url with the policy above applied, such as
+/// "/api/users/:id/orders" for "https://u:p@shop.example/api/users/42/orders?x=1".
+pub fn redacted_path(url: str) -> str {
+    let bytes: [u8] = url
+    let n = bytes.len()
+    let scheme_end = scheme_length(bytes)
+    let start: u64 = 0
+
+    if scheme_end > 0 {
+        let scheme = url[0..scheme_end].clone()
+
+        if !is_web_scheme(scheme) {
+            return "$scheme:"
+        }
+
+        // Skip "scheme://authority" up to the first "/", "?" or "#".
+        start = scheme_end + 1
+
+        if start + 1 < n && bytes[start] == '/' && bytes[start + 1] == '/' {
+            start += 2
+
+            while start < n && bytes[start] != '/' && bytes[start] != '?' && bytes[start] != '#' {
+                start += 1
+            }
+        }
+    }
+
+    let end = start
+
+    while end < n && bytes[end] != '?' && bytes[end] != '#' {
+        end += 1
+    }
+
+    if end == start {
+        return "/"
+    }
+
+    mask_segments(url[start..end].clone())
+}
+
+/// Masks each ID-like segment of a path, keeping the slashes.
+priv fn mask_segments(path: str) -> str {
+    let out = ""
+    let first = true
+
+    for segment in path.split("/") {
+        if !first {
+            out.push("/")
+        }
+
+        first = false
+
+        if is_id_like(segment) {
+            out.push(ID_MASK)
+        } else {
+            out.push(segment)
+        }
+    }
+
+    out
+}
+
+pub fn is_id_like(segment: str) -> bool {
+    let bytes: [u8] = segment
+    let n = bytes.len()
+
+    if n == 0 {
+        return false
+    }
+
+    let digits: u64 = 0
+    let hex: u64 = 0
+    let letters: u64 = 0
+    let token: u64 = 0
+
+    for b in bytes {
+        if b == '@' {
+            return true
+        }
+
+        let is_digit = b >= '0' && b <= '9'
+        let is_letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+
+        if is_digit {
+            digits += 1
+        }
+
+        if is_letter {
+            letters += 1
+        }
+
+        if is_digit || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F') {
+            hex += 1
+        }
+
+        if is_digit || is_letter || b == '-' || b == '_' {
+            token += 1
+        }
+    }
+
+    if digits == n {
+        return true
+    }
+
+    if is_uuid(bytes) {
+        return true
+    }
+
+    if n >= LONG_HEX && hex == n {
+        return true
+    }
+
+    n >= LONG_TOKEN && token == n && digits > 0 && letters > 0
+}
+
+/// 8-4-4-4-12 hex digits.
+priv fn is_uuid(bytes: [u8]) -> bool {
+    if bytes.len() != 36 {
+        return false
+    }
+
+    for i in 0..36 {
+        let b = bytes[i]
+        let dash = i == 8 || i == 13 || i == 18 || i == 23
+
+        if dash {
+            if b != '-' {
+                return false
+            }
+        } else if !((b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')) {
+            return false
+        }
+    }
+
+    true
+}
+
+/// Length of a leading "scheme:" (RFC 3986: a letter, then letters,
+/// digits, "+", "-" or "."), or 0 when there is none.
+priv fn scheme_length(bytes: [u8]) -> u64 {
+    let n = bytes.len()
+
+    if n == 0 || !((bytes[0] >= 'a' && bytes[0] <= 'z') || (bytes[0] >= 'A' && bytes[0] <= 'Z')) {
+        return 0
+    }
+
+    let i: u64 = 1
+
+    while i < n {
+        let b = bytes[i]
+
+        if b == ':' {
+            return i
+        }
+
+        let ok = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') ||
+            b == '+' || b == '-' || b == '.'
+
+        if !ok {
+            return 0
+        }
+
+        i += 1
+    }
+
+    0
+}
+
+priv fn is_web_scheme(scheme: str) -> bool {
+    let lower = scheme.lower()
+
+    lower == "http" || lower == "https" || lower == "ws" || lower == "wss"
+}

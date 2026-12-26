@@ -37,7 +37,8 @@ before and after a change.
   names its cohort.
 - **Private by default.** Harpeek never uploads, phones home or prints URLs,
   headers, cookies, tokens or bodies by default. Requests are identified by
-  their one-based entry number.
+  their one-based entry number. The inspector also shows redacted paths
+  (no host, query or IDs; see "Paths" in section 4).
 - **HAR input is untrusted.** Handle malformed input, missing fields, absurd
   values and large files gracefully. Never print raw input text that could
   carry terminal control characters.
@@ -241,6 +242,22 @@ and checked against real Chrome exports.
 - The cohort is network-origin requests in Chrome exports, so cache hits do
   not dilute it; otherwise all requests, labeled as such.
 
+**Paths**
+
+The redaction policy for showing where a request went
+(`analysis.redacted_path`; tests in `paths_tests.blood`):
+- Scheme, credentials, host and port are dropped; only the path remains.
+- The query string and fragment are dropped.
+- ID-like path segments become `:id`: all digits, UUIDs, 16 or more hex
+  digits, anything containing `@`, and tokens of 24 or more letters, digits,
+  `-` or `_` that mix letters and digits.
+- Non-web URLs (`data:`, `blob:`, `about:` and others) show only their
+  scheme, so inline payloads never appear.
+- The result is still capture text and is drawn as untrusted.
+- Known limit: short IDs that mix letters and digits (under 24 characters,
+  such as `kdb3aqt`) and readable slugs (`/users/alice`) are not masked.
+  File names with content hashes stay readable on purpose.
+
 **Display**
 - Table widths are computed from unstyled text, and ANSI codes are applied
   after padding. A left-aligned last column is not padded, so lines have no
@@ -276,10 +293,10 @@ Mark items done here when they land.
 Do these when real data or a decision calls for them, not as part of a
 milestone by default.
 
-- Opt-in sanitized URL display. Needs a written redaction policy before any
-  code: what is kept (scheme and host? path shape?), how credentials, IDs
-  and tokens in paths are masked, and how control characters are escaped.
-  Dropping the query string alone is not safe.
+- Redacted paths in text, Markdown or JSON output (they are shown only in
+  the inspector today). Decide per format; Markdown is shared more widely
+  than a local terminal.
+- Host display (for example first-party vs third-party). Not shown today.
 - Split service worker responses by `_serviceWorkerResponseSource`
   (network, HTTP cache, Cache Storage) once captures with SW-served
   responses are available to verify against.
@@ -323,12 +340,15 @@ Rules:
   selection visible; the run loop records that height for paging.
 - Per-request data comes from `analysis.RequestInfo` (entry number,
   method, status, type, origin, page, start offset, duration, sizes and
-  phases), using the same rules as the report; it has no URL field.
+  phases), using the same rules as the report, plus the redacted path; it
+  has no URL field.
+- The Path column takes the width left over; below 110 columns the Decoded
+  column moves to the details panel only.
 - File names are shown as base names only, never full local paths, and all
   capture-derived text goes through `text_untrusted`.
 - The same privacy rules as text output apply: requests are identified by
-  entry number, method, status and type. URLs appear only once the URL
-  redaction policy (see Open items) exists.
+  entry number, method, status and type, plus the redacted path. Hosts,
+  queries and full URLs never appear.
 - Without an interactive terminal, the command fails with exit code 2 and a
   message pointing to `analyze`/`compare`.
 
