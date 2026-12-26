@@ -308,6 +308,7 @@ Mark items done here when they land.
 ### Done
 
 - Typed HAR parsing of the fields Harpeek needs
+- README, MIT license, and GitHub Actions CI (check, lint, test, build)
 - Inspector steps 1-2: `harpeek inspect` with header, tabs, key hints, view
   switching, the Overview view, and the Requests list with a summary line
   and a details pane (see "Request details" in section 4)
@@ -471,14 +472,15 @@ Steps, each a separate commit:
   URLs that differ only by query.
 - Benchmarks on synthetic captures only. Publish numbers only with method,
   hardware, input size, Blood version and commands.
-- README: install, build, usage, sample output, privacy notes, limitations,
-  and how to make comparable captures.
+- README *(started: install, build, usage, sample output, privacy notes)*:
+  add limitations and how to make comparable captures.
 - Pin the Blood toolchain (`blood toolchain use X.Y.Z`) and restrict package
   capabilities to what is used (`caps: [.Env, .Fs, .Stdio]`) once verified.
-- CI for check, test, lint and build; release artifacts with checksums. Linux
-  x86-64 first; other platforms only after testing their binaries.
-- Choose and add a license. The repository is public; until a license is
-  added, all rights are reserved by default.
+- CI *(done: `.github/workflows/ci.yml` runs check, lint, test and build on
+  Linux x86-64 with `setup-blood`, compiler version set in the workflow)*.
+  Still to do: release artifacts with checksums; other platforms only after
+  testing their binaries.
+- License *(done: MIT)*.
 
 ### 5. Demo
 

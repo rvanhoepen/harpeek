@@ -1,0 +1,139 @@
+# Harpeek
+
+[![CI](https://github.com/rvanhoepen/harpeek/actions/workflows/ci.yml/badge.svg)](https://github.com/rvanhoepen/harpeek/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Harpeek is a local command-line tool for reading and comparing HAR captures
+(the network exports from browser DevTools). It summarizes latency, failures,
+transfer sizes, cache use and page timing, compares two captures side by
+side, and has a full-screen terminal inspector for looking at individual
+requests.
+
+It is written in [Blood](https://github.com/anomalyco/blood) and is early
+work: expect changes before v0.1.0.
+
+## Private by default
+
+HAR files often contain URLs with tokens, cookies, headers and response
+bodies. Harpeek runs entirely on your machine and never uploads anything.
+Its output never includes URLs, headers, cookies, page titles or bodies:
+
+- Requests are identified by their entry number in the file (`#12`).
+- The inspector shows paths with the host, query string and ID-like
+  segments removed (`/api/users/:id/orders`).
+- Request details show only an allowlist of cache-related header values.
+- Text from the capture is cleaned of terminal control sequences before it
+  is drawn.
+
+## Install
+
+Harpeek builds from source with the Blood compiler (0.0.23) and Clang 16 or
+newer:
+
+```sh
+git clone https://github.com/rvanhoepen/harpeek.git
+cd harpeek
+blood build harpeek.main -o harpeek
+./harpeek --help
+```
+
+See the [Blood repository](https://github.com/anomalyco/blood) for
+installing the compiler.
+
+## Usage
+
+```text
+harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> [--color]
+harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--color` | Color terminal output |
+| `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
+| `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
+
+### `analyze`
+
+Reports on one capture:
+
+- request counts and latency (min, max, mean, median, P95)
+- failures by class, slow requests, and GETs repeated for the same URL
+- transferred vs decoded bytes, by resource type, and the largest resources
+- where responses came from: memory cache, disk cache, service worker,
+  revalidated (304) or network
+- pages with their onContentLoad and onLoad times, the request window, and
+  timing phases (blocked, DNS, connect, send, wait, receive)
+
+```text
+Slowest requests
+Request  Status     Duration
+-------  --------  ---------
+#2       HTTP 500  750.25 ms
+#1       HTTP 200  120.50 ms
+#3       HTTP 404    3.10 ms
+```
+
+### `compare`
+
+Puts two captures side by side with signed percentage changes, compares the
+cache mix, and warns when the two differ so much in cache use that their
+latency numbers aren't comparable.
+
+```text
+Metric                     Before      After    Change
+----------------------  ---------  ---------  --------
+Requests                        4          2   -50.00%
+Failed requests                 3          0  -100.00%
+Median latency           61.80 ms  490.00 ms  +692.88%
+```
+
+### `inspect`
+
+Opens a full-screen inspector in the terminal:
+
+- **Overview:** the headline numbers from `analyze`.
+- **Requests:** every request with method, path, status, type, origin,
+  sizes and duration. On terminals of 100 columns or more a details pane
+  sits beside the list; on narrower ones Enter opens it. The pane shows
+  protocol, priority, a timing bar and phases, sizes and compression, cache
+  headers, connection reuse, and findings such as slow, oversized,
+  uncompressed or repeated requests.
+- **Waterfall** and **Issues** are coming next.
+
+| Key | Action |
+| --- | --- |
+| Tab / Shift+Tab, 1-4 | Switch views |
+| ↑/↓, j/k, Home/End, g/G | Move the selection |
+| PgUp/PgDn | Page the list, or scroll the details pane while it shows |
+| Enter | Show or hide the details pane |
+| Esc / q | Close the details pane on narrow terminals, otherwise quit |
+
+`inspect` needs an interactive terminal; use `analyze` in scripts and pipes.
+
+## Cache data
+
+Only Chrome DevTools exports record whether each request used the network.
+For other exporters, requests without a cache marker are counted as
+unknown rather than guessed. The rules for every metric are in
+[`PLAN.md`](PLAN.md#4-metric-semantics).
+
+## Development
+
+```sh
+blood check   # type and contract checks
+blood lint    # style findings
+blood test    # unit and headless UI tests
+```
+
+[CI](.github/workflows/ci.yml) runs all three, then builds the binary, on
+every push to `main` and on every pull request.
+
+[`PLAN.md`](PLAN.md) holds the product scope, architecture, metric
+definitions and roadmap. Commit messages follow
+[Conventional Commits](https://www.conventionalcommits.org).
+
+## License
+
+[MIT](LICENSE)
