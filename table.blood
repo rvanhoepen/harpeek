@@ -17,9 +17,10 @@ fn render_cell(
     }
 }
 
-pub fn render_table(
+pub fn render_table_colored(
     columns: Vec<Column>,
     rows: Vec<Vec<str>>,
+    styles: Vec<str>,
     color: bool
 ) -> str {
     if columns.is_empty() {
@@ -70,23 +71,51 @@ pub fn render_table(
     output.push(separator)
     output.push("\n")
 
-    for row in rows {
+    for row_index in 0..rows.len() {
         for i in 0..columns.len() {
             if i > 0 {
                 output.push("  ")
             }
 
-            output.push(render_cell(
-                row[i],
+            let cell = render_cell(
+                rows[row_index][i],
                 widths[i],
                 columns[i].right_align
-            ))
+            )
+
+            if i + 1 == columns.len() &&
+                row_index < styles.len() &&
+                !styles[row_index].is_empty()
+            {
+                output.push(colorize(
+                    cell,
+                    styles[row_index],
+                    color
+                ))
+            } else {
+                output.push(cell)
+            }
         }
 
         output.push("\n")
     }
 
     output
+}
+
+pub fn render_table(
+    columns: Vec<Column>,
+    rows: Vec<Vec<str>>,
+    color: bool
+) -> str {
+    let styles: Vec<str> = []
+
+    render_table_colored(
+        columns,
+        rows,
+        styles,
+        color
+    )
 }
 
 test "renders aligned columns" {

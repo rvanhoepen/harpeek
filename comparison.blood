@@ -1,0 +1,243 @@
+namespace harpeek
+
+pub fn percent_change(
+  before: f64,
+  after: f64,
+) -> Option<f64> {
+    if before == 0.0 {
+        if after == 0.0 {
+          return .Some(0.0)
+        }
+
+        return .None
+    }
+
+    .Some((after - before) / before * 100.0)
+}
+
+pub fn format_change(before: f64, after: f64) -> str {
+    let .Some(change) = percent_change(before, after) else {
+        return "New"
+    }
+
+    let absolute = if change < 0.0 {
+        -change
+    } else {
+        change
+    }
+
+    if !(absolute < 1000000000000.0) {
+        return "N/A"
+    }
+
+    let rounded = (absolute * 100.0 + 0.5).to_u64()
+    let whole = rounded / 100
+    let fraction = rounded % 100
+
+    let sign = if change < 0.0 {
+        "-"
+    } else if change > 0.0 {
+        "+"
+    } else {
+        ""
+    }
+
+    if fraction < 10 {
+        "${sign}${whole}.0${fraction}%"
+    } else {
+        "${sign}${whole}.${fraction}%"
+    }
+}
+
+test "calculates performance changes" {
+    assert (percent_change(100.0, 75.0) ?? 0.0) == -25.0
+    assert (percent_change(100.0, 150.0) ?? 0.0) == 50.0
+    assert (percent_change(100.0, 100.0) ?? 1.0) == 0.0
+}
+
+test "handles zero baselines" {
+    assert percent_change(0.0, 100.0).is_none()
+    assert format_change(0.0, 100.0) == "New"
+    assert format_change(0.0, 0.0) == "0.00%"
+}
+
+test "formats performance changes" {
+    assert format_change(100.0, 75.0) == "-25.00%"
+    assert format_change(100.0, 150.0) == "+50.00%"
+    assert format_change(100.0, 100.0) == "0.00%"
+}
+
+@derive(Copy)
+pub enum MetricUnit {
+    Count,
+    Milliseconds,
+    Bytes,
+}
+
+pub struct ComparisonMetric {
+    name: str,
+    before: Option<f64>,
+    after: Option<f64>,
+    unit: MetricUnit,
+}
+
+fn format_metric(
+    value: Option<f64>,
+    unit: MetricUnit
+) -> str {
+    let .Some(v) = value else {
+        return "N/A"
+    }
+
+    match unit {
+        .Count => "${v.to_u64()}",
+        .Milliseconds => format_ms(v),
+        .Bytes => format_bytes(v.to_u64()),
+    }
+}
+
+fn metric_style(before: f64, after: f64) -> str {
+    if after < before {
+        "32"
+    } else if after > before {
+        "31"
+    } else {
+        "2"
+    }
+}
+
+pub fn compare(
+    before: Har,
+    after: Har
+) -> Vec<ComparisonMetric> {
+    let b = analyze(before)
+    let a = analyze(after)
+
+    let bt = analyze_transfer(before)
+    let at = analyze_transfer(after)
+
+    [
+        ComparisonMetric {
+            name: "Requests",
+            before: .Some(b.total_requests.to_f64()),
+            after: .Some(a.total_requests.to_f64()),
+            unit: .Count,
+        },
+        ComparisonMetric {
+            name: "Failed requests",
+            before: .Some(b.failed_requests.to_f64()),
+            after: .Some(a.failed_requests.to_f64()),
+            unit: .Count,
+        },
+        ComparisonMetric {
+            name: "Transferred",
+            before: if bt.unknown_transfer == 0 {
+                .Some(bt.transferred_bytes.to_f64())
+            } else {
+                .None
+            },
+            after: if at.unknown_transfer == 0 {
+                .Some(at.transferred_bytes.to_f64())
+            } else {
+                .None
+            },
+            unit: .Bytes,
+        },
+        ComparisonMetric {
+            name: "Mean latency",
+            before: match b.latency {
+                .Some(l) => .Some(l.mean),
+                .None => .None,
+            },
+            after: match a.latency {
+                .Some(l) => .Some(l.mean),
+                .None => .None,
+            },
+            unit: .Milliseconds,
+        },
+        ComparisonMetric {
+            name: "Median latency",
+            before: match b.latency {
+                .Some(l) => .Some(l.median),
+                .None => .None,
+            },
+            after: match a.latency {
+                .Some(l) => .Some(l.median),
+                .None => .None,
+            },
+            unit: .Milliseconds,
+        },
+        ComparisonMetric {
+            name: "P95 latency",
+            before: match b.latency {
+                .Some(l) => .Some(l.p95),
+                .None => .None,
+            },
+            after: match a.latency {
+                .Some(l) => .Some(l.p95),
+                .None => .None,
+            },
+            unit: .Milliseconds,
+        },
+    ]
+}
+
+pub fn render_comparison(
+    metrics: Vec<ComparisonMetric>,
+    color: bool
+) -> str {
+    let columns: Vec<Column> = [
+        Column { title: "Metric" },
+        Column {
+            title: "Before",
+            right_align: true,
+        },
+        Column {
+            title: "After",
+            right_align: true,
+        },
+        Column {
+            title: "Change",
+            right_align: true,
+        },
+    ]
+
+    let rows: Vec<Vec<str>> = []
+    let styles: Vec<str> = []
+
+    for metric in metrics {
+        let delta = match (metric.before, metric.after) {
+            (.Some(b), .Some(a)) => {
+                styles.push(metric_style(b, a))
+                format_change(b, a)
+            },
+            _ => {
+                styles.push("2")
+                "N/A"
+            },
+        }
+
+        rows.push([
+            metric.name.clone(),
+            format_metric(metric.before, metric.unit),
+            format_metric(metric.after, metric.unit),
+            delta,
+        ])
+    }
+
+    let output = colorize(
+        "Harpeek — Performance comparison",
+        "1;36",
+        color
+    )
+
+    output.push("\n\n")
+    output.push(render_table_colored(
+        columns,
+        rows,
+        styles,
+        color
+    ))
+
+    output
+}
