@@ -21,3 +21,30 @@ pub fn render_report(stats: Stats) -> str {
 
     output
 }
+
+pub fn render_diagnostics(d: Diagnostics) -> str {
+    let output = "\nDiagnostics\n"
+
+    output.push("--------------------------\n")
+    output.push("Slow requests:  ${d.slow_requests}\n")
+    output.push("Repeated GETs:  ${d.repeated_gets}\n")
+    output.push("Repeated URLs:  ${d.repeated_urls}\n")
+    output.push("HTTP 4xx:       ${d.client_errors}\n")
+    output.push("HTTP 5xx:       ${d.server_errors}\n")
+    output.push("No response:    ${d.no_response}\n")
+
+    if !d.slowest.is_empty() {
+        output.push("\nSlowest requests\n")
+        output.push("--------------------------\n")
+
+        for entry in d.slowest {
+            let number = pad_right("#${entry.entry_number}", 8)
+            let status = pad_right("HTTP ${entry.status}", 10)
+            let duration = pad_left(format_ms(entry.duration), 14)
+
+            output.push("$number$status$duration\n")
+        }
+    }
+
+    output
+}

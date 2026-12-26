@@ -1,26 +1,83 @@
 namespace harpeek
 
 pub fn format_ms(ms: f64) -> str {
-  if !(ms >= 0.0 && ms < 1000000000000.0) {
-    return "N/A"
-  }
+    if !(ms >= 0.0 && ms < 1000000000000.0) {
+        return "N/A"
+    }
 
-  let rounded = (ms * 100.0 + 0.5).to_u64()
-  let whole = rounded / 100
-  let fraction = rounded % 100
+    let rounded = (ms * 100.0 + 0.5).to_u64()
+    let whole = rounded / 100
+    let fraction = rounded % 100
 
-  if fraction < 10 {
-      return "$whole.0$fraction ms"
-  }
+    if fraction < 10 {
+        return "$whole.0$fraction ms"
+    }
 
-  "$whole.$fraction ms"
+    "$whole.$fraction ms"
 }
 
 test "formats milliseconds" {
-  assert format_ms(353.848) == "353.85 ms"
-  assert format_ms(0.044) == "0.04 ms"
-  assert format_ms(8.952) == "8.95 ms"
-  assert format_ms(100.0) == "100.00 ms"
-  assert format_ms(0.0) == "0.00 ms"
-  assert format_ms(9.999) == "10.00 ms"
+    assert format_ms(353.848) == "353.85 ms"
+    assert format_ms(0.044) == "0.04 ms"
+    assert format_ms(8.952) == "8.95 ms"
+    assert format_ms(100.0) == "100.00 ms"
+    assert format_ms(0.0) == "0.00 ms"
+    assert format_ms(9.999) == "10.00 ms"
+}
+
+pub fn pad_left(text: str, width: u64) -> str {
+    let output = ""
+
+    if text.len() < width {
+        for _ in text.len()..width {
+            output.push(" ")
+        }
+    }
+
+    output.push(text)
+    output
+}
+
+pub fn pad_right(text: str, width: u64) -> str {
+    let output = text.clone()
+
+    if text.len() < width {
+        for _ in text.len()..width {
+            output.push(" ")
+        }
+    }
+
+    output
+}
+
+test "pad_left adds leading spaces" {
+    assert pad_left("abc", 5) == "  abc"
+    assert pad_left("42", 5) == "   42"
+}
+
+test "pad_right adds trailing spaces" {
+    assert pad_right("abc", 5) == "abc  "
+    assert pad_right("42", 5) == "42   "
+}
+
+test "padding preserves exact width strings" {
+    assert pad_left("abc", 3) == "abc"
+    assert pad_right("abc", 3) == "abc"
+}
+
+test "padding never truncates strings" {
+    assert pad_left("abc", 2) == "abc"
+    assert pad_right("abc", 2) == "abc"
+}
+
+test "padding handles empty strings" {
+    assert pad_left("", 3) == "   "
+    assert pad_right("", 3) == "   "
+}
+
+test "padding handles zero width" {
+    assert pad_left("abc", 0) == "abc"
+    assert pad_right("abc", 0) == "abc"
+    assert pad_left("", 0) == ""
+    assert pad_right("", 0) == ""
 }

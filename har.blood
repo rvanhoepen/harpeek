@@ -2,51 +2,51 @@ namespace harpeek
 
 @derive(std.Json)
 pub struct Har {
-  log: HarLog,
+    log: HarLog,
 }
 
 @derive(std.Json)
 pub struct HarLog {
-  entries: Vec<HarEntry>,
+    entries: Vec<HarEntry>,
 }
 
 @derive(std.Json)
 pub struct HarEntry {
-  time: f64,
-  request: HarRequest,
-  response: HarResponse,
+    time: f64,
+    request: HarRequest,
+    response: HarResponse,
 }
 
 @derive(std.Json)
 pub struct HarRequest {
-  method: str,
-  url: str,
+    method: str,
+    url: str,
 }
 
 @derive(Copy, std.Json)
 pub struct HarResponse {
-  status: u64, 
+    status: u64, 
 }
 
 pub fn parse_har(source: str) -> Har fails { std.json.Bad } {
-  std.json.decode<Har>(source)?
+    std.json.decode<Har>(source)?
 }
 
 test "parses a HAR entry" {
-  let source = "{\"log\":{\"version\":\"1.2\",\"entries\":[{\"time\":125.5,\"request\":{\"method\":\"GET\",\"url\":\"https://example.com/api/users\"},\"response\":{\"status\":200}}]}}"
+    let source = "{\"log\":{\"version\":\"1.2\",\"entries\":[{\"time\":125.5,\"request\":{\"method\":\"GET\",\"url\":\"https://example.com/api/users\"},\"response\":{\"status\":200}}]}}"
 
-  let har = parse_har(source)?
+    let har = parse_har(source)?
 
-  assert har.log.entries.len() == 1
-  assert har.log.entries[0].time == 125.5
-  assert har.log.entries[0].request.method == "GET"
-  assert har.log.entries[0].response.status == 200
+    assert har.log.entries.len() == 1
+    assert har.log.entries[0].time == 125.5
+    assert har.log.entries[0].request.method == "GET"
+    assert har.log.entries[0].response.status == 200
 }
 
 test "parses an empty HAR capture" {
-  let source = "{\"log\":{\"entries\":[]}}"
+    let source = "{\"log\":{\"entries\":[]}}"
 
-  let har = parse_har(source)?
+    let har = parse_har(source)?
 
-  assert har.log.entries.len() == 0
+    assert har.log.entries.len() == 0
 }
