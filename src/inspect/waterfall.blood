@@ -392,14 +392,7 @@ priv fn waterfall_key(mut s: State, ev: terminal.Event) -> tui.Action {
     }
 
     if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
-        s.tab = .Requests
-
-        if is_split(s.screen_cols) {
-            s.detail_hidden = false
-        } else {
-            s.detail_open = true
-        }
-
+        open_in_requests(mut s, s.requests.selected)
         return .Redraw
     }
 

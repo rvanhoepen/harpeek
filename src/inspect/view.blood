@@ -22,7 +22,7 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
                 .Overview => overview(s.report, mut v),
                 .Requests => requests_view(s, mut v),
                 .Waterfall => waterfall_view(s, mut v),
-                .Issues => placeholder(mut v, "Issues", "Failures, slow and repeated requests, and oversized resources."),
+                .Issues => issues_view(s, mut v),
             }
         }
 
@@ -67,7 +67,7 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
 
     hints.push(tui.kit.KeyHint { key: "1-4", label: "jump" })
 
-    if tab == .Waterfall {
+    if tab == .Waterfall || tab == .Issues {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
         hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
         hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })
@@ -91,14 +91,6 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
 
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })
     hints
-}
-
-priv fn placeholder(mut v: tui.View<Msg>, title: str, about: str) {
-    let quiet = v.theme().quiet
-
-    v.text(title, bold: true)
-    v.text(about)
-    v.text("Not built yet: this view arrives in a later step.", foreground: quiet.foreground, attributes: quiet.attributes)
 }
 
 /// A "label  value" line inside a panel.

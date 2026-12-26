@@ -31,6 +31,8 @@ priv struct Span {
     /// Cells reserved for the span, 0 for its text width. The last span of
     /// a line takes the rest and is the one cut short when space runs out.
     width: u16 = 0,
+    /// Takes the width left over even when it is not last.
+    fill: bool = false,
 }
 
 priv struct Line {
@@ -443,7 +445,7 @@ priv fn draw_spans(line: Line, mut v: tui.View<Msg>) {
         let bold = span.tone is .Heading
         let width: tui.Sizing = if span.width > 0 {
             .fixed(span.width)
-        } else if k == last {
+        } else if span.fill || k == last {
             .Fill
         } else {
             .Hug

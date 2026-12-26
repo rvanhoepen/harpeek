@@ -1,0 +1,166 @@
+namespace harpeek.analysis
+
+// Findings for the inspector's Issues view, built from the per-request
+// data so every request is listed (the text report keeps top fives).
+// See PLAN.md "Issues" for the rules.
+
+@derive(Copy, Eq)
+pub enum Severity {
+    Error,
+    Warning,
+    Note,
+}
+
+/// Issue kinds, in display order.
+@derive(Copy, Eq)
+pub enum IssueKind {
+    /// No response, a network error, or HTTP 4xx/5xx.
+    Failed,
+    /// At least Options.slow_request_ms.
+    Slow,
+    /// GETs of one exact URL; one issue per URL.
+    Repeated,
+    /// Decoded content of at least Options.oversized_bytes.
+    Oversized,
+    /// A text resource sent over the network without Content-Encoding.
+    Uncompressed,
+    /// HTTP 304: a round trip to confirm a cached copy.
+    Revalidated,
+    /// The capture does not record cache use; about the capture, not a request.
+    CacheUnrecorded,
+}
+
+pub fn IssueKind.severity(kind: IssueKind) -> Severity {
+    match kind {
+        .Failed => .Error,
+        .Slow | .Repeated | .Oversized | .Uncompressed => .Warning,
+        .Revalidated | .CacheUnrecorded => .Note,
+    }
+}
+
+pub struct Issue {
+    pub kind: IssueKind,
+    /// Index into Report.requests of the request it is about; None for
+    /// capture-level notes.
+    pub request: Option<u64> = .None,
+    /// Every entry number involved, the request's own first. For Repeated,
+    /// all GETs of the URL in file order.
+    pub entries: Vec<u64> = [],
+}
+
+/// All findings, grouped by kind in IssueKind order. Within a kind:
+/// failures and revalidations in file order, slow requests slowest first,
+/// oversized resources and uncompressed bodies largest first, repeated
+/// URLs most requested first. Ties keep file order.
+pub fn Issue.all(report: Report) -> Vec<Issue> {
+    let requests = report.requests
+    let failed: Vec<Issue> = []
+    let slow: Vec<u64> = []
+    let repeated: Vec<Issue> = []
+    let oversized: Vec<u64> = []
+    let uncompressed: Vec<u64> = []
+    let revalidated: Vec<Issue> = []
+
+    for i in 0..requests.len() {
+        let r = requests[i]
+        let d = r.detail
+
+        if r.status == 0 || r.status >= 400 || !d.error.is_empty() {
+            failed.push(single(.Failed, i, r.entry_number))
+        }
+
+        if d.slow {
+            slow.push(i)
+        }
+
+        // A group is reported once, from its first GET.
+        if d.same_url.len() > 0 && d.same_url[0] > r.entry_number {
+            let entries: Vec<u64> = [r.entry_number]
+
+            for n in d.same_url {
+                entries.push(n)
+            }
+
+            repeated.push(Issue { kind: .Repeated, request: .Some(i), entries })
+        }
+
+        if d.oversized {
+            oversized.push(i)
+        }
+
+        if d.uncompressed_text {
+            uncompressed.push(i)
+        }
+
+        if r.origin is .Revalidated {
+            revalidated.push(single(.Revalidated, i, r.entry_number))
+        }
+    }
+
+    slow.sort_by { a, b => descending(requests[a].duration_ms ?? 0.0, requests[b].duration_ms ?? 0.0, a, b) }
+    oversized.sort_by { a, b =>
+        descending((requests[a].decoded_bytes ?? 0).to_f64(), (requests[b].decoded_bytes ?? 0).to_f64(), a, b)
+    }
+    uncompressed.sort_by { a, b =>
+        descending(
+            (requests[a].detail.response_body_bytes ?? 0).to_f64(),
+            (requests[b].detail.response_body_bytes ?? 0).to_f64(),
+            a,
+            b,
+        )
+    }
+    repeated.sort_by { a, b =>
+        if a.entries.len() != b.entries.len() {
+            b.entries.len().cmp(a.entries.len())
+        } else {
+            a.entries[0].cmp(b.entries[0])
+        }
+    }
+
+    let issues: Vec<Issue> = []
+
+    for issue in move failed {
+        issues.push(issue)
+    }
+
+    for i in slow {
+        issues.push(single(.Slow, i, requests[i].entry_number))
+    }
+
+    for issue in move repeated {
+        issues.push(issue)
+    }
+
+    for i in oversized {
+        issues.push(single(.Oversized, i, requests[i].entry_number))
+    }
+
+    for i in uncompressed {
+        issues.push(single(.Uncompressed, i, requests[i].entry_number))
+    }
+
+    for issue in move revalidated {
+        issues.push(issue)
+    }
+
+    if !report.cache.recorded && requests.len() > 0 {
+        issues.push(Issue { kind: .CacheUnrecorded })
+    }
+
+    issues
+}
+
+priv fn single(kind: IssueKind, index: u64, entry_number: u64) -> Issue {
+    Issue { kind, request: .Some(index), entries: [entry_number] }
+}
+
+/// Larger values first; equal values keep file order.
+priv fn descending(a: f64, b: f64, ia: u64, ib: u64) -> std.Ordering {
+    if a > b {
+        .Less
+    } else if a < b {
+        .Greater
+    } else {
+        ia.cmp(ib)
+    }
+}

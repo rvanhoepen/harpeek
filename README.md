@@ -120,14 +120,17 @@ Opens a full-screen inspector in the terminal:
 - **Waterfall:** every request as a bar on one time axis, colored by phase,
   with DCL and Load lines for the page. It shares the selection with
   Requests, and Enter opens the selected request there.
-- **Issues** is coming next.
+- **Issues:** every finding in one list, grouped by kind: failed, slow,
+  repeated, oversized, uncompressed and revalidated requests, plus a note
+  when the capture has no cache data. A line explains the selected finding,
+  and Enter opens its request in Requests.
 
 | Key | Action |
 | --- | --- |
 | Tab / Shift+Tab, 1-4 | Switch views |
 | ↑/↓, j/k, Home/End, g/G | Move the selection |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
-| Enter | Show or hide the details pane |
+| Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
 | Esc / q | Close the details pane on narrow terminals, otherwise quit |
 
 `inspect` needs an interactive terminal; use `analyze` in scripts and pipes.

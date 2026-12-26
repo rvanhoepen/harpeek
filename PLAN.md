@@ -294,6 +294,26 @@ The inspector's details pane (`analysis.RequestDetail`, built with each
 - Known gaps: no initial-vs-final priority (the captures have no
   `_initialPriority`), and HAR `content.compression` is not read.
 
+**Issues**
+
+The inspector's Issues view (`analysis.Issue.all`; tests in
+`issues_tests.blood`) lists every finding, not the report's top five:
+- Failed: no response (status 0), a Chrome network error, or HTTP 4xx/5xx;
+  file order. Severity error.
+- Slow: at least `--slow-ms`; slowest first.
+- Repeated GET: one issue per exact URL requested with GET more than once,
+  pointing at its first GET and naming all of them; most requested first.
+- Oversized: decoded content of at least `--oversized-kib`; largest first.
+- Uncompressed: the details pane's uncompressed-text flag; largest body
+  first.
+- Revalidated: HTTP 304 responses, a round trip only to confirm a cached
+  copy; file order. Severity note.
+- Cache data: one capture-level note when cache use is not recorded (not a
+  Chrome export); it has no request to open.
+- Kinds appear in that order; ties keep file order. A request can appear
+  under several kinds. The Issues view keeps its own selection; Enter opens
+  the issue's request in Requests with the details pane showing.
+
 **Display**
 - Table widths are computed from unstyled text, and ANSI codes are applied
   after padding. A left-aligned last column is not padded, so lines have no
@@ -309,9 +329,10 @@ Mark items done here when they land.
 
 - Typed HAR parsing of the fields Harpeek needs
 - README, MIT license, and GitHub Actions CI (check, lint, test, build)
-- Inspector steps 1-3: `harpeek inspect` with header, tabs, key hints, view
+- Inspector steps 1-4: `harpeek inspect` with header, tabs, key hints, view
   switching, the Overview view, the Requests list with a summary line and
-  a details pane (see "Request details" in section 4), and the Waterfall
+  a details pane (see "Request details" in section 4), the Waterfall, and
+  the Issues view (see "Issues" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -438,21 +459,28 @@ Steps, each a separate commit:
    time axis, scaled to the terminal width, colored by phase, with
    onContentLoad (DCL) and onLoad lines; shares the Requests selection, and
    Enter opens the request there.
-4. **Issues view.** Findings from diagnostics, transfer and cache: failures by
-   class, slow requests, repeated GET groups, oversized resources and cache
-   notes, each naming its entry numbers. Enter jumps to the request.
+4. **Issues view.** *(done)* Every finding from `analysis.Issue`, grouped by
+   kind (failed, slow, repeated GET, oversized, uncompressed, revalidated,
+   cache data), each naming its request; a wrapped line explains the
+   selected one, and Enter opens its request in Requests.
 5. **Compare shell and Overview.** `compare --interactive` with the
    `harpeek COMPARE` title, the `before -> after` line, the five tabs, and an
    Overview of the comparison metrics, cache mix and warning.
-6. **Compare views.** Resources (by type and largest, side by side),
+6. **Launcher.** `harpeek` with no arguments in an interactive terminal
+   opens a start screen: choose Inspect or Compare, then pick the capture
+   (or the before and after captures) from the `*.har` files directly in
+   the current directory, newest first, by base name. It then opens the
+   inspector or the interactive compare. Without a terminal, no arguments
+   still prints the usage text, so scripts keep working.
+7. **Compare views.** Resources (by type and largest, side by side),
    Waterfall (both timelines, aligned axes) and Issues (new, resolved and
    persisting findings). Endpoints matches requests across captures by method
-   and URL internally; showing endpoint labels depends on the URL redaction
-   policy, so until then rows are labeled by method, type and entry numbers.
-7. **Filter.** `/` opens a filter for list views (requests, endpoints,
+   and URL internally and labels rows by method and redacted path (see
+   "Paths" in section 4).
+8. **Filter.** `/` opens a filter for list views (requests, endpoints,
    resources) matching method, status, type and origin, plus URL once
    URLs can be shown. Esc clears it.
-8. **Export key.** `e` in compare is listed in the footer; until Markdown and
+9. **Export key.** `e` in compare is listed in the footer; until Markdown and
    JSON export exist it shows a notice saying so. The Markdown milestone
    wires it to a real export.
 
@@ -575,6 +603,9 @@ Lessons learned in this codebase:
 - A `priv fn Type.method` is visible only in its own file, unlike `priv`
   functions, which the whole namespace shares. Use a plain function when
   tests or other files need it.
+- `TextOptions.wrap` with a fixed height wraps a text over several rows.
+- Driving a TUI through tmux: sending Esc and another key together reads as
+  Alt+key. Pause between them.
 - A fresh machine needs `blood pkg fetch` before `check`, `test` or `build`:
   without the fetched packages' provenance receipts `package.lock` is
   refused. A local fresh clone does not show this when the user cache
