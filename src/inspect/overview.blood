@@ -1,0 +1,114 @@
+namespace harpeek.inspect
+
+/// Summary panels for one capture, built from the same Report as `analyze`.
+priv fn overview(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
+    v.row(width: .Fill, gap: 1) { mut v =>
+        requests_panel(r, mut v)
+        latency_panel(r, mut v)
+        transfer_panel(r, mut v)
+    }
+
+    v.row(width: .Fill, gap: 1) { mut v =>
+        page_panel(r.timeline, mut v)
+        cache_panel(r.cache, mut v)
+    }
+}
+
+priv fn requests_panel(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
+    let d = r.diagnostics
+
+    tui.kit.panel(mut v, "requests", "Requests", .{ width: .fill_weight(1) }) { mut v =>
+        field(mut v, "Total", "${r.stats.total_requests}")
+        field(mut v, "Failed", "${r.stats.failed_requests}")
+        field(mut v, "HTTP 4xx", "${d.client_errors}")
+        field(mut v, "HTTP 5xx", "${d.server_errors}")
+        field(mut v, "No response", "${d.no_response}")
+        field(mut v, "Slow", "${d.slow_requests}")
+        field(mut v, "Repeated GETs", "${d.repeated_gets}")
+    }
+}
+
+priv fn latency_panel(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
+    tui.kit.panel(mut v, "latency", "Latency", .{ width: .fill_weight(1) }) { mut v =>
+        if r.stats.latency is .Some(l) {
+            field(mut v, "Mean", harpeek.fmt.ms(l.mean))
+            field(mut v, "Median", harpeek.fmt.ms(l.median))
+            field(mut v, "P95", harpeek.fmt.ms(l.p95))
+        } else {
+            v.text("No latency data")
+        }
+
+        if r.cache.network_latency is .Some(l) {
+            field(mut v, "Network median", harpeek.fmt.ms(l.median))
+            field(mut v, "Network P95", harpeek.fmt.ms(l.p95))
+        }
+    }
+}
+
+priv fn transfer_panel(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
+    let t = r.transfer
+
+    tui.kit.panel(mut v, "transfer", "Transfer", .{ width: .fill_weight(1) }) { mut v =>
+        let transferred = if t.known_total() is .Some(bytes) {
+            harpeek.fmt.bytes(bytes)
+        } else {
+            "${harpeek.fmt.bytes(t.transferred_bytes)} + ${t.unknown_transfer} unknown"
+        }
+
+        field(mut v, "Transferred", transferred)
+        field(mut v, "Decoded", harpeek.fmt.bytes(t.decoded_bytes))
+        field(mut v, "Oversized", "${t.oversized_resources}")
+    }
+}
+
+priv fn page_panel(t: harpeek.analysis.Timeline, mut v: tui.View<Msg>) {
+    tui.kit.panel(mut v, "page", "Page", .{ width: .fill_weight(1) }) { mut v =>
+        if t.only_page() is .Some(page) {
+            field(mut v, "onContentLoad", optional_ms(page.content_load_ms))
+            field(mut v, "onLoad", optional_ms(page.load_ms))
+        } else {
+            field(mut v, "Pages", "${t.pages.len()}")
+        }
+
+        field(mut v, "Request window", optional_ms(t.window_ms))
+
+        if t.unassigned_requests > 0 && !t.pages.is_empty() {
+            field(mut v, "Without a page", "${t.unassigned_requests}")
+        }
+    }
+}
+
+priv fn cache_panel(c: harpeek.analysis.CacheStats, mut v: tui.View<Msg>) {
+    tui.kit.panel(mut v, "cache", "Cache origin", .{ width: .fill_weight(1) }) { mut v =>
+        if !c.recorded {
+            v.text("Not recorded in this capture (not a Chrome DevTools export)", wrap: true)
+        }
+
+        let total = c.counts.total()
+
+        for o in harpeek.analysis.origins() {
+            let n = c.counts.count(o)
+
+            field(mut v, origin_name(o), "$n (${harpeek.fmt.share(n, total)})")
+        }
+    }
+}
+
+priv fn origin_name(o: harpeek.analysis.Origin) -> str {
+    match o {
+        .MemoryCache => "Memory cache",
+        .DiskCache => "Disk cache",
+        .ServiceWorker => "Service worker",
+        .Revalidated => "Revalidated",
+        .Network => "Network",
+        .Unknown => "Unknown",
+    }
+}
+
+priv fn optional_ms(value: Option<f64>) -> str {
+    if value is .Some(ms) {
+        harpeek.fmt.ms(ms)
+    } else {
+        "N/A"
+    }
+}

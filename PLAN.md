@@ -62,8 +62,11 @@ before and after a change.
 harpeek --help
 harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> [--color]
+harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 ```
 
+`inspect` opens the interactive inspector (see the roadmap); it needs a
+terminal and exits with code 2 and a pointer to `analyze` when there is none.
 Flags may appear anywhere after the command. Thresholds take positive
 integers and apply to `analyze` only; `compare` rejects them because no
 compared metric depends on them.
@@ -71,6 +74,7 @@ compared metric depends on them.
 Planned (not implemented):
 
 ```sh
+harpeek compare <before.har> <after.har> --interactive
 harpeek analyze <file.har> --format markdown
 harpeek compare <before.har> <after.har> --format markdown|json
 ```
@@ -89,16 +93,18 @@ regression-budget status needs its own new code.
 ## 3. Architecture
 
 A single Blood package. Sources live under `src/`, one namespace per folder.
-Dependencies point one way: `main` → `cli`, `render` → `analysis` → `har`;
-`render` → `fmt`.
+Dependencies point one way: `main` → `cli`, `render`/`inspect` → `analysis` →
+`har`; `render`/`inspect` → `fmt`. `inspect` is the only user of the `tui`
+package, and its run loop is the only effectful code outside `main`.
 
 | Path | Namespace | Responsibility |
 |---|---|---|
-| `src/main.blood` | `harpeek` | The only effectful layer: read files, dispatch, write stdout/stderr, map failures to exit codes |
+| `src/main.blood` | `harpeek` | The effectful boundary: `main` provides host and terminal services; `run(args)` reads files, writes stdout/stderr and returns an `Outcome` (an exit code, or an interactive session for `main` to start) |
 | `src/cli.blood` | `harpeek.cli` | `Command` enum, `parse(args)`, `USAGE` |
 | `src/har/` | `harpeek.har` | Minimal typed HAR model (`Capture`, `Log`, `Entry`, ...) and `parse` |
 | `src/analysis/` | `harpeek.analysis` | Pure computations: `Stats`, `Diagnostics`, `TransferStats`, `CacheStats` (`Origin` per entry), `Timeline` (pages, request windows), `PhaseBreakdown`, the combined `Report` built with `Options`, and `compare` → `Comparison` (`Metric`s plus `CacheMix`) |
 | `src/render/` | `harpeek.render` | Terminal presentation: `table`/`table_styled`, `report`, `comparison`, and the cache, page and phase sections |
+| `src/inspect/` | `harpeek.inspect` | Interactive terminal UI (`tui`): pure state, key handling and views over `analysis` types, plus the run loop |
 | `src/fmt/` | `harpeek.fmt` | Display formatting: `ms`, `bytes`, `percent`, `share`, `permille`, padding, `Style` and `paint` |
 
 Rules for growing it:
@@ -249,6 +255,8 @@ Mark items done here when they land.
 ### Done
 
 - Typed HAR parsing of the fields Harpeek needs
+- Inspector step 1: `harpeek inspect` with header, tabs, key hints, view
+  switching and the Overview view
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -278,7 +286,77 @@ milestone by default.
 - Recognize other exporters (Firefox, HAR libraries) only after checking
   their source for equivalent fields.
 
-### 1. Markdown export (next)
+### 1. Interactive inspector (next)
+
+A full-screen terminal UI over the same analysis, built on Blood's `tui`
+package. Text output stays the default; the inspector is opt-in and never
+changes what `analyze` and `compare` print.
+
+Layout for `harpeek inspect <file.har>`:
+
+```text
+>_ harpeek                                                    capture.har
+ Overview   Requests   Waterfall   Issues
+ ...view content...
+ Tab next view  Shift+Tab previous  1-4 jump  q quit
+```
+
+Layout for `harpeek compare <before> <after> --interactive`:
+
+```text
+>_ harpeek COMPARE
+before.har -> after.har
+ Overview   Endpoints   Waterfall   Resources   Issues
+ ...view content...
+ Tab next view  Shift+Tab previous  1-5 jump  / filter  e export  q quit
+```
+
+Rules:
+- The icon is ASCII `>_` so it renders in every terminal font.
+- Views are pure `draw(state, view)` functions over `analysis` types, with
+  key handling as pure `State` updates, tested headless with
+  `tui.TestApp`. Only the run loop touches the terminal.
+- File names are shown as base names only, never full local paths, and all
+  capture-derived text goes through `text_untrusted`.
+- The same privacy rules as text output apply: requests are identified by
+  entry number, method, status and type. URLs appear only once the URL
+  redaction policy (see Open items) exists.
+- Without an interactive terminal, the command fails with exit code 2 and a
+  message pointing to `analyze`/`compare`.
+
+Steps, each a separate commit:
+
+1. **Shell and Overview.** *(done)* Add the `tui` dependency and `harpeek inspect`.
+   Header (icon, title, file name), tabs, footer key hints, Tab/Shift+Tab
+   and 1-4 to switch views, q/Esc/Ctrl-C to quit. Overview shows request,
+   latency, transfer, page and cache summaries. Other views are labeled
+   placeholders.
+2. **Requests view.** A scrollable list of every entry (#, method, status,
+   type, origin, decoded, transferred, duration) with ↑/↓, j/k, PgUp/PgDn,
+   Home/End, and a detail panel for the selected request (phases, cache
+   origin, sizes, page).
+3. **Waterfall view.** One bar per request on the request-window time axis,
+   scaled to the terminal width, shaded by phase (blocked, wait, receive),
+   with onContentLoad and onLoad markers; scrolls with the selection.
+4. **Issues view.** Findings from diagnostics, transfer and cache: failures by
+   class, slow requests, repeated GET groups, oversized resources and cache
+   notes, each naming its entry numbers. Enter jumps to the request.
+5. **Compare shell and Overview.** `compare --interactive` with the
+   `harpeek COMPARE` title, the `before -> after` line, the five tabs, and an
+   Overview of the comparison metrics, cache mix and warning.
+6. **Compare views.** Resources (by type and largest, side by side),
+   Waterfall (both timelines, aligned axes) and Issues (new, resolved and
+   persisting findings). Endpoints matches requests across captures by method
+   and URL internally; showing endpoint labels depends on the URL redaction
+   policy, so until then rows are labeled by method, type and entry numbers.
+7. **Filter.** `/` opens a filter for list views (requests, endpoints,
+   resources) matching method, status, type and origin, plus URL once
+   URLs can be shown. Esc clears it.
+8. **Export key.** `e` in compare is listed in the footer; until Markdown and
+   JSON export exist it shows a notice saying so. The Markdown milestone
+   wires it to a real export.
+
+### 2. Markdown export
 
 - `--format markdown` for both commands, comparison first, suitable for
   pasting into a PR: a heading, an aligned table, signed deltas, cache context
@@ -288,7 +366,7 @@ milestone by default.
   URLs or local paths by default.
 - Golden tests.
 
-### 2. JSON export
+### 3. JSON export
 
 - `--format json` with a `schema_version` field, explicit units (`*_ms`,
   `*_bytes`), raw numbers, `null` for unavailable values, coverage counts,
@@ -299,7 +377,7 @@ milestone by default.
 - No CI failure thresholds until comparison quality and cache caveats exist.
   Budgets and their exit codes come later.
 
-### 3. Hardening and release (v0.1.0)
+### 4. Hardening and release (v0.1.0)
 
 - CLI tests for help, bad arguments, missing files, invalid UTF-8, malformed
   JSON, flag order, invalid `--format` and normal output.
@@ -318,7 +396,7 @@ milestone by default.
   x86-64 first; other platforms only after testing their binaries.
 - License only once the owner decides; do not assume public release.
 
-### 4. Internal demo
+### 5. Internal demo
 
 A walkthrough on authorized, sanitized captures. No private raw data leaves
 the developer's machine.
@@ -372,6 +450,18 @@ Lessons learned in this codebase:
   `Diagnostics.from_capture(c, slow_request_ms: 300.0)`.
 - `std.time.parse_rfc3339(s)` returns a `Timestamp` whose `.ns` is
   nanoseconds since the epoch; it accepts `Z` and `+hh:mm` offsets.
+- Only a program root (`main` or a `test`) may `provide { std.sys.Host }`;
+  helpers declare `needs`. Keep the root thin and have `run(args)` return
+  what to do, so tests can drive it with `MemFs` and `Stdio.Capture`.
+- `blood pkg add tui` prints `Dep`/`Grant` lines instead of writing them:
+  paste them into `package.blood`, add `ffi: Ffi {}`, then `blood pkg lock`.
+  `tui` and `terminal` need `.Env` and FFI permission but compile no C.
+- Locked package sources are not on disk in readable form; read their docs
+  at the locked commit upstream, and signatures with `blood show tui.X` or
+  `blood map --sig tui.kit`.
+- `tui.run` returns `ENOTTY` (25) without a terminal; `tui.TestApp` draws
+  headless, and `app.row(n)` / `app.contains(s)` check the frame.
+- Slices of a `str` are views: keep one with `s[a..b].clone()`.
 - A bare `.None` in an `if` expression needs a typed binding
   (`let s: Option<T> = if ... { x } else { .None }`).
 - `@derive(Copy)` is for small structs; `blood lint` flags copies over 64

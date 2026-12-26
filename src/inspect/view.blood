@@ -1,0 +1,72 @@
+namespace harpeek.inspect
+
+// ASCII so it renders in every terminal font.
+pub const ICON: str = ">_"
+pub const TITLE: str = "harpeek"
+
+// Fits the longest panel label ("Network median", "Request window").
+priv const LABEL_WIDTH: u16 = 15
+
+/// The whole screen: header, tabs, the active view and the key hints.
+pub fn draw(s: State, mut v: tui.View<Msg>) {
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        header(s.file_name, mut v)
+        tui.kit.tabs(mut v, "tabs", tab_items(), s.tab.index())
+
+        v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
+            match s.tab {
+                .Overview => overview(s.report, mut v),
+                .Requests => placeholder(mut v, "Requests", "A list of every request with its details."),
+                .Waterfall => placeholder(mut v, "Waterfall", "Request timing bars on the capture's timeline."),
+                .Issues => placeholder(mut v, "Issues", "Failures, slow and repeated requests, and oversized resources."),
+            }
+        }
+
+        tui.kit.key_hints(mut v, "keys", key_hints())
+    }
+}
+
+priv fn header(file_name: str, mut v: tui.View<Msg>) {
+    let th = v.theme()
+    let icon = th.accent
+    let title = th.title
+    let quiet = th.quiet
+
+    v.row(width: .Fill, height: .fixed(1), gap: 1, padding: .x(1)) { mut v =>
+        v.text(ICON, foreground: icon.foreground, attributes: icon.attributes, bold: true)
+        v.text(TITLE, foreground: title.foreground, attributes: title.attributes, bold: true)
+        v.spacer(.Fill, .fixed(1))
+        v.text_untrusted(file_name, foreground: quiet.foreground, attributes: quiet.attributes)
+    }
+}
+
+priv fn tab_items() -> Vec<tui.kit.TabItem> {
+    [tui.kit.TabItem { label: t.label() } for t in tabs()]
+}
+
+priv fn key_hints() -> Vec<tui.kit.KeyHint> {
+    [
+        tui.kit.KeyHint { key: "Tab", label: "next view" },
+        tui.kit.KeyHint { key: "Shift+Tab", label: "previous view" },
+        tui.kit.KeyHint { key: "1-4", label: "jump to view" },
+        tui.kit.KeyHint { key: "q", label: "quit" },
+    ]
+}
+
+priv fn placeholder(mut v: tui.View<Msg>, title: str, about: str) {
+    let quiet = v.theme().quiet
+
+    v.text(title, bold: true)
+    v.text(about)
+    v.text("Not built yet: this view arrives in a later step.", foreground: quiet.foreground, attributes: quiet.attributes)
+}
+
+/// A "label  value" line inside a panel.
+priv fn field(mut v: tui.View<Msg>, label: str, value: str) {
+    let quiet = v.theme().quiet
+
+    v.row(width: .Fill, gap: 1) { mut v =>
+        v.text(label, foreground: quiet.foreground, attributes: quiet.attributes, width: .fixed(LABEL_WIDTH))
+        v.text(value)
+    }
+}

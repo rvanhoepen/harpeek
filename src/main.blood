@@ -2,21 +2,37 @@ namespace harpeek
 
 // Exit codes: 0 success, 1 IO or parse error, 2 invalid usage.
 
-pub fn main() -> u8 needs {
-    std.sys.Env,
-    std.sys.Fs,
-    std.sys.Stdio,
-} {
-    run(std.os.args())
+/// What a command line resolved to: a finished command, or an interactive
+/// session that main runs in the terminal.
+pub enum Outcome {
+    Done { code: u8 },
+    Inspect { state: inspect.State },
 }
 
-pub fn run(args: Vec<str>) -> u8 needs {
+pub fn main() -> u8 {
+    provide {
+        std.sys.Host,
+        std.os.Libc,
+        std.os.ExitCleanup,
+        terminal.HostSys,
+        terminal.TermWakeCtlSys
+    } {
+        match move run(std.os.args()) {
+            .Done { code } => code,
+            .Inspect { state } => interactive(move state),
+        }
+    }
+}
+
+/// Runs a command. Text commands finish here; interactive ones return
+/// their prepared state so this stays testable without a terminal.
+pub fn run(args: Vec<str>) -> Outcome needs {
     std.sys.Fs,
     std.sys.Stdio,
 } {
     let .Some(command) = cli.parse(args) else {
         std.sys.Stdio.eprintln(cli.USAGE)
-        return 2
+        return .Done { code: 2 }
     }
 
     try {
@@ -28,25 +44,51 @@ pub fn run(args: Vec<str>) -> u8 needs {
 
                 render.comparison(comparison, color)
             },
+            .Inspect { path, options } => {
+                return .Inspect { state: inspect.State.new(load(path, options)?, path) }
+            },
         }
 
         std.sys.Stdio.write_out(output)?
 
-        0
+        .Done { code: 0 }
     } catch {
         std.sys.IoError { .. } => {
             std.sys.Stdio.eprintln("Error reading file or writing report.")
-            1
+            .Done { code: 1 }
         },
         std.Malformed { .. } => {
             std.sys.Stdio.eprintln("File contains invalid UTF-8.")
-            1
+            .Done { code: 1 }
         },
         std.json.Bad { .. } => {
             std.sys.Stdio.eprintln("Invalid HAR JSON.")
-            1
+            .Done { code: 1 }
         },
     }
+}
+
+priv fn interactive(move state: inspect.State) -> u8 needs {
+    std.sys.Env,
+    std.sys.Stdio,
+    std.os.Libc,
+    std.os.ExitCleanup,
+    terminal.HostSys,
+    terminal.TermWakeCtlSys,
+} {
+    let status = inspect.run(move state)
+
+    if status == 0 {
+        return 0
+    }
+
+    if status == std.os.ENOTTY || status == -std.os.ENOTTY {
+        std.sys.Stdio.eprintln("harpeek inspect needs an interactive terminal. Use `harpeek analyze` for text output.")
+        return 2
+    }
+
+    std.sys.Stdio.eprintln("harpeek inspect stopped with terminal error $status.")
+    1
 }
 
 priv fn load(path: str, options: analysis.Options) -> analysis.Report needs {

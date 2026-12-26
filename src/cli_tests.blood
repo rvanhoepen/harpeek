@@ -50,7 +50,7 @@ test "rejects invalid usage" {
         ["analyze", "a.har", "b.har"],
         ["compare", "a.har"],
         ["compare", "a.har", "b.har", "c.har"],
-        ["inspect", "a.har"],
+        ["inspector", "a.har"],
         ["--help", "analyze"],
         ["analyze", "a.har", "--verbose"],
     ]
@@ -74,4 +74,19 @@ test "rejects invalid thresholds" {
     for args in cases {
         assert parse(args).is_none()
     }
+}
+
+test "parses inspect with thresholds" {
+    if parse(["inspect", "a.har", "--slow-ms", "200"]) is .Some(.Inspect { path, options }) {
+        assert path == "a.har"
+        assert options.slow_request_ms == 200.0
+    } else {
+        assert false
+    }
+}
+
+test "rejects invalid inspect usage" {
+    assert parse(["inspect"]).is_none()
+    assert parse(["inspect", "a.har", "b.har"]).is_none()
+    assert parse(["inspect", "a.har", "--color"]).is_none()
 }

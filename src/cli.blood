@@ -3,6 +3,7 @@ namespace harpeek.cli
 pub const USAGE: str = "Usage:
   harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
   harpeek compare <before.har> <after.har> [--color]
+  harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 
 Options:
   --color                Color terminal output
@@ -13,6 +14,8 @@ Options:
 pub enum Command {
     Help,
     Analyze { path: str, color: bool, options: harpeek.analysis.Options },
+    /// Interactive full-screen view of one capture.
+    Inspect { path: str, options: harpeek.analysis.Options },
     Compare { before: str, after: str, color: bool },
 }
 
@@ -29,7 +32,9 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
         return .Some(.Help)
     }
 
-    let analyze = args[0] == "analyze"
+    let inspect = args[0] == "inspect"
+    // Commands that analyze one capture and accept thresholds.
+    let analyze = args[0] == "analyze" || inspect
 
     if !analyze && args[0] != "compare" {
         return .None
@@ -43,7 +48,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
     while i < n {
         let arg = args[i].clone()
 
-        if arg == "--color" {
+        if arg == "--color" && !inspect {
             color = true
         } else if analyze && arg == "--slow-ms" && i + 1 < n {
             let .Some(ms) = positive(args[i + 1]) else {
@@ -70,6 +75,10 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
         }
 
         i += 1
+    }
+
+    if inspect && operands.len() == 1 {
+        return .Some(.Inspect { path: operands[0].clone(), options })
     }
 
     if analyze && operands.len() == 1 {

@@ -1,0 +1,129 @@
+namespace harpeek.inspect
+
+/// The views of `harpeek inspect`, in tab order.
+@derive(Copy, Eq)
+pub enum Tab {
+    Overview,
+    Requests,
+    Waterfall,
+    Issues,
+}
+
+pub fn tabs() -> Vec<Tab> {
+    [.Overview, .Requests, .Waterfall, .Issues]
+}
+
+pub fn Tab.label(tab: Tab) -> str {
+    match tab {
+        .Overview => "Overview",
+        .Requests => "Requests",
+        .Waterfall => "Waterfall",
+        .Issues => "Issues",
+    }
+}
+
+pub fn Tab.index(tab: Tab) -> u64 {
+    match tab {
+        .Overview => 0,
+        .Requests => 1,
+        .Waterfall => 2,
+        .Issues => 3,
+    }
+}
+
+/// No widget sends messages yet; every key goes through on_key.
+@derive(Copy)
+pub enum Msg {
+    Show { tab: Tab },
+}
+
+pub struct State {
+    pub report: harpeek.analysis.Report,
+    /// Base name of the capture file, already sanitized for the terminal.
+    pub file_name: str,
+    pub tab: Tab = .Overview,
+}
+
+pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
+    State {
+        report,
+        file_name: display_name(path),
+    }
+}
+
+pub fn update(mut s: State, msg: Msg) -> tui.Action {
+    match msg {
+        .Show { tab } => {
+            s.tab = tab
+            .Redraw
+        },
+    }
+}
+
+/// Global keys: Tab / Shift+Tab cycle views, 1-4 jump, q / Esc quit.
+pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
+    if tui.matches_chord(tui.chord('q', 0), ev) || tui.matches_chord(tui.chord(terminal.KEY_ESCAPE, 0), ev) {
+        return .Quit
+    }
+
+    if tui.matches_chord(tui.chord(terminal.KEY_TAB, terminal.MOD_SHIFT), ev) {
+        return show(mut s, step(s.tab, false))
+    }
+
+    if tui.matches_chord(tui.chord(terminal.KEY_TAB, 0), ev) {
+        return show(mut s, step(s.tab, true))
+    }
+
+    let all = tabs()
+
+    for i in 0..all.len() {
+        if tui.matches_chord(tui.chord('1' + i.to_u32(), 0), ev) {
+            return show(mut s, all[i])
+        }
+    }
+
+    .None
+}
+
+priv fn show(mut s: State, tab: Tab) -> tui.Action {
+    if s.tab == tab {
+        return .None
+    }
+
+    s.tab = tab
+    .Redraw
+}
+
+/// The next (or previous) tab, wrapping around.
+priv fn step(tab: Tab, forward: bool) -> Tab {
+    let all = tabs()
+    let n = all.len()
+    let i = tab.index()
+
+    if forward {
+        all[(i + 1) % n]
+    } else {
+        all[(i + n - 1) % n]
+    }
+}
+
+/// The last path segment, with terminal control sequences removed.
+pub fn display_name(path: str) -> str {
+    let bytes: [u8] = path
+    let start: u64 = 0
+
+    for i in 0..bytes.len() {
+        if bytes[i] == '/' || bytes[i] == '\\' {
+            start = i + 1
+        }
+    }
+
+    // Separators are ASCII, so start is always a character boundary.
+    let name: str = path[start..path.len()].clone()
+
+    if terminal.has_term_hazard(name) {
+        terminal.sanitize(name)
+    } else {
+        name
+    }
+}

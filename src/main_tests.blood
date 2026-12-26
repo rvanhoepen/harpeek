@@ -1,5 +1,13 @@
 namespace harpeek
 
+/// The exit code of a finished command; 255 for an interactive session.
+priv fn exit_code(move outcome: Outcome) -> u8 {
+    match move outcome {
+        .Done { code } => code,
+        .Inspect { .. } => 255,
+    }
+}
+
 test "analyzes a HAR file" {
     provide {
         std.sys.MemFs,
@@ -7,7 +15,7 @@ test "analyzes a HAR file" {
     } {
         std.sys.write_text("/sample.har", r#"{"log":{"entries":[]}}"#)?
 
-        assert run(["analyze", "/sample.har"]) == 0
+        assert exit_code(run(["analyze", "/sample.har"])) == 0
 
         let output = std.sys.Stdio.Capture.stdout_text()?
 
@@ -24,7 +32,7 @@ test "compares two HAR files" {
         std.sys.write_text("/before.har", r#"{"log":{"entries":[]}}"#)?
         std.sys.write_text("/after.har", r#"{"log":{"entries":[]}}"#)?
 
-        assert run(["compare", "/before.har", "/after.har"]) == 0
+        assert exit_code(run(["compare", "/before.har", "/after.har"])) == 0
 
         let output = std.sys.Stdio.Capture.stdout_text()?
 
@@ -47,7 +55,7 @@ test "warns about differing cache mixes in Chrome captures" {
             {"time":0.1,"_fromCache":"memory","request":{"method":"GET","url":"https://example.com/b"},"response":{"status":200}}
         ]}}"#)?
 
-        assert run(["compare", "/before.har", "/after.har"]) == 0
+        assert exit_code(run(["compare", "/before.har", "/after.har"])) == 0
 
         let output = std.sys.Stdio.Capture.stdout_text()?
 
@@ -67,7 +75,7 @@ test "applies analyze thresholds" {
             {"time":300,"request":{"method":"GET","url":"https://example.com/a"},"response":{"status":200}}
         ]}}"#)?
 
-        assert run(["analyze", "/sample.har", "--slow-ms", "250", "--oversized-kib", "64"]) == 0
+        assert exit_code(run(["analyze", "/sample.har", "--slow-ms", "250", "--oversized-kib", "64"])) == 0
 
         let output = std.sys.Stdio.Capture.stdout_text()?
 
@@ -83,7 +91,7 @@ test "prints help" {
         std.sys.MemFs,
         std.sys.Stdio.Capture
     } {
-        assert run(["--help"]) == 0
+        assert exit_code(run(["--help"])) == 0
         assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage:")
     }
 }
@@ -93,8 +101,8 @@ test "rejects invalid usage" {
         std.sys.MemFs,
         std.sys.Stdio.Capture
     } {
-        assert run(["analyze"]) == 2
-        assert run(["analyze", "/a.har", "--slow-ms", "soon"]) == 2
+        assert exit_code(run(["analyze"])) == 2
+        assert exit_code(run(["analyze", "/a.har", "--slow-ms", "soon"])) == 2
     }
 }
 
@@ -103,7 +111,7 @@ test "reports missing files" {
         std.sys.MemFs,
         std.sys.Stdio.Capture
     } {
-        assert run(["analyze", "/missing.har"]) == 1
+        assert exit_code(run(["analyze", "/missing.har"])) == 1
     }
 }
 
@@ -114,6 +122,41 @@ test "reports invalid HAR JSON" {
     } {
         std.sys.write_text("/bad.har", "{")?
 
-        assert run(["analyze", "/bad.har"]) == 1
+        assert exit_code(run(["analyze", "/bad.har"])) == 1
+    }
+}
+
+test "prepares the inspector without touching the terminal" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.Fs.make_dir_all("/captures")?
+        std.sys.write_text("/captures/sample.har", r#"{"log":{"entries":[]}}"#)?
+
+        let outcome = run(["inspect", "/captures/sample.har", "--slow-ms", "100"])
+
+        if outcome is .Inspect { state } {
+            assert state.file_name == "sample.har"
+            assert state.report.options.slow_request_ms == 100.0
+            assert state.tab == .Overview
+        } else {
+            assert false
+        }
+
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "reports inspect errors before opening the terminal" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/bad.har", "{")?
+
+        assert exit_code(run(["inspect", "/missing.har"])) == 1
+        assert exit_code(run(["inspect", "/bad.har"])) == 1
+        assert exit_code(run(["inspect"])) == 2
     }
 }
