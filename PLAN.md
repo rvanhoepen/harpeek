@@ -394,12 +394,13 @@ Steps, each a separate commit:
   capabilities to what is used (`caps: [.Env, .Fs, .Stdio]`) once verified.
 - CI for check, test, lint and build; release artifacts with checksums. Linux
   x86-64 first; other platforms only after testing their binaries.
-- License only once the owner decides; do not assume public release.
+- Choose and add a license. The repository is public; until a license is
+  added, all rights are reserved by default.
 
-### 5. Internal demo
+### 5. Demo
 
-A walkthrough on authorized, sanitized captures. No private raw data leaves
-the developer's machine.
+A walkthrough on sanitized or synthetic captures. Private captures never
+leave the developer's machine or enter the repository.
 
 ## 6. How we work
 
