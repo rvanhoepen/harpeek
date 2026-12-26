@@ -22,7 +22,7 @@ pub fn render_report(stats: Stats) -> str {
     output
 }
 
-pub fn render_diagnostics(d: Diagnostics) -> str {
+pub fn render_diagnostics(d: Diagnostics, color: bool) -> str {
     let output = "\nDiagnostics\n"
 
     output.push("--------------------------\n")
@@ -35,21 +35,33 @@ pub fn render_diagnostics(d: Diagnostics) -> str {
 
     if !d.slowest.is_empty() {
         output.push("\nSlowest requests\n")
-        output.push("--------------------------\n")
+
+        let columns: Vec<Column> = [
+            Column { title: "Request" },
+            Column { title: "Status" },
+            Column {
+                title: "Duration",
+                right_align: true,
+            },
+        ]
+
+        let rows: Vec<Vec<str>> = []
 
         for entry in d.slowest {
-            let number = pad_right("#${entry.entry_number}", 8)
-            let status = pad_right("HTTP ${entry.status}", 10)
-            let duration = pad_left(format_ms(entry.duration), 14)
-
-            output.push("$number$status$duration\n")
+            rows.push([
+                "#${entry.entry_number}",
+                "HTTP ${entry.status}",
+                format_ms(entry.duration),
+            ])
         }
+
+        output.push(render_table(columns, rows, color))
     }
 
     output
 }
 
-pub fn render_transfer(stats: TransferStats) -> str {
+pub fn render_transfer(stats: TransferStats, color: bool) -> str {
     let output = "\nNetwork transfer\n"
 
     output.push("--------------------------------\n")
@@ -78,17 +90,25 @@ pub fn render_transfer(stats: TransferStats) -> str {
 
     if !stats.by_type.is_empty() {
         output.push("\nDecoded content by type\n")
-        output.push("--------------------------------\n")
+
+        let columns: Vec<Column> = [
+            Column { title: "Resource" },
+            Column {
+                title: "Size",
+                right_align: true,
+            },
+        ]
+
+        let rows: Vec<Vec<str>> = []
 
         for resource in stats.by_type {
-            let kind = pad_right(resource.kind, 16)
-            let size = pad_left(
+            rows.push([
+                resource.kind.clone(),
                 format_bytes(resource.bytes),
-                16
-            )
-
-            output.push("$kind$size\n")
+            ])
         }
+
+        output.push(render_table(columns, rows, color))
     }
 
     output
