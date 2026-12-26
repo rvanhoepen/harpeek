@@ -1,7 +1,22 @@
-# Harpeek
+<p align="center">
+  <img src="assets/harpeek-icon.svg" width="96" height="96" alt="Harpeek icon">
+</p>
 
-[![CI](https://github.com/rvanhoepen/harpeek/actions/workflows/ci.yml/badge.svg)](https://github.com/rvanhoepen/harpeek/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<h1 align="center">Harpeek</h1>
+
+<p align="center">
+  <img src="assets/motto.svg" height="40" alt="Network performance intelligence.">
+</p>
+
+<p align="center">
+  Uncover bottlenecks, understand regressions, and discover opportunities to
+  make your applications faster.
+</p>
+
+<p align="center">
+  <a href="https://github.com/rvanhoepen/harpeek/actions/workflows/ci.yml"><img src="https://github.com/rvanhoepen/harpeek/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
 
 Harpeek is a local command-line tool for reading and comparing HAR captures
 (the network exports from browser DevTools). It summarizes latency, failures,
@@ -141,4 +156,7 @@ definitions and roadmap. Commit messages follow
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The icon is adapted from Lucide's
+[scan-line](https://lucide.dev/icons/scan-line) icon
+([ISC License](https://lucide.dev/license)); its notice is kept in
+[`assets/harpeek-icon.svg`](assets/harpeek-icon.svg).
