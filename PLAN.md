@@ -49,7 +49,9 @@ before and after a change.
 
 ### Non-goals
 
-- Browser extensions, hosted services, dashboards or databases.
+- Browser extensions, hosted services, dashboards or databases. The static
+  docs site and a possible in-browser analyzer (roadmap 7) are not
+  services: they serve files, and captures never leave the user's device.
 - Executing, replaying or proxying HTTP traffic.
 - Telemetry or uploading captures.
 - Core Web Vitals or other metrics that HAR does not reliably encode (LCP,
@@ -642,7 +644,57 @@ Steps, each a separate commit:
 - No CI failure thresholds until comparison quality and cache caveats exist.
   Budgets and their exit codes come later.
 
-### 4. Hardening and release (v0.1.0)
+### 4. Docs site (before v0.1.0)
+
+A documentation site built with [Astro](https://astro.build) and its
+[Starlight](https://starlight.astro.build) docs theme, kept in this
+repository so docs change in the same commit as the behavior they describe.
+
+Layout and tooling:
+- `docs/` holds the site (`npm create astro@latest -- --template
+  starlight`), with pages under `docs/src/content/docs/`. It has its own
+  `package.json` and lockfile and a pinned Node version (`.nvmrc`); nothing
+  outside `docs/` depends on Node.
+- A separate workflow, `.github/workflows/docs.yml`, runs on changes under
+  `docs/**`: `npm ci`, `astro check`, `astro build` and a link check. The
+  Blood CI stays as it is.
+- Hosting on Cloudflare, as static files only (no adapter, no on-demand
+  rendering). Pages is the working choice, but Cloudflare now recommends
+  Workers with static assets for new projects; decide when setting it up.
+  Either way, deploy from CI or Cloudflare's Git integration with the build
+  output `docs/dist`, and keep the API token in repository secrets. Domain
+  to be decided.
+- Branding from `assets/`: the scan-frame icon, the teal `#2DD4BF`, the
+  motto and tagline from the README.
+
+Content (the README shrinks to an overview, install and links):
+- Getting started: install, build, a first `analyze`, `inspect` and
+  `compare` on a sample capture.
+- Capturing comparable HARs: exporting from Chrome DevTools, cache state,
+  throttling and the same page and journey, and why the cache warning
+  appears.
+- Command reference: `harpeek` (launcher), `analyze`, `compare`,
+  `compare --interactive`, `inspect`, flags, exit codes, and later
+  `--format markdown|json`.
+- The inspector and compare views with their keys, with screenshots taken
+  from synthetic captures.
+- Metric semantics and findings: the user-facing parts of section 4, every
+  finding rule with its impact, confidence and estimate.
+- Privacy: what Harpeek reads, what it shows, path redaction, and that it
+  never uploads anything.
+- Limitations and FAQ.
+
+Rules:
+- Examples and screenshots come only from synthetic or sanitized captures
+  checked into `docs/examples/`. Real captures never enter the repository.
+- CLI output in the docs is generated, not typed: a script runs the built
+  binary on `docs/examples/` and CI fails when a snippet no longer matches.
+- No analytics or third-party scripts by default; if analytics are ever
+  added, they are cookieless and named on the privacy page.
+- When a CLI or metric semantic changes, the docs page changes in the same
+  commit (see "Each change" in section 6).
+
+### 5. Hardening and release (v0.1.0)
 
 - CLI tests for help, bad arguments, missing files, invalid UTF-8, malformed
   JSON, flag order, invalid `--format` and normal output.
@@ -665,10 +717,42 @@ Steps, each a separate commit:
   testing their binaries.
 - License *(done: MIT)*.
 
-### 5. Demo
+### 6. Demo
 
 A walkthrough on sanitized or synthetic captures. Private captures never
-leave the developer's machine or enter the repository.
+leave the developer's machine or enter the repository. It can live on the
+docs site.
+
+### 7. In-browser analysis (future, after v0.1.0)
+
+An "Analyze a HAR" page on the docs site that runs Harpeek compiled to
+WebAssembly. The user opens one capture (or two to compare) with a file
+picker or drag and drop; the analysis runs in the page, and the file is
+never sent anywhere. The UI calls this "Open" rather than "Upload", since
+nothing is uploaded.
+
+Shape:
+- Build only the pure layers (`har`, `analysis`, `render`, `fmt`) as a
+  library: `blood build --target wasm32-unknown-unknown --emit cdylib
+  --export-memory`, with `@export` entry points that take the HAR bytes
+  and return the JSON report (roadmap 3), plus Markdown for copying.
+  `inspect`, `tui` and `main` stay native.
+- JavaScript copies the file into Wasm memory (`blood_alloc` /
+  `blood_free`), calls the export and renders the JSON with the site's own
+  components: overview, requests, waterfall and findings, mirroring the
+  inspector.
+- Constraints from Blood's Wasm target: one thread (fine, the analysis is
+  sequential), no clock on `wasm32-unknown-unknown` (the analysis needs
+  none), `u64` crosses to JavaScript as `BigInt`. Large captures need a
+  memory and size check before copying, with a clear message when a file
+  is too large for the tab.
+- Privacy that can be checked: a Content-Security-Policy with
+  `connect-src 'none'` on the page, no analytics there, and the privacy
+  page saying so. The page works offline once loaded.
+
+Prerequisites: JSON export (roadmap 3) with a stable schema, the docs site
+(roadmap 4), and confirming the library builds and runs for Wasm with
+Harpeek's dependencies. Until then this is an idea, not a commitment.
 
 ## 6. How we work
 
@@ -680,7 +764,8 @@ leave the developer's machine or enter the repository.
    `blood build harpeek.main -o ./harpeek` and try it on synthetic captures.
 4. Fix failures instead of bypassing them. Do not suppress lint without
    reason; wire unused code into real call paths or delete it.
-5. Update this plan and any docs for changed CLI or metric semantics.
+5. Update this plan and any docs for changed CLI or metric semantics
+   (the README now, and the docs site's pages once it exists).
 6. Commit with Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`,
    `docs:`, `chore:`). Branches, pushes and PRs need the developer's approval.
 
