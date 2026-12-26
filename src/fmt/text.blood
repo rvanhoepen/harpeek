@@ -1,0 +1,29 @@
+namespace harpeek.fmt
+
+// Padding counts bytes, which suits the ASCII labels and measurements
+// Harpeek prints, but not general Unicode display width.
+
+pub fn pad_left(text: str, width: u64) -> str {
+    let output = ""
+
+    if text.len() < width {
+        for _ in text.len()..width {
+            output.push(" ")
+        }
+    }
+
+    output.push(text)
+    output
+}
+
+pub fn pad_right(text: str, width: u64) -> str {
+    let output = text.clone()
+
+    if text.len() < width {
+        for _ in text.len()..width {
+            output.push(" ")
+        }
+    }
+
+    output
+}

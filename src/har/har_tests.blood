@@ -1,0 +1,89 @@
+namespace harpeek.har
+
+test "parses a HAR entry" {
+    let source = r#"{
+        "log": {
+            "version": "1.2",
+            "entries": [
+                {
+                    "time": 125.5,
+                    "request": {
+                        "method": "GET",
+                        "url": "https://example.com/api/users"
+                    },
+                    "response": { "status": 200 }
+                }
+            ]
+        }
+    }"#
+
+    let capture = parse(source)?
+
+    assert capture.log.entries.len() == 1
+    assert capture.log.entries[0].time == 125.5
+    assert capture.log.entries[0].request.method == "GET"
+    assert capture.log.entries[0].response.status == 200
+}
+
+test "defaults missing size fields to unknown" {
+    let capture = parse(r#"{
+        "log": {
+            "entries": [
+                {
+                    "time": 1,
+                    "request": { "method": "GET", "url": "https://example.com" },
+                    "response": { "status": 200 }
+                }
+            ]
+        }
+    }"#)?
+
+    let response = capture.log.entries[0].response
+
+    assert response.body_size == -1
+    assert response.headers_size == -1
+    assert response.transfer_size == -1
+    assert response.content.is_none()
+}
+
+test "reads renamed size fields" {
+    let capture = parse(r#"{
+        "log": {
+            "entries": [
+                {
+                    "time": 1,
+                    "request": { "method": "GET", "url": "https://example.com/app.js" },
+                    "response": {
+                        "status": 200,
+                        "bodySize": 2000,
+                        "headersSize": 200,
+                        "_transferSize": 2500,
+                        "content": {
+                            "size": 8000,
+                            "mimeType": "application/javascript"
+                        }
+                    }
+                }
+            ]
+        }
+    }"#)?
+
+    let response = capture.log.entries[0].response
+
+    assert response.body_size == 2000
+    assert response.headers_size == 200
+    assert response.transfer_size == 2500
+
+    if response.content is .Some(content) {
+        assert content.size == 8000
+        assert content.mime_type == "application/javascript"
+    } else {
+        assert false
+    }
+}
+
+test "parses an empty HAR capture" {
+    let capture = parse(r#"{"log":{"entries":[]}}"#)?
+
+    assert capture.log.entries.len() == 0
+}

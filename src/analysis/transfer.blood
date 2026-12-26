@@ -1,0 +1,112 @@
+namespace harpeek.analysis
+
+// Initial heuristic for decoded content: 512 KiB.
+priv const OVERSIZED_BYTES: u64 = 524288
+
+pub struct ResourceTotal {
+    pub kind: str,
+    pub bytes: u64,
+}
+
+pub struct TransferStats {
+    /// Known network bytes; see unknown_transfer for gaps.
+    pub transferred_bytes: u64,
+    /// Decoded content bytes, distinct from network transfer.
+    pub decoded_bytes: u64,
+    pub unknown_transfer: u64,
+    pub unknown_decoded: u64,
+    pub oversized_resources: u64,
+    /// Decoded bytes per resource type, largest first.
+    pub by_type: Vec<ResourceTotal>,
+}
+
+/// Transferred bytes, or None when any entry's transfer size is unknown.
+pub fn TransferStats.known_total(stats: TransferStats) -> Option<u64> {
+    if stats.unknown_transfer == 0 {
+        .Some(stats.transferred_bytes)
+    } else {
+        .None
+    }
+}
+
+pub fn resource_type(mime: str) -> str {
+    if mime.starts_with("image/") {
+        "Images"
+    } else if mime.contains("javascript") {
+        "JavaScript"
+    } else if mime.starts_with("text/css") {
+        "CSS"
+    } else if mime.starts_with("text/html") {
+        "HTML"
+    } else if mime.contains("json") {
+        "JSON"
+    } else if mime.starts_with("font/") || mime.contains("woff") {
+        "Fonts"
+    } else if mime.starts_with("video/") || mime.starts_with("audio/") {
+        "Media"
+    } else {
+        "Other"
+    }
+}
+
+pub fn TransferStats.from_capture(capture: harpeek.har.Capture) -> TransferStats {
+    let transferred_bytes: u64 = 0
+    let decoded_bytes: u64 = 0
+    let unknown_transfer: u64 = 0
+    let unknown_decoded = capture.log.entries.len()
+    let oversized_resources: u64 = 0
+
+    let totals: Map<str, u64> = Map.new()
+
+    for entry in capture.log.entries {
+        let response = entry.response
+
+        // Prefer the browser's _transferSize; fall back to headers + body.
+        if response.transfer_size >= 0 {
+            transferred_bytes += response.transfer_size.to_u64()
+        } else if response.body_size >= 0 && response.headers_size >= 0 {
+            transferred_bytes +=
+                response.body_size.to_u64() + response.headers_size.to_u64()
+        } else {
+            unknown_transfer += 1
+        }
+
+        if response.content is .Some(content) {
+            if content.size >= 0 {
+                let size = content.size.to_u64()
+
+                decoded_bytes += size
+                unknown_decoded -= 1
+
+                if size >= OVERSIZED_BYTES {
+                    oversized_resources += 1
+                }
+
+                let kind = resource_type(content.mime_type)
+                let previous = totals.lookup(kind) ?? 0
+
+                totals.insert(kind, previous + size)
+            }
+        }
+    }
+
+    let by_type: Vec<ResourceTotal> = []
+
+    totals.for_each { kind, bytes =>
+        by_type.push(ResourceTotal {
+            kind: kind.clone(),
+            bytes,
+        })
+    }
+
+    by_type.sort_by { a, b => b.bytes.cmp(a.bytes) }
+
+    TransferStats {
+        transferred_bytes,
+        decoded_bytes,
+        unknown_transfer,
+        unknown_decoded,
+        oversized_resources,
+        by_type,
+    }
+}

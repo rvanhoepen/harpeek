@@ -1,20 +1,30 @@
-namespace harpeek
+namespace harpeek.render
 
-pub fn render_report(stats: Stats) -> str {
+/// Renders the analyze command's report.
+pub fn report(r: harpeek.analysis.Report, color: bool) -> str {
+    let output = summary(r.stats)
+
+    output.push(diagnostics(r.diagnostics, color))
+    output.push(transfer(r.transfer, color))
+
+    output
+}
+
+priv fn summary(stats: harpeek.analysis.Stats) -> str {
     let output = "Harpeek — Network Analysis\n"
-    output.push("==========================\n\n")
 
+    output.push("==========================\n\n")
     output.push("Requests: ${stats.total_requests}\n")
     output.push("Failed:   ${stats.failed_requests}\n")
 
     if stats.latency is .Some(latency) {
         output.push("\nLatency\n")
         output.push("--------------------------\n")
-        output.push("Min:     ${format_ms(latency.min)}\n")
-        output.push("Max:     ${format_ms(latency.max)}\n")
-        output.push("Mean:    ${format_ms(latency.mean)}\n")
-        output.push("Median:  ${format_ms(latency.median)}\n")
-        output.push("P95:     ${format_ms(latency.p95)}\n")
+        output.push("Min:     ${harpeek.fmt.ms(latency.min)}\n")
+        output.push("Max:     ${harpeek.fmt.ms(latency.max)}\n")
+        output.push("Mean:    ${harpeek.fmt.ms(latency.mean)}\n")
+        output.push("Median:  ${harpeek.fmt.ms(latency.median)}\n")
+        output.push("P95:     ${harpeek.fmt.ms(latency.p95)}\n")
     } else {
         output.push("\nNo latency data available.\n")
     }
@@ -22,7 +32,7 @@ pub fn render_report(stats: Stats) -> str {
     output
 }
 
-pub fn render_diagnostics(d: Diagnostics, color: bool) -> str {
+priv fn diagnostics(d: harpeek.analysis.Diagnostics, color: bool) -> str {
     let output = "\nDiagnostics\n"
 
     output.push("--------------------------\n")
@@ -39,10 +49,7 @@ pub fn render_diagnostics(d: Diagnostics, color: bool) -> str {
         let columns: Vec<Column> = [
             Column { title: "Request" },
             Column { title: "Status" },
-            Column {
-                title: "Duration",
-                right_align: true,
-            },
+            Column { title: "Duration", right_align: true },
         ]
 
         let rows: Vec<Vec<str>> = []
@@ -51,52 +58,32 @@ pub fn render_diagnostics(d: Diagnostics, color: bool) -> str {
             rows.push([
                 "#${entry.entry_number}",
                 "HTTP ${entry.status}",
-                format_ms(entry.duration),
+                harpeek.fmt.ms(entry.duration),
             ])
         }
 
-        output.push(render_table(columns, rows, color))
+        output.push(table(columns, rows, color))
     }
 
     output
 }
 
-pub fn render_transfer(stats: TransferStats, color: bool) -> str {
+priv fn transfer(stats: harpeek.analysis.TransferStats, color: bool) -> str {
     let output = "\nNetwork transfer\n"
 
     output.push("--------------------------------\n")
-
-    output.push(pad_right("Known transferred:", 20))
-
-    output.push(
-        "${format_bytes(stats.transferred_bytes)}\n"
-    )
-
-    output.push(
-        "Decoded content:    ${format_bytes(stats.decoded_bytes)}\n"
-    )
-
-    output.push(
-        "Oversized resources: ${stats.oversized_resources}\n"
-    )
-
-    output.push(
-        "Unknown transfers:   ${stats.unknown_transfer}\n"
-    )
-
-    output.push(
-        "Unknown content:     ${stats.unknown_decoded}\n"
-    )
+    output.push("Known transferred:  ${harpeek.fmt.bytes(stats.transferred_bytes)}\n")
+    output.push("Decoded content:    ${harpeek.fmt.bytes(stats.decoded_bytes)}\n")
+    output.push("Oversized resources: ${stats.oversized_resources}\n")
+    output.push("Unknown transfers:   ${stats.unknown_transfer}\n")
+    output.push("Unknown content:     ${stats.unknown_decoded}\n")
 
     if !stats.by_type.is_empty() {
         output.push("\nDecoded content by type\n")
 
         let columns: Vec<Column> = [
             Column { title: "Resource" },
-            Column {
-                title: "Size",
-                right_align: true,
-            },
+            Column { title: "Size", right_align: true },
         ]
 
         let rows: Vec<Vec<str>> = []
@@ -104,11 +91,11 @@ pub fn render_transfer(stats: TransferStats, color: bool) -> str {
         for resource in stats.by_type {
             rows.push([
                 resource.kind.clone(),
-                format_bytes(resource.bytes),
+                harpeek.fmt.bytes(resource.bytes),
             ])
         }
 
-        output.push(render_table(columns, rows, color))
+        output.push(table(columns, rows, color))
     }
 
     output

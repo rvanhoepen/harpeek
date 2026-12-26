@@ -1,0 +1,99 @@
+namespace harpeek.render
+
+pub struct Column {
+    pub title: str,
+    pub right_align: bool = false,
+}
+
+pub fn table(
+    columns: Vec<Column>,
+    rows: Vec<Vec<str>>,
+    color: bool
+) -> str {
+    let styles: Vec<harpeek.fmt.Style> = []
+
+    table_styled(columns, rows, styles, color)
+}
+
+/// Renders a table whose last column in row i uses styles[i].
+/// Widths come from unstyled text; styling is applied after padding.
+pub fn table_styled(
+    columns: Vec<Column>,
+    rows: Vec<Vec<str>>,
+    styles: Vec<harpeek.fmt.Style>,
+    color: bool
+) -> str {
+    if columns.is_empty() {
+        return ""
+    }
+
+    for row in rows {
+        if row.len() != columns.len() {
+            return "Invalid table data.\n"
+        }
+    }
+
+    let widths: Vec<u64> = []
+
+    for i in 0..columns.len() {
+        let width = columns[i].title.len()
+
+        for row in rows {
+            width = std.num.max(width, row[i].len())
+        }
+
+        widths.push(width)
+    }
+
+    let header = ""
+    let separator = ""
+
+    for i in 0..columns.len() {
+        if i > 0 {
+            header.push("  ")
+            separator.push("  ")
+        }
+
+        header.push(cell(columns[i].title, widths[i], columns[i].right_align))
+
+        for _ in 0..widths[i] {
+            separator.push("-")
+        }
+    }
+
+    let output = harpeek.fmt.paint(header, .Heading, color)
+
+    output.push("\n")
+    output.push(separator)
+    output.push("\n")
+
+    let last = columns.len() - 1
+
+    for row_index in 0..rows.len() {
+        for i in 0..columns.len() {
+            if i > 0 {
+                output.push("  ")
+            }
+
+            let text = cell(rows[row_index][i], widths[i], columns[i].right_align)
+
+            if i == last && row_index < styles.len() {
+                output.push(harpeek.fmt.paint(text, styles[row_index], color))
+            } else {
+                output.push(text)
+            }
+        }
+
+        output.push("\n")
+    }
+
+    output
+}
+
+priv fn cell(value: str, width: u64, right_align: bool) -> str {
+    if right_align {
+        harpeek.fmt.pad_left(value, width)
+    } else {
+        harpeek.fmt.pad_right(value, width)
+    }
+}

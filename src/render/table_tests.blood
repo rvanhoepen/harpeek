@@ -1,0 +1,50 @@
+namespace harpeek.render
+
+test "renders aligned columns" {
+    let columns: Vec<Column> = [
+        Column { title: "Name" },
+        Column { title: "Size", right_align: true },
+    ]
+
+    let rows: Vec<Vec<str>> = [
+        ["JS", "42"],
+        ["HTML", "1024"],
+    ]
+
+    assert table(columns, rows, false) ==
+        "Name  Size\n----  ----\nJS      42\nHTML  1024\n"
+}
+
+test "styles only the last column of styled rows" {
+    let columns: Vec<Column> = [
+        Column { title: "A" },
+        Column { title: "B" },
+    ]
+
+    let rows: Vec<Vec<str>> = [["x", "y"], ["z", "w"]]
+    let styles: Vec<harpeek.fmt.Style> = [.Regressed]
+
+    let output = table_styled(columns, rows, styles, true)
+
+    assert output.contains("x  ")
+    assert output.contains("[31my")
+    assert output.contains("z  w\n")
+}
+
+test "handles empty tables" {
+    let columns: Vec<Column> = []
+    let rows: Vec<Vec<str>> = []
+
+    assert table(columns, rows, false) == ""
+}
+
+test "rejects inconsistent row widths" {
+    let columns: Vec<Column> = [
+        Column { title: "Name" },
+        Column { title: "Size" },
+    ]
+
+    let rows: Vec<Vec<str>> = [["HTML"]]
+
+    assert table(columns, rows, false) == "Invalid table data.\n"
+}

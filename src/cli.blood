@@ -1,0 +1,46 @@
+namespace harpeek.cli
+
+pub const USAGE: str = "Usage:
+  harpeek analyze <file.har> [--color]
+  harpeek compare <before.har> <after.har> [--color]
+"
+
+pub enum Command {
+    Help,
+    Analyze { path: str, color: bool },
+    Compare { before: str, after: str, color: bool },
+}
+
+/// Parses command-line arguments; None means invalid usage.
+pub fn parse(args: Vec<str>) -> Option<Command> {
+    let n = args.len()
+
+    if n == 0 {
+        return .None
+    }
+
+    if n == 1 && args[0] == "--help" {
+        return .Some(.Help)
+    }
+
+    let color = args[n - 1] == "--color"
+    let operands = if color {
+        n - 1
+    } else {
+        n
+    }
+
+    if args[0] == "analyze" && operands == 2 {
+        return .Some(.Analyze { path: args[1].clone(), color })
+    }
+
+    if args[0] == "compare" && operands == 3 {
+        return .Some(.Compare {
+            before: args[1].clone(),
+            after: args[2].clone(),
+            color,
+        })
+    }
+
+    .None
+}

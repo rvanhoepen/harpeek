@@ -1,0 +1,83 @@
+namespace harpeek.fmt
+
+// Values at or beyond this magnitude are shown as N/A.
+priv const DISPLAY_LIMIT: f64 = 1000000000000.0
+
+priv const KIB: u64 = 1024
+priv const MIB: u64 = 1048576
+priv const GIB: u64 = 1073741824
+
+/// Rounds a non-negative value to a whole number of hundredths.
+priv fn round_hundredths(value: f64) -> u64 {
+    (value * 100.0 + 0.5).to_u64()
+}
+
+/// Renders a count of hundredths as "W.FF".
+priv fn decimal2(hundredths: u64) -> str {
+    let whole = hundredths / 100
+    let fraction = hundredths % 100
+
+    if fraction < 10 {
+        "$whole.0$fraction"
+    } else {
+        "$whole.$fraction"
+    }
+}
+
+pub fn ms(value: f64) -> str {
+    if !(value >= 0.0 && value < DISPLAY_LIMIT) {
+        return "N/A"
+    }
+
+    "${decimal2(round_hundredths(value))} ms"
+}
+
+pub fn bytes(count: u64) -> str {
+    if count < KIB {
+        return "$count B"
+    }
+
+    let unit = if count >= GIB {
+        GIB
+    } else if count >= MIB {
+        MIB
+    } else {
+        KIB
+    }
+
+    let suffix = if unit == GIB {
+        "GiB"
+    } else if unit == MIB {
+        "MiB"
+    } else {
+        "KiB"
+    }
+
+    let hundredths = count / unit * 100 +
+        ((count % unit) * 100 + unit / 2) / unit
+
+    "${decimal2(hundredths)} $suffix"
+}
+
+/// Formats a signed percentage such as "+12.50%" or "-3.00%".
+pub fn percent(value: f64) -> str {
+    let magnitude = if value < 0.0 {
+        -value
+    } else {
+        value
+    }
+
+    if !(magnitude < DISPLAY_LIMIT) {
+        return "N/A"
+    }
+
+    let sign = if value < 0.0 {
+        "-"
+    } else if value > 0.0 {
+        "+"
+    } else {
+        ""
+    }
+
+    "$sign${decimal2(round_hundredths(magnitude))}%"
+}

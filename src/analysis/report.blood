@@ -1,0 +1,16 @@
+namespace harpeek.analysis
+
+/// Everything Harpeek derives from one capture.
+pub struct Report {
+    pub stats: Stats,
+    pub diagnostics: Diagnostics,
+    pub transfer: TransferStats,
+}
+
+pub fn Report.from_capture(capture: harpeek.har.Capture) -> Report {
+    Report {
+        stats: Stats.from_capture(capture),
+        diagnostics: Diagnostics.from_capture(capture),
+        transfer: TransferStats.from_capture(capture),
+    }
+}

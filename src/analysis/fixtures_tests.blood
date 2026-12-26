@@ -1,0 +1,40 @@
+namespace harpeek.analysis
+
+// Synthetic HAR builders shared by the analysis tests.
+
+priv fn capture(move entries: Vec<harpeek.har.Entry>) -> harpeek.har.Capture {
+    harpeek.har.Capture {
+        log: harpeek.har.Log { entries },
+    }
+}
+
+priv fn request(
+    time: f64,
+    method: str,
+    url: str,
+    status: u64
+) -> harpeek.har.Entry {
+    harpeek.har.Entry {
+        time,
+        request: harpeek.har.Request {
+            method: method.clone(),
+            url: url.clone(),
+        },
+        response: harpeek.har.Response { status },
+    }
+}
+
+priv fn get(time: f64, status: u64) -> harpeek.har.Entry {
+    request(time, "GET", "https://example.com/", status)
+}
+
+priv fn with_response(move response: harpeek.har.Response) -> harpeek.har.Entry {
+    harpeek.har.Entry {
+        time: 100.0,
+        request: harpeek.har.Request {
+            method: "GET",
+            url: "https://example.com/",
+        },
+        response,
+    }
+}

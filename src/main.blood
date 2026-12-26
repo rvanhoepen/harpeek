@@ -1,0 +1,62 @@
+namespace harpeek
+
+// Exit codes: 0 success, 1 IO or parse error, 2 invalid usage.
+
+pub fn main() -> u8 needs {
+    std.sys.Env,
+    std.sys.Fs,
+    std.sys.Stdio,
+} {
+    run(std.os.args())
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs,
+    std.sys.Stdio,
+} {
+    let .Some(command) = cli.parse(args) else {
+        std.sys.Stdio.eprintln(cli.USAGE)
+        return 2
+    }
+
+    try {
+        let output = match command {
+            .Help => cli.USAGE,
+            .Analyze { path, color } => render.report(load(path)?, color),
+            .Compare { before, after, color } => {
+                let metrics = analysis.compare(load(before)?, load(after)?)
+
+                render.comparison(metrics, color)
+            },
+        }
+
+        std.sys.Stdio.write_out(output)?
+
+        0
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("Error reading file or writing report.")
+            1
+        },
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("File contains invalid UTF-8.")
+            1
+        },
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("Invalid HAR JSON.")
+            1
+        },
+    }
+}
+
+priv fn load(path: str) -> analysis.Report needs {
+    std.sys.Fs,
+} fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    let source = std.sys.Fs.read_text(path)?
+
+    analysis.Report.from_capture(har.parse(source)?)
+}

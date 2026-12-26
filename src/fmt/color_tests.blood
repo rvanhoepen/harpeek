@@ -1,0 +1,21 @@
+namespace harpeek.fmt
+
+test "disables colors when requested" {
+    assert paint("Hello", .Regressed, false) == "Hello"
+}
+
+test "adds ANSI color sequences" {
+    let result = paint("Hello", .Regressed, true)
+
+    assert result.len() == 14
+    assert result.byte(0) == 27
+    assert result.contains("[31mHello")
+    assert result.ends_with("[0m")
+}
+
+test "maps styles to ANSI codes" {
+    assert Style.Heading.code() == "1;36"
+    assert Style.Improved.code() == "32"
+    assert Style.Regressed.code() == "31"
+    assert Style.Muted.code() == "2"
+}

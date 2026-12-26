@@ -1,0 +1,71 @@
+namespace harpeek.render
+
+/// Renders the compare command's before/after table.
+pub fn comparison(metrics: Vec<harpeek.analysis.Metric>, color: bool) -> str {
+    let columns: Vec<Column> = [
+        Column { title: "Metric" },
+        Column { title: "Before", right_align: true },
+        Column { title: "After", right_align: true },
+        Column { title: "Change", right_align: true },
+    ]
+
+    let rows: Vec<Vec<str>> = []
+    let styles: Vec<harpeek.fmt.Style> = []
+
+    for metric in metrics {
+        let delta = match (metric.before, metric.after) {
+            (.Some(b), .Some(a)) => {
+                styles.push(trend(b, a))
+                change(b, a)
+            },
+            _ => {
+                styles.push(.Muted)
+                "N/A"
+            },
+        }
+
+        rows.push([
+            metric.name.clone(),
+            value(metric.before, metric.unit),
+            value(metric.after, metric.unit),
+            delta,
+        ])
+    }
+
+    let output = harpeek.fmt.paint("Harpeek — Performance comparison", .Heading, color)
+
+    output.push("\n\n")
+    output.push(table_styled(columns, rows, styles, color))
+
+    output
+}
+
+priv fn value(measured: Option<f64>, unit: harpeek.analysis.MetricUnit) -> str {
+    let .Some(v) = measured else {
+        return "N/A"
+    }
+
+    match unit {
+        .Count => "${v.to_u64()}",
+        .Milliseconds => harpeek.fmt.ms(v),
+        .Bytes => harpeek.fmt.bytes(v.to_u64()),
+    }
+}
+
+priv fn change(before: f64, after: f64) -> str {
+    match harpeek.analysis.percent_change(before, after) {
+        .Some(p) => harpeek.fmt.percent(p),
+        .None => "New",
+    }
+}
+
+/// Lower is shown as improved, higher as regressed.
+priv fn trend(before: f64, after: f64) -> harpeek.fmt.Style {
+    if after < before {
+        .Improved
+    } else if after > before {
+        .Regressed
+    } else {
+        .Muted
+    }
+}

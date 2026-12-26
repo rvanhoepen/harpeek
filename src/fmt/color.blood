@@ -1,0 +1,31 @@
+namespace harpeek.fmt
+
+/// Terminal styles Harpeek uses. Improved and Regressed mark the
+/// direction of a change, not proof that it is good or bad.
+@derive(Copy)
+pub enum Style {
+    Heading,
+    Improved,
+    Regressed,
+    Muted,
+}
+
+pub fn Style.code(style: Style) -> str {
+    match style {
+        .Heading => "1;36",
+        .Improved => "32",
+        .Regressed => "31",
+        .Muted => "2",
+    }
+}
+
+/// Wraps text in an ANSI style sequence when enabled is true.
+pub fn paint(text: str, style: Style, enabled: bool) -> str {
+    if !enabled {
+        return text.clone()
+    }
+
+    let esc = std.text.from_utf8([27]) ?? ""
+
+    "${esc}[${style.code()}m$text${esc}[0m"
+}

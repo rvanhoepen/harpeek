@@ -1,0 +1,58 @@
+namespace harpeek.analysis
+
+test "calculates resource transfer sizes" {
+    let stats = TransferStats.from_capture(capture([
+        with_response(harpeek.har.Response {
+            status: 200,
+            body_size: 2000,
+            headers_size: 200,
+            transfer_size: 2500,
+            content: .Some(harpeek.har.Content {
+                size: 8000,
+                mime_type: "application/javascript",
+            }),
+        }),
+        with_response(harpeek.har.Response {
+            status: 200,
+            body_size: 600000,
+            headers_size: 100,
+            content: .Some(harpeek.har.Content {
+                size: 600000,
+                mime_type: "image/png",
+            }),
+        }),
+    ]))
+
+    assert stats.transferred_bytes == 602600
+    assert stats.decoded_bytes == 608000
+    assert stats.oversized_resources == 1
+    assert stats.unknown_transfer == 0
+    assert stats.unknown_decoded == 0
+    assert (stats.known_total() ?? 0) == 602600
+
+    assert stats.by_type.len() == 2
+    assert stats.by_type[0].kind == "Images"
+    assert stats.by_type[0].bytes == 600000
+}
+
+test "handles unknown transfer sizes" {
+    let stats = TransferStats.from_capture(capture([
+        with_response(harpeek.har.Response { status: 200, body_size: -1 }),
+    ]))
+
+    assert stats.transferred_bytes == 0
+    assert stats.unknown_transfer == 1
+    assert stats.unknown_decoded == 1
+    assert stats.known_total().is_none()
+}
+
+test "classifies resource types" {
+    assert resource_type("image/webp") == "Images"
+    assert resource_type("text/javascript") == "JavaScript"
+    assert resource_type("text/css") == "CSS"
+    assert resource_type("text/html; charset=utf-8") == "HTML"
+    assert resource_type("application/json") == "JSON"
+    assert resource_type("font/woff2") == "Fonts"
+    assert resource_type("video/mp4") == "Media"
+    assert resource_type("") == "Other"
+}

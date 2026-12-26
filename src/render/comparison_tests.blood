@@ -1,0 +1,41 @@
+namespace harpeek.render
+
+test "formats performance changes" {
+    assert change(100.0, 75.0) == "-25.00%"
+    assert change(100.0, 150.0) == "+50.00%"
+    assert change(100.0, 100.0) == "0.00%"
+}
+
+test "handles zero baselines" {
+    assert change(0.0, 100.0) == "New"
+    assert change(0.0, 0.0) == "0.00%"
+}
+
+test "colors decreases, increases and unchanged values" {
+    assert trend(2.0, 1.0).code() == harpeek.fmt.Style.Improved.code()
+    assert trend(1.0, 2.0).code() == harpeek.fmt.Style.Regressed.code()
+    assert trend(1.0, 1.0).code() == harpeek.fmt.Style.Muted.code()
+}
+
+test "renders metrics with units" {
+    let metrics: Vec<harpeek.analysis.Metric> = [
+        harpeek.analysis.Metric {
+            name: "Transferred",
+            before: .Some(2048.0),
+            after: .None,
+            unit: .Bytes,
+        },
+        harpeek.analysis.Metric {
+            name: "Mean latency",
+            before: .Some(100.0),
+            after: .Some(75.0),
+            unit: .Milliseconds,
+        },
+    ]
+
+    let output = comparison(metrics, false)
+
+    assert output.starts_with("Harpeek — Performance comparison\n\n")
+    assert output.contains("Transferred    2.00 KiB       N/A      N/A\n")
+    assert output.contains("Mean latency  100.00 ms  75.00 ms  -25.00%\n")
+}

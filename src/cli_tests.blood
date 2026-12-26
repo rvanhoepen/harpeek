@@ -1,0 +1,35 @@
+namespace harpeek.cli
+
+test "parses help" {
+    assert parse(["--help"]) is .Some(.Help)
+}
+
+test "parses analyze" {
+    if parse(["analyze", "a.har"]) is .Some(.Analyze { path, color }) {
+        assert path == "a.har"
+        assert !color
+    } else {
+        assert false
+    }
+}
+
+test "parses compare with color" {
+    if parse(["compare", "a.har", "b.har", "--color"]) is .Some(.Compare { before, after, color }) {
+        assert before == "a.har"
+        assert after == "b.har"
+        assert color
+    } else {
+        assert false
+    }
+}
+
+test "rejects invalid usage" {
+    assert parse([]).is_none()
+    assert parse(["analyze"]).is_none()
+    assert parse(["analyze", "--color"]).is_none()
+    assert parse(["analyze", "a.har", "b.har"]).is_none()
+    assert parse(["compare", "a.har"]).is_none()
+    assert parse(["compare", "a.har", "b.har", "c.har"]).is_none()
+    assert parse(["inspect", "a.har"]).is_none()
+    assert parse(["--help", "analyze"]).is_none()
+}

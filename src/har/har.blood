@@ -1,0 +1,54 @@
+namespace harpeek.har
+
+// Minimal typed HAR model: only the fields Harpeek reads.
+
+@derive(std.Json)
+pub struct Capture {
+    pub log: Log,
+}
+
+@derive(std.Json)
+pub struct Log {
+    pub entries: Vec<Entry>,
+}
+
+@derive(std.Json)
+pub struct Entry {
+    pub time: f64,
+    pub request: Request,
+    pub response: Response,
+}
+
+@derive(std.Json)
+pub struct Request {
+    pub method: str,
+    pub url: str,
+}
+
+@derive(std.Json)
+pub struct Response {
+    pub status: u64,
+
+    @std.Json(rename: "bodySize")
+    pub body_size: i64 = -1,
+
+    @std.Json(rename: "headersSize")
+    pub headers_size: i64 = -1,
+
+    @std.Json(rename: "_transferSize")
+    pub transfer_size: i64 = -1,
+
+    pub content: Option<Content> = .None,
+}
+
+@derive(std.Json)
+pub struct Content {
+    pub size: i64 = -1,
+
+    @std.Json(rename: "mimeType")
+    pub mime_type: str = "",
+}
+
+pub fn parse(source: str) -> Capture fails { std.json.Bad } {
+    std.json.decode<Capture>(source)?
+}

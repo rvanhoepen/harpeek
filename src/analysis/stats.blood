@@ -1,0 +1,75 @@
+namespace harpeek.analysis
+
+@derive(Copy)
+pub struct LatencyStats {
+    pub min: f64,
+    pub max: f64,
+    pub mean: f64,
+    pub median: f64,
+    pub p95: f64,
+}
+
+@derive(Copy)
+pub struct Stats {
+    pub total_requests: u64,
+    pub failed_requests: u64,
+    /// None when no entry has a non-negative duration.
+    pub latency: Option<LatencyStats>,
+}
+
+pub fn Stats.from_capture(capture: harpeek.har.Capture) -> Stats {
+    let total_requests = capture.log.entries.len()
+    let failed_requests: u64 = 0
+    let durations: Vec<f64> = []
+    let sum = 0.0
+
+    for entry in capture.log.entries {
+        let status = entry.response.status
+
+        if status == 0 || status >= 400 {
+            failed_requests += 1
+        }
+
+        if entry.time >= 0.0 {
+            durations.push(entry.time)
+            sum += entry.time
+        }
+    }
+
+    Stats {
+        total_requests,
+        failed_requests,
+        latency: summarize_latency(mut durations, sum),
+    }
+}
+
+/// Summarizes durations, sorting them in place.
+priv fn summarize_latency(mut durations: Vec<f64>, sum: f64) -> Option<LatencyStats> {
+    let n = durations.len()
+
+    if n == 0 {
+        return .None
+    }
+
+    durations.sort_by { a, b =>
+        if a < b {
+            .Less
+        } else if a > b {
+            .Greater
+        } else {
+            .Equal
+        }
+    }
+
+    // Median averages the middle two values; p95 uses nearest rank.
+    let median = (durations[(n - 1) / 2] + durations[n / 2]) / 2.0
+    let p95_index = n - n / 20 - 1
+
+    .Some(LatencyStats {
+        min: durations[0],
+        max: durations[n - 1],
+        mean: sum / n.to_f64(),
+        median,
+        p95: durations[p95_index],
+    })
+}

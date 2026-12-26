@@ -1,0 +1,48 @@
+namespace harpeek.analysis
+
+test "calculates performance changes" {
+    assert (percent_change(100.0, 75.0) ?? 0.0) == -25.0
+    assert (percent_change(100.0, 150.0) ?? 0.0) == 50.0
+    assert (percent_change(100.0, 100.0) ?? 1.0) == 0.0
+}
+
+test "handles zero baselines" {
+    assert percent_change(0.0, 100.0).is_none()
+    assert (percent_change(0.0, 0.0) ?? 1.0) == 0.0
+}
+
+test "compares two reports" {
+    let before = Report.from_capture(capture([get(100.0, 200), get(300.0, 500)]))
+    let after = Report.from_capture(capture([get(50.0, 200)]))
+
+    let metrics = compare(before, after)
+
+    assert metrics.len() == 6
+    assert metrics[0].name == "Requests"
+    assert (metrics[0].before ?? 0.0) == 2.0
+    assert (metrics[0].after ?? 0.0) == 1.0
+    assert (metrics[1].before ?? 0.0) == 1.0
+    assert (metrics[1].after ?? 1.0) == 0.0
+    assert (metrics[3].before ?? 0.0) == 200.0
+    assert (metrics[3].after ?? 0.0) == 50.0
+}
+
+test "marks unknown transfer totals as unavailable" {
+    let before = Report.from_capture(capture([get(1.0, 200)]))
+    let after = Report.from_capture(capture([
+        with_response(harpeek.har.Response { status: 200, transfer_size: 10 }),
+    ]))
+
+    let metrics = compare(before, after)
+
+    assert metrics[2].name == "Transferred"
+    assert metrics[2].before.is_none()
+    assert (metrics[2].after ?? 0.0) == 10.0
+}
+
+test "marks missing latency as unavailable" {
+    let metrics = compare(Report.from_capture(capture([])), Report.from_capture(capture([])))
+
+    assert metrics[3].before.is_none()
+    assert metrics[5].after.is_none()
+}

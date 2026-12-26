@@ -1,0 +1,73 @@
+namespace harpeek
+
+test "analyzes a HAR file" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/sample.har", r#"{"log":{"entries":[]}}"#)?
+
+        assert run(["analyze", "/sample.har"]) == 0
+
+        let output = std.sys.Stdio.Capture.stdout_text()?
+
+        assert output.contains("Requests: 0")
+        assert output.contains("No latency data available.")
+    }
+}
+
+test "compares two HAR files" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/before.har", r#"{"log":{"entries":[]}}"#)?
+        std.sys.write_text("/after.har", r#"{"log":{"entries":[]}}"#)?
+
+        assert run(["compare", "/before.har", "/after.har"]) == 0
+
+        let output = std.sys.Stdio.Capture.stdout_text()?
+
+        assert output.contains("Performance comparison")
+        assert output.contains("Requests")
+    }
+}
+
+test "prints help" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        assert run(["--help"]) == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage:")
+    }
+}
+
+test "rejects invalid usage" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        assert run(["analyze"]) == 2
+    }
+}
+
+test "reports missing files" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        assert run(["analyze", "/missing.har"]) == 1
+    }
+}
+
+test "reports invalid HAR JSON" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/bad.har", "{")?
+
+        assert run(["analyze", "/bad.har"]) == 1
+    }
+}

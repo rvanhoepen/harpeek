@@ -1,0 +1,33 @@
+namespace harpeek.fmt
+
+test "pad_left adds leading spaces" {
+    assert pad_left("abc", 5) == "  abc"
+    assert pad_left("42", 5) == "   42"
+}
+
+test "pad_right adds trailing spaces" {
+    assert pad_right("abc", 5) == "abc  "
+    assert pad_right("42", 5) == "42   "
+}
+
+test "padding preserves exact width strings" {
+    assert pad_left("abc", 3) == "abc"
+    assert pad_right("abc", 3) == "abc"
+}
+
+test "padding never truncates strings" {
+    assert pad_left("abc", 2) == "abc"
+    assert pad_right("abc", 2) == "abc"
+}
+
+test "padding handles empty strings" {
+    assert pad_left("", 3) == "   "
+    assert pad_right("", 3) == "   "
+}
+
+test "padding handles zero width" {
+    assert pad_left("abc", 0) == "abc"
+    assert pad_right("abc", 0) == "abc"
+    assert pad_left("", 0) == ""
+    assert pad_right("", 0) == ""
+}

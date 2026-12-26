@@ -1,0 +1,84 @@
+namespace harpeek.analysis
+
+@derive(Copy)
+pub enum MetricUnit {
+    Count,
+    Milliseconds,
+    Bytes,
+}
+
+/// One before/after row; None means the value is unavailable.
+pub struct Metric {
+    pub name: str,
+    pub before: Option<f64>,
+    pub after: Option<f64>,
+    pub unit: MetricUnit,
+}
+
+/// (after - before) / before * 100; None when before is zero and after is not.
+pub fn percent_change(before: f64, after: f64) -> Option<f64> {
+    if before == 0.0 {
+        if after == 0.0 {
+            return .Some(0.0)
+        }
+
+        return .None
+    }
+
+    .Some((after - before) / before * 100.0)
+}
+
+pub fn compare(before: Report, after: Report) -> Vec<Metric> {
+    [
+        count_metric("Requests", before.stats.total_requests, after.stats.total_requests),
+        count_metric("Failed requests", before.stats.failed_requests, after.stats.failed_requests),
+        Metric {
+            name: "Transferred",
+            before: known_transfer(before.transfer),
+            after: known_transfer(after.transfer),
+            unit: .Bytes,
+        },
+        latency_metric("Mean latency", before.stats, after.stats) { l => l.mean },
+        latency_metric("Median latency", before.stats, after.stats) { l => l.median },
+        latency_metric("P95 latency", before.stats, after.stats) { l => l.p95 },
+    ]
+}
+
+priv fn count_metric(name: str, before: u64, after: u64) -> Metric {
+    Metric {
+        name: name.clone(),
+        before: .Some(before.to_f64()),
+        after: .Some(after.to_f64()),
+        unit: .Count,
+    }
+}
+
+priv fn known_transfer(transfer: TransferStats) -> Option<f64> {
+    if transfer.known_total() is .Some(bytes) {
+        .Some(bytes.to_f64())
+    } else {
+        .None
+    }
+}
+
+priv fn latency_metric(
+    name: str,
+    before: Stats,
+    after: Stats,
+    pick: LatencyStats -> f64
+) -> Metric {
+    Metric {
+        name: name.clone(),
+        before: pick_latency(before, pick),
+        after: pick_latency(after, pick),
+        unit: .Milliseconds,
+    }
+}
+
+priv fn pick_latency(stats: Stats, pick: LatencyStats -> f64) -> Option<f64> {
+    if stats.latency is .Some(l) {
+        .Some(pick(l))
+    } else {
+        .None
+    }
+}

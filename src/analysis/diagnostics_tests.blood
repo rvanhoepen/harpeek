@@ -1,0 +1,42 @@
+namespace harpeek.analysis
+
+test "detects performance issues" {
+    let result = Diagnostics.from_capture(capture([
+        request(100.0, "GET", "https://example.com/a", 200),
+        request(750.0, "GET", "https://example.com/a", 500),
+        request(200.0, "POST", "https://example.com/a", 404),
+    ]))
+
+    assert result.slow_requests == 1
+    assert result.repeated_gets == 1
+    assert result.repeated_urls == 1
+    assert result.client_errors == 1
+    assert result.server_errors == 1
+    assert result.no_response == 0
+
+    assert result.slowest.len() == 3
+    assert result.slowest[0].duration == 750.0
+    assert result.slowest[0].entry_number == 2
+}
+
+test "keeps only the five slowest requests" {
+    let result = Diagnostics.from_capture(capture([
+        get(1.0, 200),
+        get(6.0, 200),
+        get(2.0, 200),
+        get(5.0, 200),
+        get(3.0, 200),
+        get(4.0, 200),
+    ]))
+
+    assert result.slowest.len() == 5
+    assert result.slowest[0].entry_number == 2
+    assert result.slowest[4].duration == 2.0
+}
+
+test "counts repeated URLs once and extra GETs each time" {
+    let result = Diagnostics.from_capture(capture([get(1.0, 200), get(1.0, 200), get(1.0, 200)]))
+
+    assert result.repeated_gets == 2
+    assert result.repeated_urls == 1
+}

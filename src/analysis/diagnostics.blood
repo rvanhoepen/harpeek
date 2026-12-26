@@ -1,0 +1,101 @@
+namespace harpeek.analysis
+
+// Initial heuristic, not a universal performance standard.
+priv const SLOW_REQUEST_MS: f64 = 500.0
+
+priv const SLOWEST_LIMIT: u64 = 5
+
+@derive(Copy)
+pub struct RequestTiming {
+    /// One-based position in the HAR file; URLs stay out of reports.
+    pub entry_number: u64,
+    pub status: u64,
+    pub duration: f64,
+}
+
+pub struct Diagnostics {
+    pub slow_requests: u64,
+    /// Extra GETs beyond the first for the same exact URL.
+    pub repeated_gets: u64,
+    /// Distinct URLs requested with GET more than once.
+    pub repeated_urls: u64,
+    pub client_errors: u64,
+    pub server_errors: u64,
+    pub no_response: u64,
+    pub slowest: Vec<RequestTiming>,
+}
+
+pub fn Diagnostics.from_capture(capture: harpeek.har.Capture) -> Diagnostics {
+    let slow_requests: u64 = 0
+    let repeated_gets: u64 = 0
+    let repeated_urls: u64 = 0
+    let client_errors: u64 = 0
+    let server_errors: u64 = 0
+    let no_response: u64 = 0
+
+    let get_counts: Map<str, u64> = Map.new()
+    let timings: Vec<RequestTiming> = []
+
+    let entry_number: u64 = 0
+
+    for entry in capture.log.entries {
+        entry_number += 1
+
+        let status = entry.response.status
+
+        if status == 0 {
+            no_response += 1
+        } else if status >= 400 && status < 500 {
+            client_errors += 1
+        } else if status >= 500 && status < 600 {
+            server_errors += 1
+        }
+
+        if entry.time >= SLOW_REQUEST_MS {
+            slow_requests += 1
+        }
+
+        if entry.time >= 0.0 {
+            timings.push(RequestTiming {
+                entry_number,
+                status,
+                duration: entry.time,
+            })
+        }
+
+        if entry.request.method == "GET" && !entry.request.url.is_empty() {
+            let count = get_counts.lookup(entry.request.url) ?? 0
+
+            if count > 0 {
+                repeated_gets += 1
+            }
+
+            if count == 1 {
+                repeated_urls += 1
+            }
+
+            get_counts.insert(entry.request.url.clone(), count + 1)
+        }
+    }
+
+    // Slowest first; ties keep file order.
+    timings.sort_by { a, b =>
+        if a.duration > b.duration {
+            .Less
+        } else if a.duration < b.duration {
+            .Greater
+        } else {
+            a.entry_number.cmp(b.entry_number)
+        }
+    }
+
+    Diagnostics {
+        slow_requests,
+        repeated_gets,
+        repeated_urls,
+        client_errors,
+        server_errors,
+        no_response,
+        slowest: timings.slice(0, std.num.min(timings.len(), SLOWEST_LIMIT)),
+    }
+}
