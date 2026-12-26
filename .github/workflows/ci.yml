@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  blood:
+    name: check, lint, test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the compiler and caches it with the fetched packages.
+      # Keep the version in step with the action's tag.
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
+        with:
+          version: "0.0.23"
+
+      - name: blood check
+        run: blood check
+
+      - name: blood lint
+        run: blood lint
+
+      - name: blood test
+        run: blood test
+
+      - name: blood build
+        run: blood build harpeek.main -o harpeek && ./harpeek --help
