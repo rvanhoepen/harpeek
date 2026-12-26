@@ -1,0 +1,86 @@
+namespace harpeek.har
+
+// Readers for the Option<std.json.Value> fields: each returns nothing
+// rather than failing when the value has an unexpected shape.
+
+/// The string, or "" when the value is missing or not a string.
+pub fn text_of(value: Option<std.json.Value>) -> str {
+    if value is .Some(.Str { value: text }) {
+        text.clone()
+    } else {
+        ""
+    }
+}
+
+/// A whole number, or a string holding one (Chrome writes some ids as text).
+pub fn integer_of(value: Option<std.json.Value>) -> Option<i64> {
+    let text = match value {
+        .Some(.Number { value: number }) => number.text.clone(),
+        .Some(.Str { value: s }) => s.clone(),
+        _ => return .None,
+    }
+
+    try {
+        .Some(std.num.parse_i64(text)?)
+    } catch {
+        std.Malformed { .. } => .None,
+        std.Overflow { .. } => .None,
+    }
+}
+
+/// The string member `key` of an object, or "".
+pub fn member_text(value: Option<std.json.Value>, key: str) -> str {
+    member_str(value, key) ?? ""
+}
+
+priv fn member_str(value: Option<std.json.Value>, key: str) -> Option<str> {
+    let .Some(.Object { keys, values }) = value else {
+        return .None
+    }
+
+    for i in 0..keys.len() {
+        if keys[i] == key {
+            if values[i] is .Str { value: text } {
+                return .Some(text.clone())
+            }
+
+            return .None
+        }
+    }
+
+    .None
+}
+
+/// Values of every header called `name` (ASCII case-insensitive), in order.
+/// Headers whose name or value is not a string are skipped.
+pub fn header_values(headers: Option<std.json.Value>, name: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let .Some(.List { items }) = headers else {
+        return found
+    }
+
+    let wanted = name.lower()
+
+    for i in 0..items.len() {
+        let header: Option<std.json.Value> = .Some(items[i].clone())
+
+        if member_text(header, "name").lower() == wanted {
+            if member_str(header, "value") is .Some(text) {
+                found.push(text)
+            }
+        }
+    }
+
+    found
+}
+
+/// The first value of header `name`, if present.
+pub fn header(headers: Option<std.json.Value>, name: str) -> Option<str> {
+    let values = header_values(headers, name)
+
+    if values.len() > 0 {
+        .Some(values[0].clone())
+    } else {
+        .None
+    }
+}

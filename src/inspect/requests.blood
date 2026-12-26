@@ -1,21 +1,74 @@
 namespace harpeek.inspect
 
-// Rows outside the request list: header, tabs and footer (3), content
-// padding (2), the list's column header (1), the gap before the details (1).
-priv const CHROME_ROWS: u16 = 7
-// The details panel: title and rule (2) plus six lines.
-priv const DETAIL_ROWS: u16 = 8
-// Below this width the Decoded column is left to the details panel.
-priv const WIDE_COLUMNS: u16 = 110
+// Rows outside the content area: header, tabs and footer (3), padding (2).
+priv const SCREEN_ROWS: u16 = 5
+// Rows of the list view outside the request rows: column titles (1), the
+// gap (1) and the summary line (1).
+priv const LIST_EXTRA_ROWS: u16 = 3
+// From this width the details pane sits beside the list; below it the pane
+// covers the list.
+priv const SPLIT_COLUMNS: u16 = 100
+priv const PANE_MAX_WIDTH: u16 = 60
+// Room the Path column keeps before other columns are dropped.
+priv const PATH_MIN_WIDTH: u16 = 14
+
+/// Rows of the content area on a screen of the given height.
+priv fn content_rows(screen_rows: u16) -> u64 {
+    if screen_rows > SCREEN_ROWS {
+        (screen_rows - SCREEN_ROWS).to_u64()
+    } else {
+        1
+    }
+}
 
 /// Request rows that fit on a screen of the given height.
 priv fn list_rows(screen_rows: u16) -> u64 {
-    let used = CHROME_ROWS + DETAIL_ROWS
+    let content = content_rows(screen_rows)
 
-    if screen_rows > used {
-        (screen_rows - used).to_u64()
+    if content > LIST_EXTRA_ROWS.to_u64() {
+        content - LIST_EXTRA_ROWS.to_u64()
     } else {
         1
+    }
+}
+
+priv fn is_split(screen_cols: u16) -> bool {
+    screen_cols >= SPLIT_COLUMNS
+}
+
+/// Width of the details pane: beside the list it takes up to 45% of the
+/// content width; alone it takes all of it.
+priv fn pane_width(screen_cols: u16) -> u16 {
+    let content = if screen_cols > 2 { screen_cols - 2 } else { 1 }
+
+    if is_split(screen_cols) {
+        std.num.min(PANE_MAX_WIDTH, (content.to_u64() * 45 / 100).to_u16())
+    } else {
+        content
+    }
+}
+
+/// Room inside the pane's panel for text such as the timing bar.
+priv fn pane_inner_width(screen_cols: u16) -> u64 {
+    let w = pane_width(screen_cols).to_u64()
+
+    if w > 4 {
+        w - 4
+    } else {
+        1
+    }
+}
+
+/// Width of the request list: all of the content, or what the pane leaves.
+priv fn list_width(screen_cols: u16, pane_open: bool) -> u16 {
+    let content = if screen_cols > 2 { screen_cols - 2 } else { 1 }
+
+    if pane_open && is_split(screen_cols) {
+        let used = pane_width(screen_cols) + 1
+
+        if content > used { content - used } else { 1 }
+    } else {
+        content
     }
 }
 
@@ -40,22 +93,65 @@ priv struct Col {
     right: bool = false,
 }
 
-priv fn columns(screen_cols: u16) -> Vec<Col> {
-    let cols: Vec<Col> = [
-        Col { field: .Number, title: "#", width: .fixed(5) },
-        Col { field: .Method, title: "Method", width: .fixed(7) },
-        Col { field: .Path, title: "Path", width: .Fill },
-        Col { field: .Status, title: "Status", width: .fixed(6) },
-        Col { field: .Kind, title: "Type", width: .fixed(10) },
-        Col { field: .Origin, title: "Origin", width: .fixed(7) },
-    ]
+priv fn column(field: Field) -> Col {
+    match field {
+        .Number => Col { field, title: "#", width: .fixed(5) },
+        .Method => Col { field, title: "Method", width: .fixed(7) },
+        .Path => Col { field, title: "Path", width: .Fill },
+        .Status => Col { field, title: "Status", width: .fixed(6) },
+        .Kind => Col { field, title: "Type", width: .fixed(10) },
+        .Origin => Col { field, title: "Origin", width: .fixed(7) },
+        .Decoded => Col { field, title: "Decoded", width: .fixed(10), right: true },
+        .Transferred => Col { field, title: "Transferred", width: .fixed(11), right: true },
+        .Duration => Col { field, title: "Duration", width: .fixed(10), right: true },
+    }
+}
 
-    if screen_cols >= WIDE_COLUMNS {
-        cols.push(Col { field: .Decoded, title: "Decoded", width: .fixed(10), right: true })
+priv fn column_width(field: Field) -> u16 {
+    match field {
+        .Number => 5,
+        .Method => 7,
+        .Path => PATH_MIN_WIDTH,
+        .Status => 6,
+        .Kind => 10,
+        .Origin => 7,
+        .Decoded => 10,
+        .Transferred => 11,
+        .Duration => 10,
+    }
+}
+
+/// Columns for a list of the given width. Number, method, path and status
+/// always show; the rest join in priority order while the path keeps
+/// PATH_MIN_WIDTH. They are shown in display order.
+priv fn columns(width: u16) -> Vec<Col> {
+    let display: Vec<Field> = [.Number, .Method, .Path, .Status, .Kind, .Origin, .Decoded, .Transferred, .Duration]
+    let optional: Vec<Field> = [.Duration, .Transferred, .Kind, .Origin, .Decoded]
+    let chosen: Vec<Field> = [.Number, .Method, .Path, .Status]
+    // Each column also takes a one-cell gap before the next.
+    let used: u64 = 0
+
+    for f in chosen {
+        used += column_width(f).to_u64() + 1
     }
 
-    cols.push(Col { field: .Transferred, title: "Transferred", width: .fixed(11), right: true })
-    cols.push(Col { field: .Duration, title: "Duration", width: .fixed(10), right: true })
+    for f in optional {
+        let next = used + column_width(f).to_u64() + 1
+
+        if next <= width.to_u64() + 1 {
+            chosen.push(f)
+            used = next
+        }
+    }
+
+    let cols: Vec<Col> = []
+
+    for f in display {
+        if chosen.contains(f) {
+            cols.push(column(f))
+        }
+    }
+
     cols
 }
 
@@ -78,16 +174,94 @@ priv fn is_capture_text(field: Field) -> bool {
     field == .Method || field == .Path
 }
 
-priv fn requests_view(s: State, mut v: tui.View<Msg>) {
-    let requests = s.report.requests
-    let n = requests.len()
+/// Keys of the Requests view. Enter opens and closes the pane; while it is
+/// open PgUp/PgDn scroll it and the other list keys still move the
+/// selection, which the pane follows.
+priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
+    let n = s.report.requests.len()
 
     if n == 0 {
+        return .None
+    }
+
+    if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
+        s.detail_open = !s.detail_open
+        return .Redraw
+    }
+
+    if s.detail_open {
+        if tui.matches_chord(tui.chord(terminal.KEY_PAGE_DOWN, 0), ev) {
+            return scroll_detail(mut s, true)
+        }
+
+        if tui.matches_chord(tui.chord(terminal.KEY_PAGE_UP, 0), ev) {
+            return scroll_detail(mut s, false)
+        }
+    }
+
+    if s.requests.handle_key(ev, n, list_rows(s.screen_rows)) {
+        .Redraw
+    } else {
+        .None
+    }
+}
+
+/// Scrolls the pane by a page less one line, so a line stays in view.
+priv fn scroll_detail(mut s: State, down: bool) -> tui.Action {
+    let r = s.report.requests[s.requests.selected]
+    let count = detail_lines(r, s.report.options, pane_inner_width(s.screen_cols)).len()
+    let rows = pane_body_rows(content_rows(s.screen_rows))
+    let top = max_scroll(count, rows)
+    let current = std.num.min(s.detail_scroll, top)
+    let step = if rows > 1 { rows - 1 } else { 1 }
+    let next = if down {
+        std.num.min(current + step, top)
+    } else if current > step {
+        current - step
+    } else {
+        0
+    }
+
+    s.detail_scroll = next
+
+    if next != current {
+        .Redraw
+    } else {
+        .None
+    }
+}
+
+priv fn requests_view(s: State, mut v: tui.View<Msg>) {
+    let requests = s.report.requests
+
+    if requests.len() == 0 {
         v.text("No requests in this capture.")
         return
     }
 
-    let rows = list_rows(v.height())
+    let screen_cols = v.width()
+    let screen_rows = v.height()
+    let selected = requests[std.num.min(s.requests.selected, requests.len() - 1)]
+    let height = content_rows(screen_rows)
+
+    if !s.detail_open {
+        list_and_summary(s, list_width(screen_cols, false), screen_rows, mut v)
+    } else if is_split(screen_cols) {
+        v.row(width: .Fill, height: .Fill, gap: 1) { mut v =>
+            v.col(width: .Fill, height: .Fill) { mut v =>
+                list_and_summary(s, list_width(screen_cols, true), screen_rows, mut v)
+            }
+            detail_pane(s, selected, .fixed(pane_width(screen_cols)), pane_inner_width(screen_cols), height, mut v)
+        }
+    } else {
+        detail_pane(s, selected, .Fill, pane_inner_width(screen_cols), height, mut v)
+    }
+}
+
+priv fn list_and_summary(s: State, width: u16, screen_rows: u16, mut v: tui.View<Msg>) {
+    let requests = s.report.requests
+    let n = requests.len()
+    let rows = list_rows(screen_rows)
     let st = s.requests
 
     // Keep the selection visible at the real height, whatever on_key assumed.
@@ -97,7 +271,7 @@ priv fn requests_view(s: State, mut v: tui.View<Msg>) {
     let th = v.theme()
     let quiet = th.quiet
     let selected_bg = th.selected
-    let cols = columns(v.width())
+    let cols = columns(width)
 
     v.col(width: .Fill, height: .Fill) { mut v =>
         v.row(width: .Fill, height: .fixed(1), gap: 1) { mut v =>
@@ -132,7 +306,39 @@ priv fn requests_view(s: State, mut v: tui.View<Msg>) {
         }
     }
 
-    details(requests[st.selected], mut v)
+    v.row(width: .Fill, height: .fixed(1), gap: 2) { mut v =>
+        v.text(summary_text(requests[st.selected]), width: .Fill)
+
+        if !s.detail_open {
+            v.text("Enter for details", foreground: quiet.foreground, attributes: quiet.attributes)
+        }
+    }
+}
+
+/// One line about the selected request: what the list columns leave out.
+priv fn summary_text(r: harpeek.analysis.RequestInfo) -> str {
+    let d = r.detail
+    let flags = join_nonempty([
+        if d.slow { "slow" } else { "" },
+        if d.oversized { "oversized" } else { "" },
+        if d.same_url.len() > 0 { "repeated" } else { "" },
+        if d.uncompressed_text { "uncompressed" } else { "" },
+        if !d.error.is_empty() { "failed" } else { "" },
+    ], ", ")
+
+    join_nonempty([
+        "#${r.entry_number}",
+        d.protocol.clone(),
+        if d.priority.is_empty() { "" } else { "${d.priority} priority" },
+        if r.timings.wait >= 0.0 { "TTFB ${harpeek.fmt.ms(r.timings.wait)}" } else { "" },
+        match d.connection {
+            .New => "new connection",
+            .Reused => "reused connection",
+            _ => "",
+        },
+        if d.cache.cdn_status.is_empty() { "" } else { "CDN ${d.cache.cdn_status}" },
+        if flags.is_empty() { "" } else { "flagged: $flags" },
+    ], " · ")
 }
 
 priv fn cell(mut v: tui.View<Msg>, text: str, c: Col, options: tui.TextOptions = .{}) {
@@ -143,69 +349,12 @@ priv fn untrusted_cell(mut v: tui.View<Msg>, text: str, c: Col) {
     v.text_untrusted(text, width: c.width)
 }
 
-priv fn details(r: harpeek.analysis.RequestInfo, mut v: tui.View<Msg>) {
-    let t = r.timings
-
-    tui.kit.panel(mut v, "details", "Request #${r.entry_number}", .{ width: .Fill, height: .fixed(DETAIL_ROWS) }) { mut v =>
-        v.row(width: .Fill, gap: 2) { mut v =>
-            v.text_untrusted(r.method, bold: true)
-            v.text(status_text(r.status), bold: true)
-            v.text(r.kind)
-            v.text(origin_name(r.origin))
-            v.text(if r.page is .Some(p) { "Page #$p" } else { "No page" })
-        }
-        v.row(width: .Fill, gap: 1) { mut v =>
-            let quiet = v.theme().quiet
-
-            v.text("Path", foreground: quiet.foreground, attributes: quiet.attributes)
-            v.text_untrusted(r.path, width: .Fill)
-        }
-        v.row(width: .Fill, gap: 3) { mut v =>
-            pair(mut v, "Start", start_text(r.start_ms))
-            pair(mut v, "Duration", optional_ms(r.duration_ms))
-        }
-        v.row(width: .Fill, gap: 3) { mut v =>
-            pair(mut v, "Decoded", optional_bytes(r.decoded_bytes))
-            pair(mut v, "Transferred", optional_bytes(r.transferred_bytes))
-        }
-        v.row(width: .Fill, gap: 3) { mut v =>
-            pair(mut v, "Blocked", phase_ms(t.blocked))
-            pair(mut v, "DNS", phase_ms(t.dns))
-            pair(mut v, "Connect", connect_text(t.connect, t.ssl))
-        }
-        v.row(width: .Fill, gap: 3) { mut v =>
-            pair(mut v, "Send", phase_ms(t.send))
-            pair(mut v, "Wait (TTFB)", phase_ms(t.wait))
-            pair(mut v, "Receive", phase_ms(t.receive))
-        }
-    }
-}
-
-priv fn pair(mut v: tui.View<Msg>, label: str, value: str) {
-    let quiet = v.theme().quiet
-
-    v.rich { mut v =>
-        v.span(label, .{ foreground: quiet.foreground, attributes: quiet.attributes })
-        v.span(" ")
-        v.span(value)
-    }
-}
-
 /// HAR uses -1 for a phase that does not apply.
 priv fn phase_ms(value: f64) -> str {
     if value >= 0.0 {
         harpeek.fmt.ms(value)
     } else {
         "N/A"
-    }
-}
-
-/// Connect includes TLS in HAR; show TLS inside it rather than beside it.
-priv fn connect_text(connect: f64, ssl: f64) -> str {
-    if connect >= 0.0 && ssl >= 0.0 {
-        "${harpeek.fmt.ms(connect)} (TLS ${harpeek.fmt.ms(ssl)})"
-    } else {
-        phase_ms(connect)
     }
 }
 
@@ -218,7 +367,7 @@ priv fn start_text(start: Option<f64>) -> str {
         return "before the first request"
     }
 
-    "+${harpeek.fmt.ms(ms)}"
+    "+${harpeek.fmt.ms(ms)} after the first request"
 }
 
 priv fn status_text(status: u64) -> str {

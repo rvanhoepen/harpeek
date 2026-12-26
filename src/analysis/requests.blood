@@ -23,9 +23,11 @@ pub struct RequestInfo {
     pub decoded_bytes: Option<u64>,
     pub transferred_bytes: Option<u64>,
     pub timings: harpeek.har.Timings,
+    /// Everything the details pane adds.
+    pub detail: RequestDetail,
 }
 
-pub fn RequestInfo.all(capture: harpeek.har.Capture) -> Vec<RequestInfo> {
+pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<RequestInfo> {
     let entries = capture.log.entries
     let chrome = capture.is_chrome_export()
     let starts: Vec<Option<i64>> = [start_ns(e) for e in entries]
@@ -39,10 +41,12 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture) -> Vec<RequestInfo> {
         }
     }
 
+    let index = DetailIndex.from_capture(capture)
     let infos: Vec<RequestInfo> = []
 
     for i in 0..entries.len() {
         let entry = entries[i]
+        let o = origin(entry, chrome)
 
         infos.push(RequestInfo {
             entry_number: i + 1,
@@ -50,7 +54,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture) -> Vec<RequestInfo> {
             path: redacted_path(entry.request.url),
             status: entry.response.status,
             kind: kind_of(entry),
-            origin: origin(entry, chrome),
+            origin: o,
             page: page_number(capture.log.pages, entry),
             start_ms: offset_ms(starts[i], first),
             duration_ms: if entry.time >= 0.0 {
@@ -61,6 +65,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture) -> Vec<RequestInfo> {
             decoded_bytes: decoded_size(entry),
             transferred_bytes: transferred_size(entry.response),
             timings: entry.timings,
+            detail: RequestDetail.of(capture, index, i, o, options),
         })
     }
 

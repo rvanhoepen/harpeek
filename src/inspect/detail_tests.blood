@@ -1,0 +1,314 @@
+namespace harpeek.inspect
+
+/// A Chrome capture whose first entry carries every detail the pane shows.
+priv fn detailed() -> State {
+    let capture = harpeek.har.parse(r#"{
+        "log": {
+            "creator": { "name": "WebInspector" },
+            "pages": [{ "id": "page_1", "startedDateTime": "2026-12-26T14:46:37.500Z", "pageTimings": { "onContentLoad": 400, "onLoad": 600 } }],
+            "entries": [
+                {
+                    "pageref": "page_1",
+                    "startedDateTime": "2026-12-26T14:46:38.000Z",
+                    "time": 180,
+                    "_resourceType": "script",
+                    "_priority": "High",
+                    "_initiator": { "type": "parser", "url": "https://secret.example.com/index" },
+                    "connection": "811",
+                    "timings": { "blocked": 10, "dns": 5, "connect": 30, "ssl": 20, "send": 1, "wait": 100, "receive": 34 },
+                    "request": { "method": "GET", "url": "https://secret.example.com/js/app.js?v=s3cr3t", "headersSize": 410, "bodySize": 0 },
+                    "response": {
+                        "status": 200, "httpVersion": "h3", "_transferSize": 10540, "headersSize": 300, "bodySize": 10240,
+                        "content": { "size": 40960, "mimeType": "application/javascript; charset=utf-8" },
+                        "headers": [
+                            { "name": "content-encoding", "value": "br" },
+                            { "name": "cache-control", "value": "public, max-age=3600" },
+                            { "name": "age", "value": "42" },
+                            { "name": "etag", "value": "\"abc\"" },
+                            { "name": "vary", "value": "Accept-Encoding" },
+                            { "name": "cf-cache-status", "value": "HIT" },
+                            { "name": "cf-ray", "value": "8f00aa11bb22-AMS" },
+                            { "name": "set-cookie", "value": "sid=topsecret" }
+                        ]
+                    }
+                },
+                {
+                    "pageref": "page_1",
+                    "startedDateTime": "2026-12-26T14:46:38.300Z",
+                    "time": 2,
+                    "connection": "811",
+                    "request": { "method": "GET", "url": "https://secret.example.com/js/app.js?v=s3cr3t" },
+                    "response": { "status": 200, "_transferSize": 300 }
+                }
+            ]
+        }
+    }"#) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "detailed.har")
+
+    s.tab = .Requests
+    s
+}
+
+priv fn frame(s: State, cols: u16, rows: u16) -> tui.TestApp<Msg> {
+    let app = tui.TestApp.new<Msg>(cols, rows)
+
+    app.draw { mut v => draw(s, mut v) }
+    app
+}
+
+priv fn hit(mut s: State, code: u32) -> tui.Action {
+    on_key(mut s, terminal.Event.Key { code, mods: 0, kind: terminal.KEY_PRESS })
+}
+
+priv fn pane_text(s: State) -> str {
+    let r = s.report.requests[s.requests.selected]
+    let out = ""
+
+    for line in detail_lines(r, s.report.options, 40) {
+        out.push(line_text(line))
+        out.push("\n")
+    }
+
+    out
+}
+
+test "builds every section of the pane" {
+    let text = pane_text(detailed())
+
+    assert text.contains("GET  200  h3")
+    assert text.contains("/js/app.js\n")
+    assert text.contains("Type          JavaScript, application/javascript")
+    assert text.contains("Chrome type   script")
+    assert text.contains("Priority      High")
+    assert text.contains("Started by    parser")
+    assert text.contains("Timing  180.00 ms")
+    assert text.contains("Connect       30.00 ms   17%  incl. TLS 20.00 ms")
+    assert text.contains("Wait (TTFB)  100.00 ms   56%")
+    assert text.contains("Start         +0.00 ms after the first request")
+    assert text.contains("Page start    +500.00 ms after the page began")
+    assert text.contains("onLoad        finished 80.00 ms after it")
+    assert text.contains("Response      headers 300 B, body 10.00 KiB")
+    assert text.contains("Compression   br, 4.0x smaller")
+    assert text.contains("Request       headers 410 B, body 0 B")
+    assert text.contains("Cache-Control public, max-age=3600")
+    assert text.contains("Age           42 s")
+    assert text.contains("Validators    ETag\n")
+    assert text.contains("Expires       not sent")
+    assert text.contains("CDN           HIT (cf-cache-status)")
+    assert text.contains("Use           new connection")
+    assert text.contains("Shared with   1 other request")
+    assert text.contains("Same URL also requested as #2")
+}
+
+test "keeps private capture data out of the pane" {
+    let s = detailed()
+
+    s.detail_open = true
+
+    let text = pane_text(s)
+
+    for secret in ["secret.example.com", "s3cr3t", "topsecret", "sid=", "8f00aa11bb22", "index"] {
+        assert !text.contains(secret)
+    }
+
+    let app = frame(s, 120, 50)
+
+    for secret in ["secret.example.com", "s3cr3t", "topsecret", "8f00aa11bb22"] {
+        assert !app.contains(secret)
+    }
+}
+
+test "draws a bar as wide as the phases allow" {
+    let r = detailed().report.requests[0]
+    let bar = line_text(detail_lines(r, .{}, 30)[10])
+
+    assert bar.len() == 30 * "█".len()
+    assert line_text(detail_lines(r, .{}, 500)[10]).len() == BAR_MAX * "█".len()
+}
+
+test "says when nothing is flagged" {
+    let s = detailed()
+
+    s.requests.selected = 1
+
+    let text = pane_text(s)
+
+    assert text.contains("Same URL also requested as #1")
+    assert text.contains("Use           reused an open connection")
+    assert text.contains("Validators    none")
+    assert text.contains("Cache-Control not sent")
+    assert pane_text(many_requests_state()).contains("Nothing flagged")
+}
+
+priv fn many_requests_state() -> State {
+    let capture = harpeek.har.Capture {
+        log: harpeek.har.Log {
+            entries: [
+                harpeek.har.Entry {
+                    time: 5.0,
+                    request: harpeek.har.Request { method: "GET", url: "https://example.com/" },
+                    response: harpeek.har.Response { status: 200 },
+                },
+            ],
+        },
+    }
+
+    State.new(harpeek.analysis.Report.from_capture(capture, .{}), "one.har")
+}
+
+test "flags failures, slowness and missing compression" {
+    let capture = harpeek.har.parse(r#"{"log":{"creator":{"name":"WebInspector"},"entries":[
+        {"time":900,"request":{"method":"GET","url":"https://e.example/a.js"},
+         "response":{"status":0,"_error":"net::ERR_ABORTED","bodySize":4096,"content":{"size":4096,"mimeType":"text/javascript"}}},
+        {"time":10,"request":{"method":"GET","url":"https://e.example/b.css"},
+         "response":{"status":200,"bodySize":4096,"content":{"size":4096,"mimeType":"text/css"}}},
+        {"time":10,"request":{"method":"GET","url":"https://e.example/c"},"response":{"status":404}}
+    ]}}"#)?
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "f.har")
+    let failed = pane_text(s)
+
+    assert failed.contains("Failed: net::ERR_ABORTED")
+    assert failed.contains("Slow: at least 500.00 ms")
+
+    s.requests.selected = 1
+
+    let plain = pane_text(s)
+
+    assert plain.contains("Compression   none: text sent uncompressed")
+    assert plain.contains("Text sent without compression")
+
+    s.requests.selected = 2
+    assert pane_text(s).contains("HTTP 404 error")
+}
+
+test "opens and closes the pane with Enter, q and Esc" {
+    let s = detailed()
+
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.detail_open
+    assert hit(mut s, 'q') == .Redraw
+    assert !s.detail_open
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert hit(mut s, terminal.KEY_ESCAPE) == .Redraw
+    assert !s.detail_open
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert !s.detail_open
+
+    // Closed: q quits again.
+    assert hit(mut s, 'q') == .Quit
+}
+
+test "keeps the pane open across views" {
+    let s = detailed()
+
+    hit(mut s, terminal.KEY_ENTER)
+    hit(mut s, terminal.KEY_TAB)
+    assert s.tab == .Waterfall
+
+    // Outside the Requests view q quits even with the pane open.
+    let other = detailed()
+
+    other.detail_open = true
+    other.tab = .Overview
+    assert hit(mut other, 'q') == .Quit
+
+    hit(mut s, '2')
+    assert s.detail_open
+    assert frame(s, 120, 40).contains("Request #1")
+}
+
+test "moves the selection with the pane open" {
+    let s = detailed()
+
+    hit(mut s, terminal.KEY_ENTER)
+    assert hit(mut s, terminal.KEY_DOWN) == .Redraw
+    assert s.requests.selected == 1
+    assert frame(s, 120, 40).contains("Request #2")
+    assert frame(s, 80, 24).contains("Request #2")
+}
+
+test "scrolls the pane with PgUp and PgDn and clamps at the end" {
+    let s = detailed()
+
+    hit(mut s, terminal.KEY_ENTER)
+    observe(mut s, 80, 24)
+
+    let total = detail_lines(s.report.requests[0], .{}, 40).len()
+    let rows = pane_body_rows(content_rows(24))
+
+    assert hit(mut s, terminal.KEY_PAGE_DOWN) == .Redraw
+    assert s.detail_scroll == rows - 1
+    assert s.requests.selected == 0
+
+    for _ in 0..10 {
+        hit(mut s, terminal.KEY_PAGE_DOWN)
+    }
+
+    assert s.detail_scroll == total - rows
+    assert hit(mut s, terminal.KEY_PAGE_DOWN) == .None
+
+    let bottom = frame(s, 80, 24)
+
+    assert bottom.contains("Same URL also requested as #2")
+    assert bottom.contains("lines ${total - rows + 1}-$total of $total")
+
+    for _ in 0..10 {
+        hit(mut s, terminal.KEY_PAGE_UP)
+    }
+
+    assert s.detail_scroll == 0
+    assert hit(mut s, terminal.KEY_PAGE_UP) == .None
+}
+
+test "pages the list when the pane is closed" {
+    let s = detailed()
+
+    hit(mut s, terminal.KEY_PAGE_DOWN)
+    assert s.detail_scroll == 0
+    assert s.requests.selected == 1
+}
+
+test "splits the screen on wide terminals and covers the list on narrow ones" {
+    let s = detailed()
+
+    s.detail_open = true
+
+    let wide = frame(s, 120, 40)
+
+    assert wide.row(3).contains("Method")
+    assert wide.row(3).contains("Request #1")
+
+    let narrow = frame(s, 80, 24)
+
+    assert !narrow.contains("Method")
+    assert narrow.row(3).contains("Request #1")
+    assert narrow.contains("Esc close details")
+    assert !narrow.contains("1-4 jump")
+}
+
+test "fits the columns to the list width" {
+    assert fields_for(78) == [.Number, .Method, .Path, .Status, .Kind, .Origin, .Transferred, .Duration]
+    assert fields_for(118) == [.Number, .Method, .Path, .Status, .Kind, .Origin, .Decoded, .Transferred, .Duration]
+    assert fields_for(40) == [.Number, .Method, .Path, .Status]
+    assert fields_for(60) == [.Number, .Method, .Path, .Status, .Transferred, .Duration]
+}
+
+test "sanitizes capture text in the pane" {
+    let capture = harpeek.har.parse("{\"log\":{\"entries\":[{\"time\":1,\"request\":{\"method\":\"GET\\u001b[2J\",\"url\":\"/a\\u001b]0;x\\u0007b\"},\"response\":{\"status\":200,\"headers\":[{\"name\":\"cache-control\",\"value\":\"max-age=1\\u001b[31m\"}]}}]}}")?
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "x.har")
+
+    s.tab = .Requests
+    s.detail_open = true
+
+    let app = frame(s, 80, 24)
+
+    for row in 0..24 {
+        assert !terminal.has_term_hazard(app.row(row))
+    }
+}
+
+priv fn fields_for(width: u16) -> Vec<Field> {
+    [c.field for c in columns(width)]
+}

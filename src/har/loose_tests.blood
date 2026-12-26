@@ -1,0 +1,39 @@
+namespace harpeek.har
+
+priv const DETAILED: str = "{\"log\":{\"entries\":[{\"time\":1,\"_resourceType\":\"script\",\"_priority\":\"High\",\"_initiator\":{\"type\":\"parser\",\"url\":\"https://secret.example/\"},\"connection\":\"4242\",\"request\":{\"method\":\"GET\",\"url\":\"u\",\"headersSize\":310,\"bodySize\":0},\"response\":{\"status\":200,\"httpVersion\":\"h3\",\"_error\":null,\"headers\":[{\"name\":\"Cache-Control\",\"value\":\"max-age=60\"},{\"name\":\"vary\",\"value\":\"Accept\"},{\"name\":\"VARY\",\"value\":\"Origin\"}]}}]}}"
+
+test "reads request detail fields" {
+    let entry = parse(DETAILED)?.log.entries[0]
+
+    assert text_of(entry.resource_type) == "script"
+    assert text_of(entry.priority) == "High"
+    assert member_text(entry.initiator, "type") == "parser"
+    assert integer_of(entry.connection) is .Some(4242)
+    assert integer_of(entry.request.headers_size) is .Some(310)
+    assert text_of(entry.response.http_version) == "h3"
+    assert text_of(entry.response.error) == ""
+    assert header(entry.response.headers, "cache-control") is .Some("max-age=60")
+    assert header_values(entry.response.headers, "Vary").len() == 2
+    assert header(entry.response.headers, "etag").is_none()
+}
+
+test "accepts odd detail values without failing" {
+    let odd = "{\"log\":{\"entries\":[{\"time\":1,\"_resourceType\":7,\"_priority\":[1],\"_initiator\":\"parser\",\"connection\":{\"a\":1},\"request\":{\"method\":\"GET\",\"url\":\"u\",\"headersSize\":\"x\"},\"response\":{\"status\":200,\"httpVersion\":null,\"_error\":5,\"headers\":{\"name\":\"vary\"}}}]}}"
+    let entry = parse(odd)?.log.entries[0]
+
+    assert text_of(entry.resource_type) == ""
+    assert text_of(entry.priority) == ""
+    assert member_text(entry.initiator, "type") == ""
+    assert integer_of(entry.connection).is_none()
+    assert integer_of(entry.request.headers_size).is_none()
+    assert text_of(entry.response.http_version) == ""
+    assert text_of(entry.response.error) == ""
+    assert header(entry.response.headers, "vary").is_none()
+}
+
+test "skips malformed headers" {
+    let entry = parse("{\"log\":{\"entries\":[{\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200,\"headers\":[5,{\"name\":1,\"value\":\"x\"},{\"name\":\"Age\",\"value\":3},{\"name\":\"age\",\"value\":\"12\"}]}}]}}")?.log.entries[0]
+
+    assert header_values(entry.response.headers, "age").len() == 1
+    assert header(entry.response.headers, "age") is .Some("12")
+}

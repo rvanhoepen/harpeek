@@ -22,7 +22,7 @@ pub fn Report.from_capture(capture: harpeek.har.Capture, options: Options) -> Re
         cache: CacheStats.from_capture(capture),
         timeline: Timeline.from_capture(capture),
         phases: PhaseBreakdown.from_capture(capture),
-        requests: RequestInfo.all(capture),
+        requests: RequestInfo.all(capture, options),
         options,
     }
 }

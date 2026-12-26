@@ -1,0 +1,492 @@
+namespace harpeek.inspect
+
+// The details pane: every fact about one request, as lines built from
+// analysis.RequestInfo. Building lines as data keeps the content testable
+// and lets the pane scroll by whole lines with an exact clamp.
+
+// Labels in the pane's label/value lines.
+priv const DETAIL_LABEL: u64 = 14
+
+// The bar never grows past this, however wide the pane is.
+priv const BAR_MAX: u64 = 48
+
+@derive(Copy, Eq)
+priv enum Tone {
+    Text,
+    Quiet,
+    Heading,
+    Warn,
+    Danger,
+    /// One of the six timing phases, by index into phase_names().
+    Phase { index: u64 },
+}
+
+priv struct Span {
+    text: str,
+    tone: Tone = .Text,
+    /// Capture text (method, path): drawn with control characters removed.
+    untrusted: bool = false,
+    /// Cells reserved for the span, 0 for its text width. The last span of
+    /// a line takes the rest and is the one cut short when space runs out.
+    width: u16 = 0,
+}
+
+priv struct Line {
+    spans: Vec<Span> = [],
+}
+
+/// The line as plain text, with fixed-width spans padded as drawn.
+priv fn line_text(line: Line) -> str {
+    let out = ""
+
+    for span in line.spans {
+        out.push(span.text)
+
+        let n = char_count(span.text)
+
+        if span.width.to_u64() > n {
+            for _ in n..span.width.to_u64() {
+                out.push(" ")
+            }
+        }
+    }
+
+    out
+}
+
+/// Characters, not bytes: every byte that does not continue a UTF-8 sequence.
+priv fn char_count(text: str) -> u64 {
+    let bytes: [u8] = text
+    let n: u64 = 0
+
+    for b in bytes {
+        if b & 0xC0 != 0x80 {
+            n += 1
+        }
+    }
+
+    n
+}
+
+priv fn toned(text: str, tone: Tone) -> Line {
+    Line { spans: [Span { text: text.clone(), tone }] }
+}
+
+priv fn blank() -> Line {
+    Line {}
+}
+
+/// A padded quiet label, then the value.
+priv fn labeled(label: str, value: str, tone: Tone = .Text) -> Line {
+    Line {
+        spans: [
+            Span { text: label.clone(), tone: .Quiet, width: DETAIL_LABEL.to_u16() },
+            Span { text: value.clone(), tone },
+        ],
+    }
+}
+
+priv fn phase_names() -> Vec<str> {
+    ["Blocked", "DNS", "Connect", "Send", "Wait (TTFB)", "Receive"]
+}
+
+/// Phase values in phase_names() order; connect already includes TLS.
+priv fn phase_values(t: harpeek.har.Timings) -> Vec<f64> {
+    [t.blocked, t.dns, t.connect, t.send, t.wait, t.receive]
+}
+
+/// Every line of the pane for one request. bar_width is the room for the
+/// timing bar.
+priv fn detail_lines(r: harpeek.analysis.RequestInfo, options: harpeek.analysis.Options, bar_width: u64) -> Vec<Line> {
+    let d = r.detail
+    let lines: Vec<Line> = []
+
+    // What it was.
+    let first = Line {
+        spans: [
+            Span { text: r.method.clone(), tone: .Heading, untrusted: true },
+            Span { text: "  " },
+            Span { text: status_text(r.status), tone: status_tone(r.status) },
+        ],
+    }
+
+    if !d.protocol.is_empty() {
+        first.spans.push(Span { text: "  ${d.protocol}", tone: .Quiet })
+    }
+
+    lines.push(first)
+    lines.push(Line { spans: [Span { text: r.path.clone(), untrusted: true }] })
+    lines.push(blank())
+    lines.push(labeled("Type", join_nonempty([r.kind.clone(), d.mime.clone()], ", ")))
+
+    if !d.resource_type.is_empty() {
+        lines.push(labeled("Chrome type", d.resource_type))
+    }
+
+    if !d.priority.is_empty() {
+        lines.push(labeled("Priority", d.priority))
+    }
+
+    if !d.initiator.is_empty() {
+        lines.push(labeled("Started by", d.initiator))
+    }
+
+    lines.push(labeled("Page", if r.page is .Some(p) { "#$p" } else { "none" }))
+
+    timing_lines(mut lines, r, bar_width)
+    size_lines(mut lines, r)
+    cache_lines(mut lines, r)
+    connection_lines(mut lines, r)
+    finding_lines(mut lines, r, options)
+    lines
+}
+
+priv fn timing_lines(mut lines: Vec<Line>, r: harpeek.analysis.RequestInfo, bar_width: u64) {
+    let values = phase_values(r.timings)
+    let names = phase_names()
+    let total: f64 = 0.0
+
+    for value in values {
+        if value > 0.0 {
+            total += value
+        }
+    }
+
+    lines.push(blank())
+    lines.push(toned("Timing  ${optional_ms(r.duration_ms)}", .Heading))
+
+    if total > 0.0 {
+        lines.push(phase_bar(values, total, bar_width))
+    }
+
+    for i in 0..names.len() {
+        let value = values[i]
+        let line = Line {
+            spans: [
+                Span { text: "■", tone: .Phase { index: i }, width: 2 },
+                Span { text: names[i].clone(), tone: .Quiet, width: (DETAIL_LABEL - 2).to_u16() },
+                Span { text: harpeek.fmt.pad_left(phase_ms(value), 10), width: 10 },
+            ],
+        }
+
+        if value >= 0.0 && total > 0.0 {
+            line.spans.push(Span { text: harpeek.fmt.pad_left(share_of(value, total), 6), tone: .Quiet, width: 6 })
+        }
+
+        if i == 2 && value >= 0.0 && r.timings.ssl >= 0.0 {
+            line.spans.push(Span { text: "  incl. TLS ${harpeek.fmt.ms(r.timings.ssl)}", tone: .Quiet })
+        }
+
+        lines.push(line)
+    }
+
+    let d = r.detail
+
+    lines.push(labeled("Start", start_text(r.start_ms)))
+
+    if d.page_start_ms is .Some(start) {
+        lines.push(labeled("Page start", "+${harpeek.fmt.ms(std.num.max(start, 0.0))} after the page began"))
+    }
+
+    if d.page_end_ms is .Some(end) {
+        if d.page_load_ms is .Some(load) {
+            lines.push(if end <= load {
+                labeled("onLoad", "finished ${harpeek.fmt.ms(load - end)} before it")
+            } else {
+                labeled("onLoad", "finished ${harpeek.fmt.ms(end - load)} after it", .Warn)
+            })
+        }
+    }
+}
+
+/// Six colored segments whose ends are rounded from the running total,
+/// so the bar is always exactly as wide as the phases add up to.
+priv fn phase_bar(values: Vec<f64>, total: f64, width: u64) -> Line {
+    let line = Line {}
+    let w = std.num.min(width, BAR_MAX)
+    let done: u64 = 0
+    let sum: f64 = 0.0
+
+    for i in 0..values.len() {
+        if values[i] > 0.0 {
+            sum += values[i]
+        }
+
+        let end = std.num.min((sum / total * w.to_f64() + 0.5).to_u64(), w)
+
+        if end > done {
+            let text = ""
+
+            for _ in done..end {
+                text.push("█")
+            }
+
+            line.spans.push(Span { text, tone: .Phase { index: i } })
+            done = end
+        }
+    }
+
+    line
+}
+
+priv fn size_lines(mut lines: Vec<Line>, r: harpeek.analysis.RequestInfo) {
+    let d = r.detail
+
+    lines.push(blank())
+    lines.push(toned("Size", .Heading))
+
+    let parts = join_nonempty([
+        if d.response_header_bytes is .Some(h) { "headers ${harpeek.fmt.bytes(h)}" } else { "" },
+        if d.response_body_bytes is .Some(b) { "body ${harpeek.fmt.bytes(b)}" } else { "" },
+    ], ", ")
+
+    lines.push(labeled("Transferred", optional_bytes(r.transferred_bytes)))
+
+    if !parts.is_empty() {
+        lines.push(labeled("Response", parts))
+    }
+
+    lines.push(labeled("Decoded", optional_bytes(r.decoded_bytes)))
+
+    if !d.encoding.is_empty() {
+        lines.push(labeled("Compression", compression_text(d.encoding, d.response_body_bytes, r.decoded_bytes)))
+    } else if d.uncompressed_text {
+        lines.push(labeled("Compression", "none: text sent uncompressed", .Warn))
+    } else {
+        lines.push(labeled("Compression", "none"))
+    }
+
+    if d.request_header_bytes.is_some() || d.request_body_bytes.is_some() {
+        lines.push(labeled("Request", join_nonempty([
+            if d.request_header_bytes is .Some(h) { "headers ${harpeek.fmt.bytes(h)}" } else { "" },
+            if d.request_body_bytes is .Some(b) { "body ${harpeek.fmt.bytes(b)}" } else { "" },
+        ], ", ")))
+    }
+}
+
+/// "br, 3.4x smaller" when both sizes are known, else just the encoding.
+priv fn compression_text(encoding: str, body: Option<u64>, decoded: Option<u64>) -> str {
+    if body is .Some(b) {
+        if decoded is .Some(size) {
+            if b > 0 && size > b {
+                let tenths = (size * 10 + b / 2) / b
+
+                return "$encoding, ${tenths / 10}.${tenths % 10}x smaller"
+            }
+        }
+    }
+
+    encoding.clone()
+}
+
+priv fn cache_lines(mut lines: Vec<Line>, r: harpeek.analysis.RequestInfo) {
+    let c = r.detail.cache
+
+    lines.push(blank())
+    lines.push(toned("Cache", .Heading))
+    lines.push(labeled("Served from", origin_name(r.origin)))
+    lines.push(labeled("Cache-Control", if c.cache_control.is_empty() { "not sent" } else { c.cache_control.clone() }))
+
+    if c.age_seconds is .Some(age) {
+        lines.push(labeled("Age", "$age s"))
+    }
+
+    let validators = join_nonempty([
+        if c.has_etag { "ETag" } else { "" },
+        if c.has_last_modified { "Last-Modified" } else { "" },
+    ], ", ")
+
+    lines.push(labeled("Validators", if validators.is_empty() { "none" } else { validators }))
+    lines.push(labeled("Expires", if c.has_expires { "sent" } else { "not sent" }))
+
+    if !c.vary.is_empty() {
+        lines.push(labeled("Vary", c.vary))
+    }
+
+    if !c.cdn_status.is_empty() {
+        lines.push(labeled("CDN", "${c.cdn_status} (${c.cdn_header})"))
+    }
+}
+
+priv fn connection_lines(mut lines: Vec<Line>, r: harpeek.analysis.RequestInfo) {
+    let d = r.detail
+    let use_text = match d.connection {
+        .New => "new connection",
+        .Reused => "reused an open connection",
+        .NotUsed => "none: served without the network",
+        .Unknown => "unknown",
+    }
+
+    lines.push(blank())
+    lines.push(toned("Connection", .Heading))
+    lines.push(labeled("Use", use_text))
+
+    if d.connection is .NotUsed {
+        return
+    }
+
+    if d.connection_shared is .Some(n) {
+        lines.push(labeled("Shared with", if n == 1 { "1 other request" } else { "$n other requests" }))
+    }
+}
+
+priv fn finding_lines(mut lines: Vec<Line>, r: harpeek.analysis.RequestInfo, options: harpeek.analysis.Options) {
+    let d = r.detail
+    let found: Vec<Line> = []
+
+    if !d.error.is_empty() {
+        found.push(toned("Failed: ${d.error}", .Danger))
+    } else if r.status == 0 {
+        found.push(toned("No response recorded", .Danger))
+    } else if r.status >= 400 {
+        found.push(toned("HTTP ${r.status} error", .Danger))
+    }
+
+    if d.slow {
+        found.push(toned("Slow: at least ${harpeek.fmt.ms(options.slow_request_ms)}", .Warn))
+    }
+
+    if d.oversized {
+        found.push(toned("Oversized: at least ${harpeek.fmt.bytes(options.oversized_bytes)} decoded", .Warn))
+    }
+
+    if d.uncompressed_text {
+        found.push(toned("Text sent without compression", .Warn))
+    }
+
+    if d.same_url.len() > 0 {
+        let numbers = ""
+
+        for i in 0..d.same_url.len() {
+            if i > 0 {
+                numbers.push(", ")
+            }
+
+            numbers.push("#${d.same_url[i]}")
+        }
+
+        found.push(toned("Same URL also requested as $numbers", .Warn))
+    }
+
+    lines.push(blank())
+    lines.push(toned("Findings", .Heading))
+
+    if found.is_empty() {
+        lines.push(toned("Nothing flagged", .Quiet))
+    }
+
+    for line in move found {
+        lines.push(line)
+    }
+}
+
+/// Rows of pane content: the panel's title and rule take two.
+priv fn pane_body_rows(pane_height: u64) -> u64 {
+    if pane_height > 2 {
+        pane_height - 2
+    } else {
+        1
+    }
+}
+
+/// The furthest the pane can scroll so its last line sits at the bottom.
+priv fn max_scroll(line_count: u64, rows: u64) -> u64 {
+    if line_count > rows {
+        line_count - rows
+    } else {
+        0
+    }
+}
+
+priv fn detail_pane(s: State, r: harpeek.analysis.RequestInfo, width: tui.Sizing, inner_width: u64, height: u64, mut v: tui.View<Msg>) {
+    let lines = detail_lines(r, s.report.options, inner_width)
+    let rows = pane_body_rows(height)
+    let first = std.num.min(s.detail_scroll, max_scroll(lines.len(), rows))
+    let end = std.num.min(first + rows, lines.len())
+    let title = if lines.len() > rows {
+        "Request #${r.entry_number}  lines ${first + 1}-$end of ${lines.len()}"
+    } else {
+        "Request #${r.entry_number}"
+    }
+
+    tui.kit.panel(mut v, "detail-pane", title, .{ width, height: .Fill }) { mut v =>
+        for i in first..end {
+            draw_line(lines[i], mut v)
+        }
+    }
+}
+
+priv fn draw_line(line: Line, mut v: tui.View<Msg>) {
+    let th = v.theme()
+
+    let last = if line.spans.len() > 0 { line.spans.len() - 1 } else { 0 }
+
+    v.row(width: .Fill, height: .fixed(1)) { mut v =>
+        for k in 0..line.spans.len() {
+            let span = line.spans[k]
+            let pen = match span.tone {
+                .Text => th.text,
+                .Quiet => th.quiet,
+                .Heading => th.title,
+                .Warn => th.warn,
+                .Danger => th.danger,
+                .Phase { index } => phase_pen(th, index),
+            }
+            let bold = span.tone is .Heading
+            let width: tui.Sizing = if span.width > 0 {
+                .fixed(span.width)
+            } else if k == last {
+                .Fill
+            } else {
+                .Hug
+            }
+
+            if span.untrusted {
+                v.text_untrusted(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
+            } else {
+                v.text(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
+            }
+        }
+    }
+}
+
+priv fn phase_pen(th: tui.Theme, index: u64) -> tui.InkPen {
+    match index {
+        0 => th.faint,
+        1 => th.link,
+        2 => th.warn,
+        3 => th.quiet,
+        4 => th.accent,
+        _ => th.ok,
+    }
+}
+
+priv fn status_tone(status: u64) -> Tone {
+    if status == 0 || status >= 400 {
+        .Danger
+    } else {
+        .Heading
+    }
+}
+
+priv fn share_of(value: f64, total: f64) -> str {
+    "${(value * 100.0 / total + 0.5).to_u64()}%"
+}
+
+priv fn join_nonempty(parts: Vec<str>, separator: str) -> str {
+    let out = ""
+
+    for part in parts {
+        if part.is_empty() {
+            continue
+        }
+
+        if !out.is_empty() {
+            out.push(separator)
+        }
+
+        out.push(part)
+    }
+
+    out
+}

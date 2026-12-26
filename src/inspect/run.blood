@@ -21,7 +21,7 @@ pub fn run(move state: State) -> i32 needs {
     tui.run(
         mut rt, mut s, config, wake, inbox,
         { mut s, mut v =>
-            observe(mut s, v.height())
+            observe(mut s, v.width(), v.height())
             draw(s, mut v)
         },
         { mut s, move msg => update(mut s, msg) },

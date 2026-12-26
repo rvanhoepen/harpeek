@@ -1,0 +1,194 @@
+namespace harpeek.analysis
+
+priv fn json(text: str) -> Option<std.json.Value> {
+    try {
+        .Some(std.json.decode<std.json.Value>(text)?)
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+priv fn detail_of(capture: harpeek.har.Capture, i: u64) -> RequestDetail {
+    RequestInfo.all(capture, .{})[i].detail.clone()
+}
+
+test "reads request facts from Chrome fields" {
+    let entry = resource(4096, "text/css; charset=utf-8")
+
+    entry.resource_type = json("\"stylesheet\"")
+    entry.priority = json("\"VeryHigh\"")
+    entry.initiator = json("{\"type\":\"parser\",\"url\":\"https://secret.example/page\",\"lineNumber\":3}")
+    entry.response.http_version = json("\"h3\"")
+    entry.response.headers_size = 300
+    entry.response.body_size = 1200
+    entry.request.headers_size = json("410")
+    entry.request.body_size = json("0")
+    entry.response.headers = json("[{\"name\":\"content-encoding\",\"value\":\"br\"}]")
+
+    let d = detail_of(chrome_capture([entry]), 0)
+
+    assert d.resource_type == "stylesheet"
+    assert d.priority == "VeryHigh"
+    assert d.initiator == "parser"
+    assert d.protocol == "h3"
+    assert d.mime == "text/css"
+    assert d.encoding == "br"
+    assert !d.uncompressed_text
+    assert d.request_header_bytes is .Some(410)
+    assert d.request_body_bytes is .Some(0)
+    assert d.response_header_bytes is .Some(300)
+    assert d.response_body_bytes is .Some(1200)
+}
+
+test "reads only allowlisted cache headers" {
+    let entry = get(10.0, 200)
+
+    entry.response.headers = json("[{\"name\":\"Cache-Control\",\"value\":\"public\"},{\"name\":\"cache-control\",\"value\":\"max-age=600\"},{\"name\":\"Age\",\"value\":\" 42 \"},{\"name\":\"Vary\",\"value\":\"Accept-Encoding\"},{\"name\":\"ETag\",\"value\":\"\\\"abc\\\"\"},{\"name\":\"Expires\",\"value\":\"x\"},{\"name\":\"cf-ray\",\"value\":\"8f00aa-AMS\"},{\"name\":\"CF-Cache-Status\",\"value\":\"HIT\"},{\"name\":\"set-cookie\",\"value\":\"sid=secret\"}]")
+
+    let c = detail_of(capture([entry]), 0).cache
+
+    assert c.cache_control == "public, max-age=600"
+    assert c.age_seconds is .Some(42)
+    assert c.vary == "Accept-Encoding"
+    assert c.has_etag
+    assert !c.has_last_modified
+    assert c.has_expires
+    assert c.cdn_status == "HIT"
+    assert c.cdn_header == "cf-cache-status"
+}
+
+test "leaves cache headers empty when absent" {
+    let c = detail_of(capture([get(10.0, 200)]), 0).cache
+
+    assert c.cache_control == ""
+    assert c.age_seconds.is_none()
+    assert c.cdn_status == ""
+    assert !c.has_etag
+}
+
+test "cleans header values" {
+    assert header_text("max-age=60\u{1b}[2J\n") == "max-age=60[2J"
+    assert header_text("  br  ") == "br"
+    assert header_text("caf\u{e9}") == "caf"
+
+    let long = ""
+
+    for _ in 0..200 {
+        long.push("a")
+    }
+
+    let cleaned = header_text(long)
+
+    assert cleaned.len() == HEADER_TEXT_LIMIT + 3
+    assert cleaned.ends_with("...")
+}
+
+test "tells new, reused and unused connections apart" {
+    let fresh = get(10.0, 200)
+
+    fresh.timings = harpeek.har.Timings { connect: 30.0, ssl: 20.0 }
+    fresh.connection = json("\"77\"")
+
+    let reused = get(10.0, 200)
+
+    reused.connection = json("\"77\"")
+
+    let other = get(10.0, 200)
+
+    other.connection = json("12")
+
+    let infos = RequestInfo.all(chrome_capture([fresh, reused, cached(0.1, "memory"), other]), .{})
+
+    assert infos[0].detail.connection == .New
+    assert infos[0].detail.connection_shared is .Some(1)
+    assert infos[1].detail.connection == .Reused
+    assert infos[2].detail.connection == .NotUsed
+    assert infos[2].detail.connection_shared.is_none()
+    assert infos[3].detail.connection_shared is .Some(0)
+
+    // Without Chrome's export rules a missing connect phase proves nothing.
+    assert detail_of(capture([get(10.0, 200)]), 0).connection == .Unknown
+}
+
+test "flags large text sent uncompressed over the network" {
+    let plain = resource(8192, "application/javascript")
+
+    plain.response.body_size = 8192
+
+    let small = resource(100, "text/css")
+
+    small.response.body_size = 100
+
+    let image = resource(8192, "image/png")
+
+    image.response.body_size = 8192
+
+    let infos = RequestInfo.all(chrome_capture([plain, small, image]), .{})
+
+    assert infos[0].detail.uncompressed_text
+    assert !infos[1].detail.uncompressed_text
+    assert !infos[2].detail.uncompressed_text
+}
+
+test "shows only Chrome network error codes" {
+    let aborted = get(10.0, 0)
+    let odd = get(10.0, 0)
+    let url = get(10.0, 0)
+
+    aborted.response.error = json("\"net::ERR_ABORTED\"")
+    odd.response.error = json("\"net::ERR_bad code\"")
+    url.response.error = json("\"failed https://secret.example/\"")
+
+    let infos = RequestInfo.all(capture([aborted, odd, url, get(10.0, 200)]), .{})
+
+    assert infos[0].detail.error == "net::ERR_ABORTED"
+    assert infos[1].detail.error == "failed"
+    assert infos[2].detail.error == "failed"
+    assert infos[3].detail.error == ""
+}
+
+test "places the request against its page events" {
+    let p = page("page_1", 400.0, 900.0)
+
+    p.started_date_time = "2026-12-26T14:46:38.000Z"
+
+    let d = detail_of(paged([p], [started("2026-12-26T14:46:38.750Z", 300.0, "page_1")]), 0)
+
+    assert (d.page_start_ms ?? -1.0) == 750.0
+    assert (d.page_end_ms ?? -1.0) == 1050.0
+    assert (d.page_content_load_ms ?? -1.0) == 400.0
+    assert (d.page_load_ms ?? -1.0) == 900.0
+
+    let lone = detail_of(capture([get(10.0, 200)]), 0)
+
+    assert lone.page_start_ms.is_none()
+    assert lone.page_load_ms.is_none()
+}
+
+test "lists other requests for the same URL" {
+    let infos = RequestInfo.all(capture([
+        request(1.0, "GET", "https://example.com/a", 200),
+        request(1.0, "GET", "https://example.com/b", 200),
+        request(1.0, "GET", "https://example.com/a", 200),
+        request(1.0, "POST", "https://example.com/a", 200),
+        request(1.0, "GET", "https://example.com/a", 304),
+    ]), .{})
+
+    assert infos[0].detail.same_url == [3, 5]
+    assert infos[1].detail.same_url.is_empty()
+    assert infos[2].detail.same_url == [1, 5]
+    assert infos[3].detail.same_url.is_empty()
+}
+
+test "uses the report thresholds for slow and oversized" {
+    let infos = RequestInfo.all(capture([get(600.0, 200), get(10.0, 200), resource(600000, "image/png")]), .{})
+
+    assert infos[0].detail.slow
+    assert !infos[1].detail.slow
+    assert infos[2].detail.oversized
+    assert !infos[0].detail.oversized
+
+    let strict = RequestInfo.all(capture([get(20.0, 200)]), .{ slow_request_ms: 10.0 })
+
+    assert strict[0].detail.slow
+}

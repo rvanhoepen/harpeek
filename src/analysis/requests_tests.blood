@@ -13,7 +13,7 @@ test "describes every request in file order" {
     let capture = paged([page("page_1", 10.0, 20.0)], [first, second])
     capture.log.creator = .Some(harpeek.har.Creator { name: harpeek.har.CHROME_DEVTOOLS })
 
-    let infos = RequestInfo.all(capture)
+    let infos = RequestInfo.all(capture, .{})
 
     assert infos.len() == 2
     assert infos[0].entry_number == 1
@@ -38,7 +38,7 @@ test "describes every request in file order" {
 
 test "marks unknown durations and start times" {
     let undated = get(-1.0, 0)
-    let infos = RequestInfo.all(capture([undated, started("not a date", 5.0, "")]))
+    let infos = RequestInfo.all(capture([undated, started("not a date", 5.0, "")]), .{})
 
     assert infos[0].duration_ms.is_none()
     assert infos[0].start_ms.is_none()
@@ -47,7 +47,7 @@ test "marks unknown durations and start times" {
 }
 
 test "ignores pagerefs that name no page" {
-    let infos = RequestInfo.all(paged([page("page_1", 1.0, 2.0)], [started("2026-12-26T14:46:38.000Z", 1.0, "page_9")]))
+    let infos = RequestInfo.all(paged([page("page_1", 1.0, 2.0)], [started("2026-12-26T14:46:38.000Z", 1.0, "page_9")]), .{})
 
     assert infos[0].page.is_none()
 }

@@ -22,7 +22,7 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
             }
         }
 
-        tui.kit.key_hints(mut v, "keys", key_hints(s.tab))
+        tui.kit.key_hints(mut v, "keys", key_hints(s.tab, s.detail_open))
     }
 }
 
@@ -44,17 +44,24 @@ priv fn tab_items() -> Vec<tui.kit.TabItem> {
     [tui.kit.TabItem { label: t.label() } for t in tabs()]
 }
 
-/// Navigation first, then keys for the active view, then quit; short
-/// enough for an 80-column terminal.
-priv fn key_hints(tab: Tab) -> Vec<tui.kit.KeyHint> {
-    let hints: Vec<tui.kit.KeyHint> = [
-        tui.kit.KeyHint { key: "Tab/Shift+Tab", label: "switch view" },
-        tui.kit.KeyHint { key: "1-4", label: "jump" },
-    ]
+/// Navigation first, then keys for the active view, then quit or close;
+/// short enough for an 80-column terminal.
+priv fn key_hints(tab: Tab, detail_open: bool) -> Vec<tui.kit.KeyHint> {
+    let hints: Vec<tui.kit.KeyHint> = [tui.kit.KeyHint { key: "Tab/Shift+Tab", label: "views" }]
+
+    if tab == .Requests && detail_open {
+        hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
+        hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "scroll details" })
+        hints.push(tui.kit.KeyHint { key: "Esc", label: "close details" })
+        return hints
+    }
+
+    hints.push(tui.kit.KeyHint { key: "1-4", label: "jump" })
 
     if tab == .Requests {
-        hints.push(tui.kit.KeyHint { key: "↑/↓", label: "select" })
-        hints.push(tui.kit.KeyHint { key: "PgUp/PgDn", label: "page" })
+        hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
+        hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
+        hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })
     }
 
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })

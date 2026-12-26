@@ -3,6 +3,10 @@ namespace harpeek.har
 // Minimal typed HAR model: only the fields Harpeek reads.
 // Fields with a leading underscore in JSON are browser extensions, not
 // part of HAR 1.2; their meaning is documented where they are declared.
+//
+// Fields typed Option<std.json.Value> are read only for the inspector's
+// request details. Any JSON is accepted there, so an odd value blanks that
+// detail instead of rejecting the file; read them with loose.blood.
 
 /// creator.name written by Chrome DevTools exports.
 pub const CHROME_DEVTOOLS: str = "WebInspector"
@@ -76,6 +80,22 @@ pub struct Entry {
     /// request from its cache; absent when it did not.
     @std.Json(rename: "_fromCache")
     pub from_cache: Option<str> = .None,
+
+    /// Chrome extension: DevTools resource type ("document", "script", ...).
+    @std.Json(rename: "_resourceType")
+    pub resource_type: Option<std.json.Value> = .None,
+
+    /// Chrome extension: fetch priority ("VeryHigh" ... "VeryLow").
+    @std.Json(rename: "_priority")
+    pub priority: Option<std.json.Value> = .None,
+
+    /// Chrome extension: what started the request. Only its "type" is read;
+    /// its URL and stack are never used.
+    @std.Json(rename: "_initiator")
+    pub initiator: Option<std.json.Value> = .None,
+
+    /// HAR 1.2: id of the TCP/IP connection (Chrome writes a number as text).
+    pub connection: Option<std.json.Value> = .None,
 }
 
 /// Request phases in milliseconds; -1 when a phase does not apply or is
@@ -95,6 +115,12 @@ pub struct Timings {
 pub struct Request {
     pub method: str,
     pub url: str,
+
+    @std.Json(rename: "headersSize")
+    pub headers_size: Option<std.json.Value> = .None,
+
+    @std.Json(rename: "bodySize")
+    pub body_size: Option<std.json.Value> = .None,
 }
 
 @derive(std.Json)
@@ -115,6 +141,16 @@ pub struct Response {
     /// Chrome extension: true when a service worker produced the response.
     @std.Json(rename: "_fetchedViaServiceWorker")
     pub fetched_via_service_worker: bool = false,
+
+    @std.Json(rename: "httpVersion")
+    pub http_version: Option<std.json.Value> = .None,
+
+    /// Name/value objects. Read values only through an allowlist.
+    pub headers: Option<std.json.Value> = .None,
+
+    /// Chrome extension: the network error, such as "net::ERR_ABORTED".
+    @std.Json(rename: "_error")
+    pub error: Option<std.json.Value> = .None,
 }
 
 @derive(std.Json)

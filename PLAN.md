@@ -258,6 +258,42 @@ The redaction policy for showing where a request went
   such as `kdb3aqt`) and readable slugs (`/users/alice`) are not masked.
   File names with content hashes stay readable on purpose.
 
+**Request details**
+
+The inspector's details pane (`analysis.RequestDetail`, built with each
+`RequestInfo`; tests in `detail_tests.blood`):
+- Request facts: protocol (`httpVersion`), Chrome's `_resourceType` and
+  `_priority`, and the initiator's `type` only. The initiator's URL and
+  stack are never read.
+- Timing: the six phases with their share of the phase total, TLS shown
+  inside connect, start after the first request and after the page began,
+  and how long before or after onLoad the request finished.
+- Size: transferred, response headers and body, decoded, request headers
+  and body, and the compression ratio (decoded / body bytes) when a
+  Content-Encoding is sent. A network-served HTML, CSS, JavaScript or JSON
+  body of 1 KiB or more without Content-Encoding is flagged as uncompressed.
+- Cache: origin, then values of an allowlist of headers only:
+  `Cache-Control`, `Age`, `Vary`, `Content-Encoding` and one CDN verdict
+  header (`cf-cache-status`, `x-cache`, `x-cache-status`, `x-vercel-cache`,
+  `cdn-cache-status`, `x-proxy-cache`). `ETag`, `Last-Modified` and
+  `Expires` are shown as present or not, never their values. No other
+  header is read; headers with ids or hosts (`cf-ray`, `x-amz-*`,
+  `x-served-by`, cookies) are deliberately left off the list.
+- Allowlisted values keep printable ASCII only, are capped at 120 bytes and
+  are still drawn as untrusted. `_error` is shown only when it is a Chrome
+  `net::ERR_*` code, else as "failed".
+- Connection: new when a connect phase is recorded; reused for a Chrome
+  export without one; not used for memory, disk or service worker
+  responses. "Shared with" counts other entries with the same HAR
+  `connection` id.
+- Findings: failure, slow, oversized and uncompressed flags with the report
+  thresholds, and other GETs of the same exact URL by entry number.
+- The new HAR fields are typed `Option<std.json.Value>` and read through
+  `har/loose.blood`, so an unexpected value blanks one detail instead of
+  rejecting the file.
+- Known gaps: no initial-vs-final priority (the captures have no
+  `_initialPriority`), and HAR `content.compression` is not read.
+
 **Display**
 - Table widths are computed from unstyled text, and ANSI codes are applied
   after padding. A left-aligned last column is not padded, so lines have no
@@ -273,7 +309,8 @@ Mark items done here when they land.
 
 - Typed HAR parsing of the fields Harpeek needs
 - Inspector steps 1-2: `harpeek inspect` with header, tabs, key hints, view
-  switching, the Overview view, and the Requests list with details
+  switching, the Overview view, and the Requests list with a summary line
+  and a details pane (see "Request details" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -315,7 +352,7 @@ Layout for `harpeek inspect <file.har>`:
 >_ harpeek                                                    capture.har
  Overview   Requests   Waterfall   Issues
  ...view content...
- Tab next view  Shift+Tab previous  1-4 jump  q quit
+ Tab/Shift+Tab views  1-4 jump  ...view keys...  q quit
 ```
 
 Layout for `harpeek compare <before> <after> --interactive`:
@@ -342,8 +379,19 @@ Rules:
   method, status, type, origin, page, start offset, duration, sizes and
   phases), using the same rules as the report, plus the redacted path; it
   has no URL field.
-- The Path column takes the width left over; below 110 columns the Decoded
-  column moves to the details panel only.
+- The Path column takes the width left over and keeps at least 14 cells;
+  the other columns join in priority order (duration, transferred, type,
+  origin, decoded) while they fit the list's width.
+- A one-line summary under the list shows what the columns leave out
+  (protocol, priority, TTFB, connection, CDN verdict, flags).
+- Enter opens the details pane: beside the list from 100 columns (up to
+  60 cells, 45% of the width), over it below that. ↑/↓ keep moving the
+  selection and the pane follows; PgUp/PgDn scroll the pane; Esc or q close
+  it before they quit. The pane stays open across view switches, and its
+  scroll position is kept while the selection moves, clamped when drawn.
+- The pane is built as lines of styled spans (`inspect/detail.blood`) and
+  draws a slice of them, so its scroll range is exact and its content is
+  tested as text.
 - File names are shown as base names only, never full local paths, and all
   capture-derived text goes through `text_untrusted`.
 - The same privacy rules as text output apply: requests are identified by
@@ -359,10 +407,11 @@ Steps, each a separate commit:
    and 1-4 to switch views, q/Esc/Ctrl-C to quit. Overview shows request,
    latency, transfer, page and cache summaries. Other views are labeled
    placeholders.
-2. **Requests view.** *(done)* A scrollable list of every entry (#, method, status,
-   type, origin, decoded, transferred, duration) with ↑/↓, j/k, PgUp/PgDn,
-   Home/End, and a detail panel for the selected request (phases, cache
-   origin, sizes, page).
+2. **Requests view.** *(done)* A scrollable list of every entry (#, method, path,
+   status, type, origin, decoded, transferred, duration) with ↑/↓, j/k,
+   PgUp/PgDn, Home/End, a one-line summary, and an Enter details pane
+   (request facts, timing bar and phases, sizes and compression, cache
+   headers, connection, findings).
 3. **Waterfall view.** One bar per request on the request-window time axis,
    scaled to the terminal width, shaded by phase (blocked, wait, receive),
    with onContentLoad and onLoad markers; scrolls with the selection.
@@ -492,6 +541,11 @@ Lessons learned in this codebase:
   `on_event`; its `draw` callback gets `mut S`, so record `v.height()` there
   if key handling needs the size. `tui.kit.table_row` makes rows
   focusable, which captures Tab; draw rows with `v.row_keyed` instead.
+- `std.json` rejects a whole document when one field has the wrong type,
+  even with a default; `null` is accepted only by `Option`. Fields read
+  only for display are `Option<std.json.Value>`.
+- Text in a `v.row` shrinks to fit, earlier items included: give labels a
+  `.fixed` width and the last item `.Fill` so only the value is cut.
 - Frames are sent as deltas, so scraping raw pty output misses unchanged
   text; to check a real run, drive it in `tmux` and read `capture-pane`.
 - `tui.run` returns `ENOTTY` (25) without a terminal; `tui.TestApp` draws

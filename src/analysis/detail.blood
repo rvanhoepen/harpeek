@@ -1,0 +1,368 @@
+namespace harpeek.analysis
+
+// Request details for the inspector's details pane. See PLAN.md "Request
+// details" for what is shown and why the rest is left out.
+//
+// Header values are read only through the allowlist in CacheHeaders and
+// `encoding`; every other header is never read. Values are reduced to
+// printable ASCII and capped (header_text), and are still drawn as
+// untrusted text.
+
+/// Longest header value kept, in bytes, before "...".
+pub const HEADER_TEXT_LIMIT: u64 = 120
+
+/// Smallest body worth flagging when a text resource arrives uncompressed.
+pub const UNCOMPRESSED_FLAG_BYTES: u64 = 1024
+
+/// CDN headers whose value is a cache verdict such as "HIT" or "MISS".
+/// Headers that carry ids or host names (cf-ray, x-served-by, x-amz-*) are
+/// not on the list.
+pub fn cdn_cache_headers() -> Vec<str> {
+    ["cf-cache-status", "x-cache", "x-cache-status", "x-vercel-cache", "cdn-cache-status", "x-proxy-cache"]
+}
+
+/// Whether the request needed a connection and opened one.
+@derive(Copy, Eq)
+pub enum ConnectionUse {
+    /// connect time recorded: a new connection was set up.
+    New,
+    /// A Chrome export with no connect phase: an existing connection.
+    Reused,
+    /// Served from a cache or service worker without the network.
+    NotUsed,
+    Unknown,
+}
+
+/// Cache-related response headers, from the allowlist only.
+pub struct CacheHeaders {
+    pub cache_control: str = "",
+    /// Age in seconds, when present and numeric.
+    pub age_seconds: Option<u64> = .None,
+    pub vary: str = "",
+    /// The CDN's verdict and the header it came from, both "" when absent.
+    pub cdn_status: str = "",
+    pub cdn_header: str = "",
+    pub has_etag: bool = false,
+    pub has_last_modified: bool = false,
+    pub has_expires: bool = false,
+}
+
+pub struct RequestDetail {
+    /// Response httpVersion such as "h3" or "http/2.0"; "" when unknown.
+    pub protocol: str = "",
+    /// Chrome's resource type ("document", "script", "xhr", ...); "" when absent.
+    pub resource_type: str = "",
+    /// Chrome's fetch priority ("VeryHigh" ... "VeryLow"); "" when absent.
+    pub priority: str = "",
+    /// What started it ("parser", "script", "other", ...); never its URL.
+    pub initiator: str = "",
+    /// MIME type without parameters.
+    pub mime: str = "",
+    pub connection: ConnectionUse = .Unknown,
+    /// Other requests on the same connection id, when ids are recorded.
+    pub connection_shared: Option<u64> = .None,
+    pub request_header_bytes: Option<u64> = .None,
+    pub request_body_bytes: Option<u64> = .None,
+    pub response_header_bytes: Option<u64> = .None,
+    /// Body bytes as received, before decoding.
+    pub response_body_bytes: Option<u64> = .None,
+    /// Content-Encoding such as "br" or "gzip"; "" when absent.
+    pub encoding: str = "",
+    /// A text resource of UNCOMPRESSED_FLAG_BYTES or more sent over the
+    /// network without Content-Encoding.
+    pub uncompressed_text: bool = false,
+    pub cache: CacheHeaders = CacheHeaders {},
+    /// Chrome network error code such as "net::ERR_ABORTED"; "" when none.
+    pub error: str = "",
+    /// Start and end relative to the page's startedDateTime, in ms.
+    pub page_start_ms: Option<f64> = .None,
+    pub page_end_ms: Option<f64> = .None,
+    /// The page's onContentLoad and onLoad, in ms from the page start.
+    pub page_content_load_ms: Option<f64> = .None,
+    pub page_load_ms: Option<f64> = .None,
+    /// Other GETs of the exact same URL, by entry number (the URL stays out).
+    pub same_url: Vec<u64> = [],
+    pub slow: bool = false,
+    pub oversized: bool = false,
+}
+
+/// Capture-wide lookups the details need: repeats and connection sharing.
+pub struct DetailIndex {
+    /// Entry numbers of every GET of each URL, in file order.
+    same_url: Vec<Vec<u64>>,
+    /// Index into same_url for each entry, if it was a GET with a URL.
+    group: Vec<Option<u64>>,
+    /// Number of entries on each connection id.
+    per_connection: Map<i64, u64>,
+}
+
+pub fn DetailIndex.from_capture(capture: harpeek.har.Capture) -> DetailIndex {
+    let group_of: Map<str, u64> = Map.new()
+    let same_url: Vec<Vec<u64>> = []
+    let group: Vec<Option<u64>> = []
+    let per_connection: Map<i64, u64> = Map.new()
+    let entries = capture.log.entries
+
+    for i in 0..entries.len() {
+        let entry = entries[i]
+
+        if entry.request.method == "GET" && !entry.request.url.is_empty() {
+            if group_of.lookup(entry.request.url) is .Some(index) {
+                same_url[index].push(i + 1)
+                group.push(.Some(index))
+            } else {
+                group_of.insert(entry.request.url.clone(), same_url.len())
+                group.push(.Some(same_url.len()))
+                same_url.push([i + 1])
+            }
+        } else {
+            group.push(.None)
+        }
+
+        if harpeek.har.integer_of(entry.connection) is .Some(id) {
+            per_connection.insert(id, (per_connection.lookup(id) ?? 0) + 1)
+        }
+    }
+
+    DetailIndex { same_url, group, per_connection }
+}
+
+pub fn RequestDetail.of(
+    capture: harpeek.har.Capture,
+    index: DetailIndex,
+    i: u64,
+    o: Origin,
+    options: Options,
+) -> RequestDetail {
+    let entry = capture.log.entries[i]
+    let response = entry.response
+    let headers = response.headers
+    let mime = media_type(entry)
+    let kind = resource_type(mime)
+    let encoding = header_text(harpeek.har.header(headers, "content-encoding") ?? "")
+    let body = non_negative(response.body_size)
+    let decoded = decoded_size(entry)
+
+    let same_url: Vec<u64> = []
+
+    if index.group[i] is .Some(g) {
+        for number in index.same_url[g] {
+            if number != i + 1 {
+                same_url.push(number)
+            }
+        }
+    }
+
+    let connection_shared: Option<u64> = if harpeek.har.integer_of(entry.connection) is .Some(id) {
+        .Some((index.per_connection.lookup(id) ?? 1) - 1)
+    } else {
+        .None
+    }
+
+    let detail = RequestDetail {
+        protocol: header_text(harpeek.har.text_of(response.http_version)),
+        resource_type: header_text(harpeek.har.text_of(entry.resource_type)),
+        priority: header_text(harpeek.har.text_of(entry.priority)),
+        initiator: header_text(harpeek.har.member_text(entry.initiator, "type")),
+        mime: header_text(mime),
+        connection: connection_use(entry, o, capture.is_chrome_export()),
+        connection_shared,
+        request_header_bytes: non_negative_value(entry.request.headers_size),
+        request_body_bytes: non_negative_value(entry.request.body_size),
+        response_header_bytes: non_negative(response.headers_size),
+        response_body_bytes: body,
+        encoding: encoding.clone(),
+        uncompressed_text: o is .Network && encoding.is_empty() && is_text_kind(kind) &&
+            (body ?? 0) >= UNCOMPRESSED_FLAG_BYTES,
+        cache: cache_headers(headers),
+        error: network_error(harpeek.har.text_of(response.error)),
+        same_url,
+        slow: entry.time >= options.slow_request_ms,
+        oversized: (decoded ?? 0) >= options.oversized_bytes,
+    }
+
+    page_times(mut detail, capture, entry)
+    detail
+}
+
+/// Keeps printable ASCII only and caps the length, so an allowlisted
+/// header can never smuggle control sequences or flood the pane.
+pub fn header_text(value: str) -> str {
+    let out = ""
+    let kept: u64 = 0
+    let bytes: [u8] = value
+
+    for b in bytes {
+        if b >= 0x20 && b < 0x7f {
+            if kept == HEADER_TEXT_LIMIT {
+                out.push("...")
+                return out
+            }
+
+            out.push_byte(b)
+            kept += 1
+        }
+    }
+
+    out.trim().clone()
+}
+
+priv fn cache_headers(headers: Option<std.json.Value>) -> CacheHeaders {
+    let cache = CacheHeaders {
+        cache_control: header_text(joined(harpeek.har.header_values(headers, "cache-control"))),
+        vary: header_text(joined(harpeek.har.header_values(headers, "vary"))),
+        has_etag: harpeek.har.header(headers, "etag").is_some(),
+        has_last_modified: harpeek.har.header(headers, "last-modified").is_some(),
+        has_expires: harpeek.har.header(headers, "expires").is_some(),
+    }
+
+    if harpeek.har.header(headers, "age") is .Some(age) {
+        cache.age_seconds = try {
+            .Some(std.num.parse_u64(age.trim())?)
+        } catch {
+            std.Malformed { .. } => .None,
+            std.Overflow { .. } => .None,
+        }
+    }
+
+    for name in cdn_cache_headers() {
+        if harpeek.har.header(headers, name) is .Some(value) {
+            cache.cdn_status = header_text(value)
+            cache.cdn_header = name.clone()
+            return cache
+        }
+    }
+
+    cache
+}
+
+priv fn connection_use(entry: harpeek.har.Entry, o: Origin, chrome: bool) -> ConnectionUse {
+    match o {
+        .MemoryCache | .DiskCache | .ServiceWorker => return .NotUsed,
+        _ => {},
+    }
+
+    if entry.timings.connect >= 0.0 {
+        .New
+    } else if chrome && entry.response.status > 0 {
+        .Reused
+    } else {
+        .Unknown
+    }
+}
+
+/// Only Chrome's own error codes are shown; any other text is replaced,
+/// since an exporter could put a URL or message there.
+priv fn network_error(text: str) -> str {
+    let prefix = "net::ERR_"
+
+    if text.is_empty() {
+        return ""
+    }
+
+    if !text.starts_with(prefix) || text.len() > 64 {
+        return "failed"
+    }
+
+    let bytes: [u8] = text
+
+    for i in prefix.len()..bytes.len() {
+        let b = bytes[i]
+
+        if !((b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_') {
+            return "failed"
+        }
+    }
+
+    text.clone()
+}
+
+priv fn page_times(mut detail: RequestDetail, capture: harpeek.har.Capture, entry: harpeek.har.Entry) {
+    let .Some(id) = entry.pageref else {
+        return
+    }
+
+    for page in capture.log.pages {
+        if page.id == id {
+            detail.page_content_load_ms = event_ms(page.page_timings.on_content_load)
+            detail.page_load_ms = event_ms(page.page_timings.on_load)
+
+            if parse_ns(page.started_date_time) is .Some(page_ns) {
+                if parse_ns(entry.started_date_time) is .Some(ns) {
+                    let start = (ns - page_ns).to_f64() / 1000000.0
+
+                    detail.page_start_ms = .Some(start)
+
+                    if entry.time >= 0.0 {
+                        detail.page_end_ms = .Some(start + entry.time)
+                    }
+                }
+            }
+
+            return
+        }
+    }
+}
+
+priv fn event_ms(ms: f64) -> Option<f64> {
+    if ms >= 0.0 {
+        .Some(ms)
+    } else {
+        .None
+    }
+}
+
+priv fn parse_ns(text: str) -> Option<i64> {
+    try {
+        .Some(std.time.parse_rfc3339(text)?.ns)
+    } catch {
+        std.Malformed { .. } => .None,
+    }
+}
+
+priv fn media_type(entry: harpeek.har.Entry) -> str {
+    let .Some(content) = entry.response.content else {
+        return ""
+    }
+
+    for part in content.mime_type.split(";") {
+        return part.trim().clone()
+    }
+
+    ""
+}
+
+/// Repeated headers combine as a comma-separated list (RFC 9110 5.3).
+priv fn joined(values: Vec<str>) -> str {
+    let out = ""
+
+    for i in 0..values.len() {
+        if i > 0 {
+            out.push(", ")
+        }
+
+        out.push(values[i])
+    }
+
+    out
+}
+
+priv fn is_text_kind(kind: str) -> bool {
+    kind == "HTML" || kind == "CSS" || kind == "JavaScript" || kind == "JSON"
+}
+
+priv fn non_negative(value: i64) -> Option<u64> {
+    if value >= 0 {
+        .Some(value.to_u64())
+    } else {
+        .None
+    }
+}
+
+priv fn non_negative_value(value: Option<std.json.Value>) -> Option<u64> {
+    if harpeek.har.integer_of(value) is .Some(n) {
+        non_negative(n)
+    } else {
+        .None
+    }
+}
