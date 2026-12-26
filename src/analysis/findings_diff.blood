@@ -1,0 +1,120 @@
+namespace harpeek.analysis
+
+// Findings of two captures, paired: new in the after capture, resolved
+// (only before), or persisting. Findings about one URL (a waterfall, a
+// repeated or large resource, a large uncompressed one) pair by kind and
+// the endpoint of their first request; the others by kind and title.
+
+@derive(Copy, Eq)
+pub enum DiffStatus {
+    New,
+    Persisting,
+    Resolved,
+}
+
+pub fn DiffStatus.label(s: DiffStatus) -> str {
+    match s {
+        .New => "New",
+        .Persisting => "Persisting",
+        .Resolved => "Resolved",
+    }
+}
+
+priv fn DiffStatus.rank(s: DiffStatus) -> u64 {
+    match s {
+        .New => 0,
+        .Persisting => 1,
+        .Resolved => 2,
+    }
+}
+
+pub struct FindingDiff {
+    pub status: DiffStatus,
+    pub before: Option<Finding> = .None,
+    pub after: Option<Finding> = .None,
+}
+
+/// The after finding, else the before one.
+pub fn FindingDiff.current(d: FindingDiff) -> Finding {
+    if d.after is .Some(f) {
+        f.clone()
+    } else if d.before is .Some(f) {
+        f.clone()
+    } else {
+        Finding { kind: .CacheUnrecorded, impact: .Low, title: "", description: "", recommendation: "" }
+    }
+}
+
+priv fn per_endpoint(f: Finding) -> bool {
+    f.kind == .ApiWaterfall || f.kind == .Redundant || f.kind == .RepeatedCached || f.kind == .LargeResource ||
+        (f.kind == .Uncompressed && f.requests.len() == 1 && f.impact != .Low)
+}
+
+priv fn same_finding(a: Finding, a_report: Report, b: Finding, b_report: Report) -> bool {
+    if a.kind != b.kind {
+        return false
+    }
+
+    if !per_endpoint(a) || !per_endpoint(b) {
+        return a.title == b.title && !per_endpoint(a) && !per_endpoint(b)
+    }
+
+    let ka = a_report.requests[a.requests[0]].endpoint
+    let kb = b_report.requests[b.requests[0]].endpoint
+
+    ka == kb
+}
+
+/// New findings first, then persisting, then resolved; within each, the
+/// current impact, then the current ranking.
+pub fn FindingDiff.all(before: Report, after: Report) -> Vec<FindingDiff> {
+    let old = Finding.all(before)
+    let now = Finding.all(after)
+    let matched: Vec<bool> = [false for _ in 0..old.len()]
+    let out: Vec<FindingDiff> = []
+
+    for f in now {
+        let partner: Option<u64> = .None
+
+        for k in 0..old.len() {
+            if partner.is_none() && !matched[k] && same_finding(old[k], before, f, after) {
+                partner = .Some(k)
+            }
+        }
+
+        if partner is .Some(k) {
+            matched[k] = true
+            out.push(FindingDiff { status: .Persisting, before: .Some(old[k].clone()), after: .Some(f.clone()) })
+        } else {
+            out.push(FindingDiff { status: .New, after: .Some(f.clone()) })
+        }
+    }
+
+    for k in 0..old.len() {
+        if !matched[k] {
+            out.push(FindingDiff { status: .Resolved, before: .Some(old[k].clone()) })
+        }
+    }
+
+    // Stable: each side's own ranking is kept within an impact.
+    out.sort_by { a, b =>
+        let ia = impact_rank(a.current().impact)
+        let ib = impact_rank(b.current().impact)
+
+        if a.status.rank() != b.status.rank() {
+            a.status.rank().cmp(b.status.rank())
+        } else {
+            ia.cmp(ib)
+        }
+    }
+
+    out
+}
+
+priv fn impact_rank(i: Impact) -> u64 {
+    match i {
+        .High => 0,
+        .Medium => 1,
+        .Low => 2,
+    }
+}

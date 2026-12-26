@@ -1,0 +1,182 @@
+namespace harpeek.inspect
+
+// The compare Resources view: transfer and decoded bytes by resource type
+// on both sides, then the largest resources matched by endpoint. It
+// scrolls when it does not fit.
+
+priv const RES_TYPE: u16 = 11
+priv const RES_COUNT: u16 = 9
+priv const RES_VALUE: u16 = 12
+priv const RES_CHANGE: u16 = 9
+priv const RES_METHOD: u16 = 8
+// Largest resources listed.
+priv const RES_LARGEST: u64 = 10
+
+/// Endpoint indices with a decoded size, largest on either side first.
+priv fn largest_endpoints(endpoints: Vec<harpeek.analysis.EndpointDiff>) -> Vec<u64> {
+    let picked: Vec<u64> = []
+
+    for i in 0..endpoints.len() {
+        if biggest(endpoints[i]) > 0 {
+            picked.push(i)
+        }
+    }
+
+    picked.sort_by { a, b =>
+        let sa = biggest(endpoints[a])
+        let sb = biggest(endpoints[b])
+
+        if sa != sb { sb.cmp(sa) } else { a.cmp(b) }
+    }
+
+    [picked[k] for k in 0..std.num.min(picked.len(), RES_LARGEST)]
+}
+
+priv fn biggest(d: harpeek.analysis.EndpointDiff) -> u64 {
+    std.num.max(d.before.largest_decoded ?? 0, d.after.largest_decoded ?? 0)
+}
+
+/// The change between two byte counts, toned like the metrics.
+priv fn bytes_change(before: u64, after: u64) -> Span {
+    let text = match harpeek.analysis.percent_change(before.to_f64(), after.to_f64()) {
+        .Some(p) => harpeek.fmt.percent(p),
+        .None => "new",
+    }
+    let tone: Tone = if before == 0 && after > 0 { .Warn } else { change_tone(before.to_f64(), after.to_f64()) }
+
+    right(text, RES_CHANGE, tone)
+}
+
+priv fn size_text(bytes: Option<u64>) -> str {
+    if bytes is .Some(b) { harpeek.fmt.bytes(b) } else { "-" }
+}
+
+priv fn type_line(kind: str, t: harpeek.analysis.TypeDiff, tone: Tone) -> Line {
+    Line {
+        spans: [
+            Span { text: kind.clone(), tone, width: RES_TYPE },
+            right(count_change(t.before_count, t.after_count), RES_COUNT),
+            right(harpeek.fmt.bytes(t.before_transferred), RES_VALUE),
+            right(harpeek.fmt.bytes(t.after_transferred), RES_VALUE),
+            bytes_change(t.before_transferred, t.after_transferred),
+            right(harpeek.fmt.bytes(t.before_decoded), RES_VALUE),
+            right(harpeek.fmt.bytes(t.after_decoded), RES_VALUE),
+        ],
+    }
+}
+
+priv fn resource_lines(s: CompareState) -> Vec<Line> {
+    let lines: Vec<Line> = [
+        toned("Resource types", .Heading),
+        Line {
+            spans: [
+                Span { text: "", width: RES_TYPE + RES_COUNT },
+                Span { text: harpeek.fmt.pad_left("Transferred", RES_VALUE.to_u64()), tone: .Quiet, width: RES_VALUE * 2 + RES_CHANGE },
+                Span { text: harpeek.fmt.pad_left("Decoded", RES_VALUE.to_u64()), tone: .Quiet, width: RES_VALUE * 2 },
+            ],
+        },
+        Line {
+            spans: [
+                Span { text: "Type", tone: .Quiet, width: RES_TYPE },
+                right("Requests", RES_COUNT, .Quiet),
+                right("Before", RES_VALUE, .Quiet),
+                right("After", RES_VALUE, .Quiet),
+                right("Change", RES_CHANGE, .Quiet),
+                right("Before", RES_VALUE, .Quiet),
+                right("After", RES_VALUE, .Quiet),
+            ],
+        },
+    ]
+    let total = harpeek.analysis.TypeDiff { kind: "Total" }
+
+    for t in s.types {
+        lines.push(type_line(t.kind, t, .Text))
+        total.before_count += t.before_count
+        total.after_count += t.after_count
+        total.before_transferred += t.before_transferred
+        total.after_transferred += t.after_transferred
+        total.before_decoded += t.before_decoded
+        total.after_decoded += t.after_decoded
+    }
+
+    lines.push(type_line("Total", total, .Heading))
+    lines.push(toned("Transferred counts known sizes only.", .Quiet))
+    lines.push(blank())
+    lines.push(toned("Largest resources (decoded size)", .Heading))
+
+    if s.largest.is_empty() {
+        lines.push(toned("No decoded sizes recorded.", .Quiet))
+        return lines
+    }
+
+    lines.push(Line {
+        spans: [
+            Span { text: "Method", tone: .Quiet, width: RES_METHOD },
+            Span { text: "Endpoint", tone: .Quiet, fill: true },
+            Span { text: "Type", tone: .Quiet, width: RES_TYPE },
+            right("Before", RES_VALUE, .Quiet),
+            right("After", RES_VALUE, .Quiet),
+            right("Change", RES_CHANGE, .Quiet),
+        ],
+    })
+
+    for i in s.largest {
+        let d = s.endpoints[i]
+        let change = match (d.before.largest_decoded, d.after.largest_decoded) {
+            (.Some(b), .Some(a)) => bytes_change(b, a),
+            (.None, .Some(_)) => right("new", RES_CHANGE, .Warn),
+            _ => right("gone", RES_CHANGE, .Quiet),
+        }
+
+        lines.push(Line {
+            spans: [
+                Span { text: d.method.clone(), untrusted: true, width: RES_METHOD },
+                Span { text: endpoint_label(d), untrusted: true, fill: true },
+                Span { text: " ", width: 1 },
+                Span { text: d.kind.clone(), width: RES_TYPE - 1 },
+                right(size_text(d.before.largest_decoded), RES_VALUE),
+                right(size_text(d.after.largest_decoded), RES_VALUE),
+                change,
+            ],
+        })
+    }
+
+    lines
+}
+
+priv fn resources_max_scroll(s: CompareState, screen_rows: u16) -> u64 {
+    let n = resource_lines(s).len()
+    let window = compare_content_rows(screen_rows)
+
+    if n > window { n - window } else { 0 }
+}
+
+priv fn resources_view(s: CompareState, mut v: tui.View<Msg>) {
+    let lines = resource_lines(s)
+    let window = compare_content_rows(v.height())
+    let first = std.num.min(s.resources_scroll, resources_max_scroll(s, v.height()))
+    let end = std.num.min(first + window, lines.len())
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        for k in first..end {
+            draw_line(lines[k], mut v)
+        }
+    }
+}
+
+priv fn resources_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
+    let max = resources_max_scroll(s, s.screen_rows)
+
+    if max == 0 {
+        return .None
+    }
+
+    if scroll_by_key(ev, s.resources_scroll, max, compare_content_rows(s.screen_rows)) is .Some(next) {
+        let changed = next != std.num.min(s.resources_scroll, max)
+
+        s.resources_scroll = next
+        return if changed { .Redraw } else { .None }
+    }
+
+    .None
+}

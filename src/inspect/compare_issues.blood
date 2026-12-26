@@ -1,0 +1,187 @@
+namespace harpeek.inspect
+
+// The compare Issues view: findings of both captures paired as new,
+// persisting or resolved (analysis.FindingDiff), with what was at stake on
+// each side. A panel shows the selected one's descriptions, the
+// recommendation and the requests on each side; entry numbers belong to
+// their own capture.
+
+priv const DIFF_STATUS: u16 = 11
+priv const DIFF_IMPACT: u16 = 8
+priv const DIFF_COST: u16 = 10
+priv const MIN_DIFF_ROWS: u64 = 3
+
+priv fn diff_status_tone(status: harpeek.analysis.DiffStatus) -> Tone {
+    match status {
+        .New => .Warn,
+        .Persisting => .Text,
+        .Resolved => .Good,
+    }
+}
+
+priv fn side_cost(f: Option<harpeek.analysis.Finding>) -> str {
+    if f is .Some(x) {
+        let text = cost_text(x)
+
+        if text.is_empty() { "yes" } else { text }
+    } else {
+        "-"
+    }
+}
+
+priv fn diff_line(d: harpeek.analysis.FindingDiff) -> Line {
+    let f = d.current()
+
+    Line {
+        spans: [
+            Span { text: d.status.label(), tone: diff_status_tone(d.status), width: DIFF_STATUS },
+            Span { text: f.impact.label(), tone: impact_tone(f.impact), width: DIFF_IMPACT },
+            Span { text: f.title.clone(), fill: true },
+            right(side_cost(d.before), DIFF_COST, .Quiet),
+            right(side_cost(d.after), DIFF_COST),
+        ],
+    }
+}
+
+priv fn diffs_header() -> Line {
+    Line {
+        spans: [
+            Span { text: "Status", tone: .Quiet, width: DIFF_STATUS },
+            Span { text: "Impact", tone: .Quiet, width: DIFF_IMPACT },
+            Span { text: "Finding", tone: .Quiet, fill: true },
+            right("Before", DIFF_COST, .Quiet),
+            right("After", DIFF_COST, .Quiet),
+        ],
+    }
+}
+
+/// "Persisting · Medium → High impact · High confidence".
+priv fn diff_title(d: harpeek.analysis.FindingDiff) -> str {
+    let f = d.current()
+    let impact = if d.before is .Some(b) && d.after.is_some() && b.impact != f.impact {
+        "${b.impact.label()} → ${f.impact.label()} impact"
+    } else {
+        "${f.impact.label()} impact"
+    }
+
+    "${d.status.label()} · $impact · ${f.confidence.label()} confidence · ${f.title}"
+}
+
+/// The panel text, wrapped to `width`.
+priv fn diff_panel_lines(d: harpeek.analysis.FindingDiff, width: u64) -> Vec<Line> {
+    let lines: Vec<Line> = []
+    if d.after is .Some(a) {
+        push_wrapped(mut lines, "After: ${a.description}", width, .Text)
+    }
+
+    if d.before is .Some(b) {
+        push_wrapped(mut lines, "Before: ${b.description}", width, if d.after.is_some() { .Quiet } else { .Text })
+    }
+
+    let f = d.current()
+
+    if d.status != .Resolved {
+        push_wrapped(mut lines, "Recommendation: ${f.recommendation}", width, .Text)
+    }
+
+    let parts: Vec<str> = []
+
+    if d.before is .Some(b) && !b.requests.is_empty() {
+        parts.push("before ${entry_numbers(b.requests)}")
+    }
+
+    if d.after is .Some(a) && !a.requests.is_empty() {
+        parts.push("after ${entry_numbers(a.requests)}")
+    }
+
+    if !parts.is_empty() {
+        let text = "Requests: ${parts[0]}"
+
+        if parts.len() > 1 {
+            text.push(" · ${parts[1]}")
+        }
+
+        push_wrapped(mut lines, text, width, .Quiet)
+    }
+
+    lines
+}
+
+priv fn push_wrapped(mut lines: Vec<Line>, text: str, width: u64, tone: Tone) {
+    for t in wrap_words(text, width) {
+        lines.push(toned(t, tone))
+    }
+}
+
+priv fn panel_width(cols: u16) -> u64 {
+    let content = content_cols(cols)
+
+    if content > PANEL_INSET * 2 { content - PANEL_INSET * 2 + 2 } else { 1 }
+}
+
+/// Rows of the panel's body: the tallest finding's, so the list keeps its
+/// height while the selection moves, cut to leave the list some rows.
+priv fn diff_panel_rows(s: CompareState, cols: u16, screen_rows: u16) -> u64 {
+    let tallest: u64 = 1
+
+    for d in s.finding_diffs {
+        tallest = std.num.max(tallest, diff_panel_lines(d, panel_width(cols)).len())
+    }
+
+    let content = compare_content_rows(screen_rows)
+    // Column titles, the gap and the panel's title and rule.
+    let room = if content > MIN_DIFF_ROWS + 4 { content - MIN_DIFF_ROWS - 4 } else { 1 }
+
+    std.num.min(tallest, room)
+}
+
+priv fn diff_rows(s: CompareState, cols: u16, screen_rows: u16) -> u64 {
+    let content = compare_content_rows(screen_rows)
+    let used = diff_panel_rows(s, cols, screen_rows) + 4
+
+    if content > used { content - used } else { 1 }
+}
+
+priv fn diffs_view(s: CompareState, mut v: tui.View<Msg>) {
+    let n = s.finding_diffs.len()
+
+    if n == 0 {
+        v.text("No findings in either capture.")
+        return
+    }
+
+    let cols = v.width()
+    let rows = diff_rows(s, cols, v.height())
+    let body = diff_panel_rows(s, cols, v.height())
+    let st = s.issues_table
+
+    st.clamp(n, rows)
+
+    let (first, end) = st.visible_bounds(n, rows)
+    let selected_bg = v.theme().selected
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        draw_line(diffs_header(), mut v)
+
+        for i in first..end {
+            let line = diff_line(s.finding_diffs[i])
+            let background = if i == st.selected { selected_bg } else { tui.Color {} }
+
+            v.indexed(i) { mut v =>
+                v.row_keyed("diff", width: .Fill, height: .fixed(1), background: background) { mut v =>
+                    draw_spans(line, mut v)
+                }
+                v.on_click(.SelectFinding { index: i })
+            }
+        }
+    }
+
+    let d = s.finding_diffs[st.selected]
+    let lines = diff_panel_lines(d, panel_width(cols))
+
+    tui.kit.panel(mut v, "diff", diff_title(d), .{ width: .Fill, height: .fixed((body + 2).to_u16()) }) { mut v =>
+        for k in 0..std.num.min(lines.len(), body) {
+            draw_line(lines[k], mut v)
+        }
+    }
+}

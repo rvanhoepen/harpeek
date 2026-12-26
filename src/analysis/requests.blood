@@ -25,6 +25,9 @@ pub struct RequestInfo {
     pub timings: harpeek.har.Timings,
     /// Everything the details pane adds.
     pub detail: RequestDetail,
+    /// Opaque key for matching requests across captures (see
+    /// endpoints.blood); never shown.
+    pub endpoint: u64 = 0,
 }
 
 pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<RequestInfo> {
@@ -58,6 +61,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<Re
             transferred_bytes: transferred_size(entry.response),
             timings: entry.timings,
             detail: RequestDetail.of(capture, index, i, o, options),
+            endpoint: endpoint_key(entry.request.method, entry.request.url),
         })
     }
 

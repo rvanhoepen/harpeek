@@ -160,8 +160,22 @@ Overview, Endpoints, Waterfall, Resources and Issues. The Overview shows
 the comparison metrics (green when lower, red when higher) beside the
 cache mix, with the cache warning on top when it applies; on smaller
 terminals the sections stack and ↑/↓, PgUp/PgDn and Home/End scroll them.
-The other four views are coming next. Like `inspect`, it needs an
-interactive terminal; plain `compare` is the text version.
+The other views:
+
+- **Endpoints:** every endpoint (method and redacted path, matched across
+  the captures with IDs and queries ignored) with request counts, median
+  durations and the change, largest change in total time first. The lines
+  below name the selected endpoint's requests on each side.
+- **Resources:** transfer and decoded size by resource type on both
+  sides, then the ten largest resources and how they changed.
+- **Waterfall:** the before timeline above the after one on the same time
+  axis, so bars compare directly; ↑/↓ scroll both.
+- **Issues:** findings marked new, persisting or resolved, with what was at
+  stake on each side, and a panel with both descriptions and the
+  recommendation.
+
+Like `inspect`, it needs an interactive terminal; plain `compare` is the
+text version.
 
 ## Cache data
 

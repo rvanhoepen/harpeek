@@ -1,0 +1,108 @@
+namespace harpeek.analysis
+
+priv fn report_of(move entries: Vec<harpeek.har.Entry>) -> Report {
+    Report.from_capture(chrome_capture(move entries), .{})
+}
+
+priv fn diff_for(diffs: Vec<EndpointDiff>, path: str) -> EndpointDiff {
+    for d in diffs {
+        if d.path == path {
+            return d.clone()
+        }
+    }
+
+    EndpointDiff { key: 0, method: "", path: "missing", kind: "", before: EndpointSide {}, after: EndpointSide {} }
+}
+
+test "matches endpoints by method, origin and redacted path" {
+    let a = endpoint_key("GET", "https://example.com/orders/12345?x=1")
+
+    assert a == endpoint_key("GET", "https://example.com/orders/67890?y=2")
+    assert a == endpoint_key("GET", "HTTPS://user:pw@Example.COM/orders/1#frag")
+    assert a != endpoint_key("POST", "https://example.com/orders/12345")
+    assert a != endpoint_key("GET", "https://other.example/orders/12345")
+    assert a != endpoint_key("GET", "http://example.com/orders/12345")
+    assert a != endpoint_key("GET", "https://example.com/orders/12345/items")
+}
+
+test "pairs endpoints across captures with counts, totals and medians" {
+    let before = report_of([
+        request(100.0, "GET", "https://example.com/api/orders/1", 200),
+        request(300.0, "GET", "https://example.com/api/orders/2", 200),
+        request(50.0, "GET", "https://example.com/gone.js", 200),
+    ])
+    let after = report_of([
+        request(120.0, "GET", "https://example.com/api/orders/3", 200),
+        request(80.0, "GET", "https://example.com/new.css", 200),
+    ])
+    let diffs = EndpointDiff.all(before, after)
+
+    assert diffs.len() == 3
+
+    let orders = diff_for(diffs, "/api/orders/:id")
+
+    assert orders.before.count() == 2
+    assert orders.after.count() == 1
+    assert orders.before.requests == [0, 1]
+    assert orders.before.total_ms == 400.0
+    assert orders.before.median_ms == .Some(200.0)
+    assert orders.after.median_ms == .Some(120.0)
+    assert orders.delta_ms() == -280.0
+
+    let gone = diff_for(diffs, "/gone.js")
+
+    assert gone.after.count() == 0
+    assert gone.after.median_ms.is_none()
+    assert diff_for(diffs, "/new.css").before.count() == 0
+
+    // The largest change in total time comes first.
+    assert diffs[0].path == "/api/orders/:id"
+    assert diffs[1].path == "/new.css"
+}
+
+test "tells apart origins that share a method and path" {
+    let before = report_of([
+        request(10.0, "GET", "https://a.example/app.js", 200),
+        request(10.0, "GET", "https://b.example/app.js", 200),
+    ])
+    let diffs = EndpointDiff.all(before, report_of([]))
+
+    assert diffs.len() == 2
+    assert [d.origin_number for d in diffs].contains(1)
+    assert [d.origin_number for d in diffs].contains(2)
+    assert EndpointDiff.all(report_of([request(10.0, "GET", "https://a.example/x", 200)]), report_of([]))[0].origin_number == 0
+}
+
+test "counts cache hits and the largest decoded size" {
+    let hit = cached(0.1, "memory")
+    let big = resource(500000, "application/javascript")
+    let before = report_of([big, hit])
+    let diffs = EndpointDiff.all(before, report_of([]))
+
+    for d in diffs {
+        if d.before.cached > 0 {
+            assert d.before.cached == 1
+        }
+    }
+
+    assert [d.before.largest_decoded for d in diffs].contains(.Some(500000))
+}
+
+test "totals resource types on both sides" {
+    let before = report_of([resource(1000, "application/javascript"), resource(3000, "image/png")])
+    let after = report_of([resource(2000, "application/javascript"), resource(500, "application/javascript")])
+    let types = TypeDiff.all(before, after)
+
+    assert types[0].kind == "Images" || types[0].kind == "JavaScript"
+
+    for t in types {
+        if t.kind == "JavaScript" {
+            assert t.before_count == 1
+            assert t.after_count == 2
+            assert t.after_decoded == 2500
+        } else if t.kind == "Images" {
+            assert t.after_count == 0
+            assert t.before_decoded == 3000
+        }
+    }
+}

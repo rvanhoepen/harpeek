@@ -1,0 +1,67 @@
+namespace harpeek.analysis
+
+priv fn chained(base: f64, path: str) -> Vec<harpeek.har.Entry> {
+    let out: Vec<harpeek.har.Entry> = []
+
+    for k in 0..3 {
+        let e = request(300.0, "GET", "https://example.com/api/$path/$k", 200)
+
+        e.started_date_time = std.time.format_rfc3339(std.time.Timestamp { ns: 1798296398000000000 + ((base + k.to_f64() * 300.0) * 1000000.0).to_i64() })
+        e.resource_type = .Some(std.json.Value.Str { value: "fetch" })
+        out.push(e)
+    }
+
+    out
+}
+
+priv fn statuses(diffs: Vec<FindingDiff>) -> Vec<(DiffStatus, FindingKind)> {
+    [(d.status, d.current().kind) for d in diffs]
+}
+
+test "pairs new, persisting and resolved findings" {
+    let before = Report.from_capture(chrome_capture([request(5.0, "GET", "https://example.com/a", 404), request(700.0, "GET", "https://example.com/b", 200)]), .{})
+    let after = Report.from_capture(chrome_capture([request(5.0, "GET", "https://example.com/a", 500), resource(900000, "application/javascript")]), .{})
+    let diffs = FindingDiff.all(before, after)
+    let found = statuses(diffs)
+
+    assert found.contains((.New, .LargeResource))
+    assert found.contains((.Persisting, .Failed))
+    assert found.contains((.Resolved, .Slow))
+
+    // New first, resolved last.
+    assert diffs[0].status == .New
+    assert diffs[diffs.len() - 1].status == .Resolved
+
+    for d in diffs {
+        if d.status == .Persisting {
+            assert d.before.is_some()
+            assert d.after.is_some()
+            // The failure got worse: a 404 became a 500.
+            if d.before is .Some(b) {
+                assert b.impact == .Medium
+            }
+
+            if d.after is .Some(a) {
+                assert a.impact == .High
+            }
+        }
+    }
+}
+
+test "pairs per-URL findings by endpoint" {
+    let before = Report.from_capture(chrome_capture(chained(0.0, "user")), .{})
+    let moved = Report.from_capture(chrome_capture(chained(0.0, "account")), .{})
+    let same = Report.from_capture(chrome_capture(chained(1000.0, "user")), .{})
+
+    let elsewhere = statuses(FindingDiff.all(before, moved))
+
+    assert elsewhere.contains((.New, .ApiWaterfall))
+    assert elsewhere.contains((.Resolved, .ApiWaterfall))
+    assert statuses(FindingDiff.all(before, same)).contains((.Persisting, .ApiWaterfall))
+}
+
+test "has nothing to pair in two clean captures" {
+    let clean = Report.from_capture(chrome_capture([request(5.0, "GET", "https://example.com/", 200)]), .{})
+
+    assert FindingDiff.all(clean, clean).is_empty()
+}

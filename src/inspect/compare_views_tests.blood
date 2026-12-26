@@ -1,0 +1,277 @@
+namespace harpeek.inspect
+
+/// One HAR entry as JSON; `rest` is raw JSON for the response's extra
+/// fields and anything after the response.
+priv fn json_entry(start: str, time: u64, method: str, url: str, status: u64, response: str, rest: str) -> str {
+    let out = r#"{"startedDateTime":""#
+
+    out.push(start)
+    out.push(r#"","time":"#)
+    out.push("$time")
+    out.push(r#","request":{"method":""#)
+    out.push(method)
+    out.push(r#"","url":""#)
+    out.push(url)
+    out.push(r#""},"response":{"status":"#)
+    out.push("$status")
+    out.push(response)
+    out.push("}")
+    out.push(rest)
+    out.push("}")
+    out
+}
+
+priv fn capture_of(move entries: Vec<str>) -> harpeek.har.Capture {
+    let doc = r#"{"log":{"creator":{"name":"WebInspector"},"entries":["#
+
+    for k in 0..entries.len() {
+        if k > 0 {
+            doc.push(",")
+        }
+
+        doc.push(entries[k])
+    }
+
+    doc.push("]}}")
+    harpeek.har.parse(doc) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+}
+
+/// Before: a slow page, a script, a failing API and twelve images.
+/// After: a faster page, a much bigger script, the API fixed, a new font
+/// and lighter images.
+priv fn rich() -> CompareState {
+    let html = r#","_transferSize":8192,"content":{"size":20000,"mimeType":"text/html"}"#
+    let js = r#","_transferSize":200000,"headers":[{"name":"Content-Encoding","value":"br"}],"content":{"size":600000,"mimeType":"application/javascript"}"#
+    let big_js = r#","_transferSize":300000,"headers":[{"name":"Content-Encoding","value":"br"}],"content":{"size":3000000,"mimeType":"application/javascript"}"#
+    let before: Vec<str> = [
+        json_entry("2026-12-26T14:46:37.000Z", 900, "GET", "https://secret.example/", 200, html, r#","timings":{"wait":850,"receive":50},"_resourceType":"document""#),
+        json_entry("2026-12-26T14:46:37.900Z", 300, "GET", "https://secret.example/app.js", 200, js, ""),
+        json_entry("2026-12-26T14:46:38.000Z", 50, "POST", "https://secret.example/api/cart", 500, r#","_transferSize":300"#, ""),
+    ]
+    let after: Vec<str> = [
+        json_entry("2026-12-26T14:46:37.000Z", 200, "GET", "https://secret.example/", 200, html, r#","timings":{"wait":150,"receive":50},"_resourceType":"document""#),
+        json_entry("2026-12-26T14:46:37.200Z", 350, "GET", "https://secret.example/app.js", 200, big_js, ""),
+        json_entry("2026-12-26T14:46:37.300Z", 50, "POST", "https://secret.example/api/cart", 200, r#","_transferSize":300"#, ""),
+        json_entry("2026-12-26T14:46:37.400Z", 30, "GET", "https://fonts.example/inter.woff2", 200, r#","_transferSize":30000,"content":{"size":30000,"mimeType":"font/woff2"}"#, ""),
+    ]
+
+    for k in 0..12 {
+        let start = "2026-12-26T14:46:38.${k + 10}0Z"
+        let url = "https://secret.example/img/$k.png?sig=s3cr3t"
+        let image = r#","content":{"size":4096,"mimeType":"image/png"}"#
+
+        before.push(json_entry(start, 40, "GET", url, 200, "${r#","_transferSize":2048"#}$image", ""))
+        after.push(json_entry(start, 20, "GET", url, 200, "${r#","_transferSize":1024"#}$image", ""))
+    }
+
+    CompareState.new(
+        harpeek.analysis.Report.from_capture(capture_of(move before), .{}),
+        harpeek.analysis.Report.from_capture(capture_of(move after), .{}),
+        "before.har",
+        "after.har",
+    )
+}
+
+priv fn on_tab(tab: CompareTab) -> CompareState {
+    let s = rich()
+
+    s.tab = tab
+    s
+}
+
+test "lists endpoints with counts, medians and the change" {
+    let s = on_tab(.Endpoints)
+    let app = compare_frame(s, 100, 30)
+
+    assert app.row(4).contains("Method")
+    assert app.row(4).contains("Requests")
+    // The page got 700 ms faster: the largest change comes first.
+    assert app.row(5).contains("GET     /")
+    assert app.row(5).contains("900.00 ms")
+    assert app.row(5).contains("-77.78%")
+    assert app.contains("/app.js")
+    assert app.contains("/inter.woff2")
+    assert app.contains("new")
+    assert app.contains("1 → 1")
+    assert app.contains("Before  #1 · 1 request · 900.00 ms total")
+    assert app.contains("After   #1 · 1 request · 200.00 ms total")
+    assert app.contains("↑↓ select")
+}
+
+test "follows the endpoint selection in the summary" {
+    let s = on_tab(.Endpoints)
+
+    for _ in 0..s.endpoints.len() {
+        if endpoint_label(s.endpoints[s.endpoints_table.selected]) == "/inter.woff2" {
+            break
+        }
+
+        compare_hit(mut s, 'j')
+    }
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("Before  no requests")
+    assert app.contains("After   #4 · 1 request")
+}
+
+test "selects an endpoint with a click" {
+    let s = on_tab(.Endpoints)
+    let app = compare_frame(s, 100, 30)
+
+    if app.click(20, 7) is .Some(i) {
+        compare_update(mut s, app.rt.view.msgs[i])
+    }
+
+    assert s.endpoints_table.selected == 2
+}
+
+test "compares resource types and the largest resources" {
+    let s = on_tab(.Resources)
+    let app = compare_frame(s, 100, 40)
+
+    assert app.contains("Resource types")
+    assert app.contains("Transferred")
+    assert app.contains("Decoded")
+    assert app.contains("Images     12 → 12")
+    assert app.contains("JavaScript   1 → 1")
+    assert app.contains("Fonts        0 → 1")
+    assert app.contains("Total      15 → 16")
+    // Each value keeps a space before it.
+    assert app.contains("  +50.00%  585.94 KiB    2.86 MiB")
+    assert app.contains("Largest resources (decoded size)")
+    assert app.contains("/app.js")
+    assert app.contains("585.94 KiB")
+    assert app.contains("2.86 MiB")
+    assert app.contains("+400.00%")
+}
+
+test "scrolls resources on short terminals" {
+    let s = on_tab(.Resources)
+
+    compare_observe(mut s, 80, 16)
+    assert resources_max_scroll(s, 16) > 0
+    assert compare_frame(s, 80, 16).contains("↑↓ scroll")
+    assert !compare_frame(s, 80, 16).contains("/img/4.png")
+    assert compare_hit(mut s, terminal.KEY_END) == .Redraw
+    // The last of the ten largest resources is in view.
+    assert compare_frame(s, 80, 16).contains("/img/4.png")
+    assert compare_hit(mut s, 'g') == .Redraw
+    assert s.resources_scroll == 0
+}
+
+test "draws both timelines on one axis" {
+    let s = on_tab(.Waterfall)
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("Before before.har · 15 requests")
+    assert app.contains("After  after.har · 16 requests")
+
+    let axis = shared_axis(s, 40)
+    let alone = axis_for(s.after, 40)
+
+    // The before page ran longer, so it sets the shared span.
+    assert axis.span_ms == axis_for(s.before, 40).span_ms
+    assert axis.span_ms > alone.span_ms
+}
+
+test "scrolls both timelines together" {
+    let s = on_tab(.Waterfall)
+
+    compare_observe(mut s, 100, 30)
+
+    let rows = half_rows(30)
+
+    assert waterfall_max_scroll(s, 30) == 16 - rows
+    assert compare_hit(mut s, terminal.KEY_PAGE_DOWN) == .Redraw
+
+    let app = compare_frame(s, 100, 30)
+
+    assert s.waterfall_scroll == std.num.min(rows, 16 - rows)
+    assert !app.contains("#1    /")
+    assert app.contains("(end of capture)")
+}
+
+test "pairs findings as new, persisting and resolved" {
+    let s = on_tab(.Issues)
+    let found = [(d.status, d.current().kind) for d in s.finding_diffs]
+
+    // The bundle was already oversized, and grew past 4x the threshold.
+    assert found.contains((.Persisting, .LargeResource))
+    assert found.contains((.Resolved, .SlowDocument))
+    assert found.contains((.Resolved, .Failed))
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.row(4).contains("Status")
+    assert app.row(5).contains("Persisting High    Large JavaScript bundle")
+    assert app.row(5).contains("586 KiB")
+    assert app.row(5).contains("2.9 MiB")
+    assert app.row(6).contains("Resolved   High    Slow server response")
+    assert app.row(6).contains("850 ms")
+    assert app.contains("Persisting · Medium → High impact · High confidence · Large JavaScript bundle")
+    assert app.contains("After: A JavaScript resource decodes to 2.9 MiB.")
+    assert app.contains("Before: A JavaScript resource decodes to 586 KiB.")
+    assert app.contains("Recommendation: Split the bundle")
+    assert app.contains("Requests: before #2 · after #2")
+}
+
+test "shows only the before side of a resolved finding" {
+    let s = on_tab(.Issues)
+
+    for _ in 0..s.finding_diffs.len() {
+        if s.finding_diffs[s.issues_table.selected].status == .Resolved {
+            break
+        }
+
+        compare_hit(mut s, 'j')
+    }
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("Resolved · ")
+    assert app.contains("Before: ")
+    assert !app.contains("Recommendation:")
+}
+
+test "keeps the list height while the finding selection moves" {
+    let s = on_tab(.Issues)
+    let rows = diff_rows(s, 80, 24)
+
+    assert rows >= 3
+
+    for _ in 0..s.finding_diffs.len() {
+        compare_hit(mut s, 'j')
+        assert diff_rows(s, 80, 24) == rows
+    }
+}
+
+test "keeps private capture data off every compare view" {
+    let s = rich()
+
+    for _ in 0..5 {
+        for app in [compare_frame(s, 80, 24), compare_frame(s, 120, 40)] {
+            assert !app.contains("secret.example")
+            assert !app.contains("fonts.example")
+            assert !app.contains("s3cr3t")
+        }
+
+        compare_hit(mut s, terminal.KEY_TAB)
+    }
+}
+
+test "handles empty captures in every view" {
+    let empty = harpeek.analysis.Report.from_capture(harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }, .{})
+    let s = CompareState.new(empty.clone(), empty, "a.har", "b.har")
+
+    s.tab = .Endpoints
+    assert compare_frame(s, 80, 24).contains("No requests in either capture.")
+    assert compare_hit(mut s, 'j') == .None
+    s.tab = .Issues
+    assert compare_frame(s, 80, 24).contains("No findings in either capture.")
+    assert compare_hit(mut s, 'j') == .None
+    s.tab = .Waterfall
+    assert compare_frame(s, 80, 24).contains("No requests in this capture.")
+    s.tab = .Resources
+    assert compare_frame(s, 80, 24).contains("No decoded sizes recorded.")
+}

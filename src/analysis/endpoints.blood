@@ -1,0 +1,308 @@
+namespace harpeek.analysis
+
+// Matching requests across two captures. An endpoint is a method plus the
+// request's origin (scheme and host) and redacted path, so IDs collapse
+// ("/orders/:id") and queries are ignored. Requests carry only an opaque
+// hash of that (RequestInfo.endpoint); hosts are never stored or shown.
+
+priv const FNV_OFFSET: u64 = 14695981039346656037
+priv const FNV_PRIME: u64 = 1099511628211
+
+@overflow(wrap)
+priv fn fnv_add(hash: u64, bytes: [u8]) -> u64 {
+    let h = hash
+
+    for b in bytes {
+        h = (h ^ b.to_u64()) * FNV_PRIME
+    }
+
+    // A separator, so ("ab", "c") and ("a", "bc") differ.
+    (h ^ 255) * FNV_PRIME
+}
+
+/// "scheme://host:port" lowercased, without credentials; empty when the
+/// URL has no authority.
+priv fn origin_of(url: str) -> str {
+    let b: [u8] = url
+    let n = b.len()
+    let start: Option<u64> = .None
+
+    for i in 0..n {
+        if i + 2 < n && b[i] == ':' && b[i + 1] == '/' && b[i + 2] == '/' {
+            start = .Some(i + 3)
+            break
+        }
+
+        if b[i] == '/' || b[i] == '?' || b[i] == '#' {
+            break
+        }
+    }
+
+    let .Some(from) = start else {
+        return ""
+    }
+
+    let end = from
+
+    while end < n && b[end] != '/' && b[end] != '?' && b[end] != '#' {
+        end += 1
+    }
+
+    let host_from = from
+
+    for i in from..end {
+        if b[i] == '@' {
+            host_from = i + 1
+        }
+    }
+
+    let out = ""
+
+    for i in 0..from - 3 {
+        out.push_byte(ascii_lower(b[i]) & 127)
+    }
+
+    out.push("://")
+
+    for i in host_from..end {
+        out.push_byte(ascii_lower(b[i]) & 127)
+    }
+
+    out
+}
+
+priv fn ascii_lower(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+}
+
+/// The opaque key requests match on across captures.
+pub fn endpoint_key(method: str, url: str) -> u64 {
+    let h = fnv_add(FNV_OFFSET, method)
+
+    h = fnv_add(h, origin_of(url))
+    fnv_add(h, redacted_path(url))
+}
+
+/// One endpoint's requests in one capture.
+pub struct EndpointSide {
+    /// Indices into that report's requests, in file order.
+    pub requests: Vec<u64> = [],
+    pub total_ms: f64 = 0.0,
+    pub median_ms: Option<f64> = .None,
+    /// Served from the memory or disk cache.
+    pub cached: u64 = 0,
+    /// The largest decoded size among the requests.
+    pub largest_decoded: Option<u64> = .None,
+}
+
+pub fn EndpointSide.count(side: EndpointSide) -> u64 {
+    side.requests.len()
+}
+
+/// One endpoint in either capture.
+pub struct EndpointDiff {
+    pub key: u64,
+    pub method: str,
+    /// Redacted path; display it as untrusted text.
+    pub path: str,
+    /// Resource type of its first request.
+    pub kind: str,
+    /// 1, 2, ... when several origins share this method and path, so rows
+    /// that would read the same can be told apart; 0 otherwise.
+    pub origin_number: u64 = 0,
+    pub before: EndpointSide,
+    pub after: EndpointSide,
+}
+
+/// Total time moved, after minus before.
+pub fn EndpointDiff.delta_ms(d: EndpointDiff) -> f64 {
+    d.after.total_ms - d.before.total_ms
+}
+
+/// Every endpoint in either capture: the largest change in total time
+/// first, then the larger total, then method and path.
+pub fn EndpointDiff.all(before: Report, after: Report) -> Vec<EndpointDiff> {
+    let out: Vec<EndpointDiff> = []
+    let at: std.Map<u64, u64> = std.Map.new()
+
+    gather(mut out, mut at, before.requests, true)
+    gather(mut out, mut at, after.requests, false)
+
+    for d in mut out {
+        finish_side(mut d.before, before.requests)
+        finish_side(mut d.after, after.requests)
+    }
+
+    number_origins(mut out)
+
+    out.sort_by { a, b =>
+        let da = magnitude(a.delta_ms())
+        let db = magnitude(b.delta_ms())
+        let ta = std.num.max(a.before.total_ms, a.after.total_ms)
+        let tb = std.num.max(b.before.total_ms, b.after.total_ms)
+
+        if da != db {
+            if da > db { .Less } else { .Greater }
+        } else if ta != tb {
+            if ta > tb { .Less } else { .Greater }
+        } else if a.method != b.method {
+            a.method.cmp(b.method)
+        } else {
+            a.path.cmp(b.path)
+        }
+    }
+
+    out
+}
+
+priv fn magnitude(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn gather(mut out: Vec<EndpointDiff>, mut at: std.Map<u64, u64>, requests: Vec<RequestInfo>, is_before: bool) {
+    for i in 0..requests.len() {
+        let r = requests[i]
+        let slot = at.get(r.endpoint) ?? out.len()
+
+        if slot == out.len() {
+            at.insert(r.endpoint, slot)
+            out.push(EndpointDiff {
+                key: r.endpoint,
+                method: r.method.clone(),
+                path: r.path.clone(),
+                kind: r.kind.clone(),
+                before: EndpointSide {},
+                after: EndpointSide {},
+            })
+        }
+
+        if is_before {
+            out[slot].before.requests.push(i)
+        } else {
+            out[slot].after.requests.push(i)
+        }
+    }
+}
+
+priv fn finish_side(mut side: EndpointSide, requests: Vec<RequestInfo>) {
+    let durations: Vec<f64> = []
+
+    for i in side.requests {
+        let r = requests[i]
+
+        if r.duration_ms is .Some(ms) {
+            durations.push(ms)
+            side.total_ms += ms
+        }
+
+        if r.origin is .MemoryCache || r.origin is .DiskCache {
+            side.cached += 1
+        }
+
+        if r.decoded_bytes is .Some(bytes) {
+            side.largest_decoded = .Some(std.num.max(side.largest_decoded ?? 0, bytes))
+        }
+    }
+
+    side.median_ms = median_of(durations)
+}
+
+priv fn median_of(values: Vec<f64>) -> Option<f64> {
+    let n = values.len()
+
+    if n == 0 {
+        return .None
+    }
+
+    let sorted = values.clone()
+
+    sorted.sort_by { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+
+    if n % 2 == 1 {
+        .Some(sorted[n / 2])
+    } else {
+        .Some((sorted[n / 2 - 1] + sorted[n / 2]) / 2.0)
+    }
+}
+
+/// Numbers endpoints that share a method and path but not an origin, in
+/// first-seen order.
+priv fn number_origins(mut out: Vec<EndpointDiff>) {
+    for i in 0..out.len() {
+        let seen: u64 = 0
+        let total: u64 = 0
+
+        for k in 0..out.len() {
+            if out[k].method == out[i].method && out[k].path == out[i].path {
+                total += 1
+
+                if k <= i {
+                    seen += 1
+                }
+            }
+        }
+
+        if total > 1 {
+            out[i].origin_number = seen
+        }
+    }
+}
+
+/// One resource type in both captures.
+pub struct TypeDiff {
+    pub kind: str,
+    pub before_count: u64 = 0,
+    pub after_count: u64 = 0,
+    /// Known transfer sizes only.
+    pub before_transferred: u64 = 0,
+    pub after_transferred: u64 = 0,
+    pub before_decoded: u64 = 0,
+    pub after_decoded: u64 = 0,
+}
+
+/// Per-type totals from both captures, largest transfer (either side)
+/// first, then by name.
+pub fn TypeDiff.all(before: Report, after: Report) -> Vec<TypeDiff> {
+    let out: Vec<TypeDiff> = []
+
+    add_types(mut out, before.requests, true)
+    add_types(mut out, after.requests, false)
+
+    out.sort_by { a, b =>
+        let ma = std.num.max(a.before_transferred, a.after_transferred)
+        let mb = std.num.max(b.before_transferred, b.after_transferred)
+
+        if ma != mb { mb.cmp(ma) } else { a.kind.cmp(b.kind) }
+    }
+
+    out
+}
+
+priv fn add_types(mut out: Vec<TypeDiff>, requests: Vec<RequestInfo>, is_before: bool) {
+    for r in requests {
+        let slot = out.len()
+
+        for k in 0..out.len() {
+            if out[k].kind == r.kind {
+                slot = k
+            }
+        }
+
+        if slot == out.len() {
+            out.push(TypeDiff { kind: r.kind.clone() })
+        }
+
+        let transferred = r.transferred_bytes ?? 0
+        let decoded = r.decoded_bytes ?? 0
+
+        if is_before {
+            out[slot].before_count += 1
+            out[slot].before_transferred += transferred
+            out[slot].before_decoded += decoded
+        } else {
+            out[slot].after_count += 1
+            out[slot].after_transferred += transferred
+            out[slot].after_decoded += decoded
+        }
+    }
+}

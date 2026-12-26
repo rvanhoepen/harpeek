@@ -387,6 +387,42 @@ pieces, sharing `header_row`, `display_name` and the Line model. Rules:
   and the footer lists those keys only then.
 - Tab / Shift+Tab cycle the five views, 1-5 jump, q / Esc quit.
 
+Matching (`analysis/endpoints.blood`, `findings_diff.blood`):
+- An endpoint is the method plus the URL's origin (scheme and host,
+  lowercased, without credentials) and redacted path, so IDs collapse and
+  queries are ignored. `RequestInfo.endpoint` holds only an FNV-1a hash of
+  that; hosts are never stored or shown. Endpoints that share a method and
+  path across origins are labeled "(origin 1)", "(origin 2)" in first-seen
+  order.
+- `EndpointDiff.all`: per endpoint and side, the requests, total and median
+  duration, cache hits and largest decoded size; ordered by the largest
+  change in total time, then the larger total, then method and path.
+- `TypeDiff.all`: request counts, known transfer and decoded bytes per
+  resource type on both sides; largest transfer first.
+- `FindingDiff.all`: after findings paired with before ones. Findings about
+  one URL (waterfall, redundant or cached repeats, large resource, large
+  uncompressed resource) pair by kind and the endpoint of their first
+  request; the rest by kind and title. New first, then persisting, then
+  resolved; then by current impact.
+
+Views:
+- Endpoints: method, endpoint, requests "before → after", median before
+  and after, and the median's change ("new" / "gone" when one side has
+  none); two lines under the list give the selected endpoint's entry
+  numbers, request count, total time and cache hits on each side.
+- Resources: per type, requests, transferred before/after and its change,
+  and decoded before/after, with a total; then the ten largest endpoints by
+  decoded size on either side, with the change. It scrolls.
+- Waterfall: before above after, each with its title, axis line and as
+  many request rows as half the space allows, on one axis from 0 to the
+  later end of the two; ↑/↓ scroll both by row; one legend.
+- Issues: status, current impact, title, and what was at stake on each
+  side ("yes" when nothing is measured, "-" when absent); a panel with the
+  status, impact change, confidence and title, the after and before
+  descriptions, the recommendation (not for resolved ones) and each side's
+  entry numbers. The panel is sized for the tallest one; entry numbers
+  belong to their own capture.
+
 **Launcher**
 
 `harpeek` with no arguments lists the regular `*.har` files (any case)
@@ -430,6 +466,8 @@ Mark items done here when they land.
   header, the file line, five tabs and the Overview (see "Interactive
   compare" in section 4)
 - Inspector step 6: the launcher (see "Launcher" in section 4)
+- Inspector step 7: the compare Endpoints, Resources, Waterfall and Issues
+  views (see "Interactive compare" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -566,18 +604,16 @@ Steps, each a separate commit:
 5. **Compare shell and Overview.** *(done)* `compare --interactive` with
    the `harpeek COMPARE` title, the `before -> after` line, the five tabs,
    and an Overview of the comparison metrics, cache mix and warning. The
-   other four tabs say what they will show until step 7.
+   other four tabs arrived in step 7.
 6. **Launcher.** *(done)* `harpeek` with no arguments in an interactive terminal
    opens a start screen: choose Inspect or Compare, then pick the capture
    (or the before and after captures) from the `*.har` files directly in
    the current directory, newest first, by base name. It then opens the
    inspector or the interactive compare. Without a terminal, no arguments
    still prints the usage text, so scripts keep working.
-7. **Compare views.** Resources (by type and largest, side by side),
-   Waterfall (both timelines, aligned axes) and Issues (new, resolved and
-   persisting findings). Endpoints matches requests across captures by method
-   and URL internally and labels rows by method and redacted path (see
-   "Paths" in section 4).
+7. **Compare views.** *(done)* Endpoints, Resources (by type and largest),
+   Waterfall (both timelines, one axis) and Issues (new, persisting and
+   resolved findings); see "Interactive compare" in section 4.
 8. **Filter.** `/` opens a filter for list views (requests, endpoints,
    resources) matching method, status, type and origin, plus URL once
    URLs can be shown. Esc clears it.

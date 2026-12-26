@@ -1,0 +1,118 @@
+namespace harpeek.inspect
+
+// The compare Waterfall: the before timeline above the after one, on the
+// same axis (zero to the later end of the two), so bar lengths and
+// positions compare directly. ↑/↓ scroll both by request row.
+
+// Per half: the title and the axis line. Then a blank row between the
+// halves and the legend.
+priv const CWF_HALF_EXTRA: u64 = 2
+priv const CWF_SHARED_EXTRA: u64 = 2
+
+/// Request rows each half shows.
+priv fn half_rows(screen_rows: u16) -> u64 {
+    let content = compare_content_rows(screen_rows)
+    let extra = CWF_HALF_EXTRA * 2 + CWF_SHARED_EXTRA
+
+    if content > extra + 2 { (content - extra) / 2 } else { 1 }
+}
+
+priv fn waterfall_max_scroll(s: CompareState, screen_rows: u16) -> u64 {
+    let n = std.num.max(s.before.requests.len(), s.after.requests.len())
+    let rows = half_rows(screen_rows)
+
+    if n > rows { n - rows } else { 0 }
+}
+
+/// One axis for both: the later of their spans.
+priv fn shared_axis(s: CompareState, width: u64) -> Axis {
+    let a = axis_for(s.before, width)
+    let b = axis_for(s.after, width)
+
+    Axis { span_ms: std.num.max(a.span_ms, b.span_ms), width }
+}
+
+priv fn half_title(label: str, name: str, report: harpeek.analysis.Report) -> Line {
+    let window = if report.timeline.window_ms is .Some(ms) { " · window ${harpeek.fmt.short_ms(ms)}" } else { "" }
+    let count = report.requests.len()
+
+    Line {
+        spans: [
+            Span { text: label.clone(), tone: .Heading, width: 7 },
+            Span { text: name.clone(), untrusted: true },
+            Span { text: " · ${if count == 1 { "1 request" } else { "$count requests" }}$window", tone: .Quiet },
+        ],
+    }
+}
+
+priv fn half_lines(
+    mut lines: Vec<Line>,
+    label: str,
+    name: str,
+    report: harpeek.analysis.Report,
+    axis: Axis,
+    path: bool,
+    first: u64,
+    rows: u64
+) {
+    let marks = marker_cells(report.markers, axis)
+
+    lines.push(half_title(label, name, report))
+    lines.push(axis_line(axis, path))
+
+    for k in first..first + rows {
+        if k < report.requests.len() {
+            lines.push(waterfall_line(report.requests[k], axis, marks, path))
+        } else if k == report.requests.len() && k > 0 {
+            lines.push(toned("(end of capture)", .Quiet))
+        } else if report.requests.is_empty() && k == first {
+            lines.push(toned("No requests in this capture.", .Quiet))
+        } else {
+            lines.push(blank())
+        }
+    }
+}
+
+priv fn compare_waterfall_view(s: CompareState, mut v: tui.View<Msg>) {
+    let cols = v.width()
+    let rows = half_rows(v.height())
+    let first = std.num.min(s.waterfall_scroll, waterfall_max_scroll(s, v.height()))
+    let axis = shared_axis(s, bar_cells(cols))
+    let path = shows_path(cols)
+    let lines: Vec<Line> = []
+
+    half_lines(mut lines, "Before", s.before_name, s.before, axis, path, first, rows)
+    lines.push(blank())
+    half_lines(mut lines, "After", s.after_name, s.after, axis, path, first, rows)
+
+    let markers = s.before.markers.clone()
+
+    for m in s.after.markers {
+        markers.push(m)
+    }
+
+    lines.push(legend_line(markers))
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        for line in lines {
+            draw_line(line, mut v)
+        }
+    }
+}
+
+priv fn compare_waterfall_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
+    let max = waterfall_max_scroll(s, s.screen_rows)
+
+    if max == 0 {
+        return .None
+    }
+
+    if scroll_by_key(ev, s.waterfall_scroll, max, half_rows(s.screen_rows)) is .Some(next) {
+        let changed = next != std.num.min(s.waterfall_scroll, max)
+
+        s.waterfall_scroll = next
+        return if changed { .Redraw } else { .None }
+    }
+
+    .None
+}

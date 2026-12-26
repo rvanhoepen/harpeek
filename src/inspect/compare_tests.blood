@@ -136,7 +136,7 @@ test "switches between the five views" {
 
     assert compare_hit(mut s, terminal.KEY_TAB) == .Redraw
     assert s.tab == .Endpoints
-    assert compare_frame(s, 80, 24).contains("This view is not built yet")
+    assert compare_frame(s, 80, 24).contains("Endpoint")
     assert compare_hit(mut s, '5') == .Redraw
     assert s.tab == .Issues
     assert compare_hit(mut s, terminal.KEY_TAB) == .Redraw
