@@ -57,6 +57,8 @@ pub struct State {
     /// pane layout for keys. Drawing always uses the real size.
     pub screen_rows: u16 = 24,
     pub screen_cols: u16 = 80,
+    /// The terminal draws ASCII only, so the header uses ASCII_ICON.
+    pub ascii_glyphs: bool = false,
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {

@@ -350,7 +350,7 @@ changes what `analyze` and `compare` print.
 Layout for `harpeek inspect <file.har>`:
 
 ```text
->_ harpeek                                                    capture.har
+⣏⠤⣹ harpeek                                                   capture.har
  Overview   Requests   Waterfall   Issues
  ...view content...
  Tab/Shift+Tab views  1-4 jump  ...view keys...  q quit
@@ -359,7 +359,7 @@ Layout for `harpeek inspect <file.har>`:
 Layout for `harpeek compare <before> <after> --interactive`:
 
 ```text
->_ harpeek COMPARE
+⣏⠤⣹ harpeek COMPARE
 before.har -> after.har
  Overview   Endpoints   Waterfall   Resources   Issues
  ...view content...
@@ -367,7 +367,12 @@ before.har -> after.har
 ```
 
 Rules:
-- The icon is ASCII `>_` so it renders in every terminal font.
+- The icon is the scan frame from `assets/harpeek-icon.svg` drawn in three
+  Braille cells (`⣏⠤⣹`), in the icon's teal `#2DD4BF` on truecolor terminals
+  and the theme accent otherwise. With ASCII-only glyphs
+  (`BLOOD_TERM_GLYPHS=ascii`) it falls back to `>_`. `NO_COLOR` turns all
+  color off. Terminal image protocols are not used: `tui` has no support
+  and most terminals and tmux would not show them.
 - Views are pure `draw(state, view)` functions over `analysis` types, with
   key handling as pure `State` updates, tested headless with
   `tui.TestApp`. Only the run loop touches the terminal.

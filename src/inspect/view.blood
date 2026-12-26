@@ -1,7 +1,11 @@
 namespace harpeek.inspect
 
-// ASCII so it renders in every terminal font.
-pub const ICON: str = ">_"
+// The scan-frame icon (assets/harpeek-icon.svg) drawn with three Braille
+// cells, in the icon's teal; ASCII_ICON when the terminal is limited to
+// ASCII glyphs (BLOOD_TERM_GLYPHS=ascii).
+pub const ICON: str = "⣏⠤⣹"
+pub const ASCII_ICON: str = ">_"
+pub const ICON_COLOR: u32 = 0x2DD4BF
 pub const TITLE: str = "harpeek"
 
 // Fits the longest panel label ("Network median", "Request window").
@@ -10,7 +14,7 @@ priv const LABEL_WIDTH: u16 = 15
 /// The whole screen: header, tabs, the active view and the key hints.
 pub fn draw(s: State, mut v: tui.View<Msg>) {
     v.col(width: .Fill, height: .Fill) { mut v =>
-        header(s.file_name, mut v)
+        header(s, mut v)
         tui.kit.tabs(mut v, "tabs", tab_items(), s.tab.index())
 
         v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
@@ -28,17 +32,19 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
     }
 }
 
-priv fn header(file_name: str, mut v: tui.View<Msg>) {
+priv fn header(s: State, mut v: tui.View<Msg>) {
     let th = v.theme()
-    let icon = th.accent
     let title = th.title
     let quiet = th.quiet
+    // The exact teal needs truecolor; other depths use the theme's accent.
+    let icon_color = if v.color_depth() == .Truecolor { tui.Color.hex(ICON_COLOR) } else { th.accent.foreground }
+    let icon = if s.ascii_glyphs { ASCII_ICON } else { ICON }
 
     v.row(width: .Fill, height: .fixed(1), gap: 1, padding: .x(1)) { mut v =>
-        v.text(ICON, foreground: icon.foreground, attributes: icon.attributes, bold: true)
+        v.text(icon, foreground: icon_color, bold: true)
         v.text(TITLE, foreground: title.foreground, attributes: title.attributes, bold: true)
         v.spacer(.Fill, .fixed(1))
-        v.text_untrusted(file_name, foreground: quiet.foreground, attributes: quiet.attributes)
+        v.text_untrusted(s.file_name, foreground: quiet.foreground, attributes: quiet.attributes)
     }
 }
 

@@ -38,7 +38,7 @@ test "draws the header, tabs and key hints" {
 
     app.draw { mut v => draw(s, mut v) }
 
-    assert app.row(0).contains(">_ harpeek")
+    assert app.row(0).contains("⣏⠤⣹ harpeek")
     assert app.row(0).contains("sample.har")
     assert app.row(1).contains("Overview")
     assert app.row(1).contains("Requests")
@@ -128,7 +128,7 @@ test "fits a small terminal" {
 
     app.draw { mut v => draw(s, mut v) }
 
-    assert app.row(0).contains(">_ harpeek")
+    assert app.row(0).contains("⣏⠤⣹ harpeek")
     assert app.row(23).contains("q quit")
 }
 
@@ -137,4 +137,15 @@ test "shows only the base name of the capture" {
     assert display_name("C:\\Users\\someone\\b.har") == "b.har"
     assert display_name("plain.har") == "plain.har"
     assert !terminal.has_term_hazard(display_name("evil\u{1b}[31m.har"))
+}
+
+test "falls back to the ASCII icon" {
+    let s = sample()
+    let app = tui.TestApp.new<Msg>(80, 24)
+
+    s.ascii_glyphs = true
+    app.draw { mut v => draw(s, mut v) }
+
+    assert app.row(0).contains(">_ harpeek")
+    assert !app.contains("⣏")
 }
