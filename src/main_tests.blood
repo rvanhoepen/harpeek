@@ -6,6 +6,7 @@ priv fn exit_code(move outcome: Outcome) -> u8 {
         .Done { code } => code,
         .Inspect { .. } => 255,
         .Compare { .. } => 254,
+        .Launch { .. } => 253,
     }
 }
 
@@ -199,4 +200,72 @@ test "reports interactive compare errors before opening the terminal" {
         assert exit_code(run(["compare", "/bad.har", "/ok.har", "--interactive"])) == 1
         assert exit_code(run(["compare", "/ok.har", "--interactive"])) == 2
     }
+}
+
+test "lists .har files newest first for the launcher" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.Fs.make_dir_all("/caps/nested")?
+        std.sys.write_text("/caps/old.har", "{}")?
+        std.sys.write_text("/caps/new.HAR", "{}")?
+        std.sys.write_text("/caps/notes.txt", "x")?
+        std.sys.write_text("/caps/.har", "{}")?
+        std.sys.write_text("/caps/nested/deep.har", "{}")?
+        std.sys.Fs.make_dir_all("/caps/dir.har")?
+        std.sys.Fs.set_times("/caps/old.har", .Omit, .At { value: std.time.Timestamp { ns: 1000 } })?
+        std.sys.Fs.set_times("/caps/new.HAR", .Omit, .At { value: std.time.Timestamp { ns: 2000 } })?
+
+        let files = har_files("/caps")
+
+        assert [f.label.clone() for f in files] == ["new.HAR", "old.har"]
+        assert files[0].name == "/caps/new.HAR"
+        assert files[1].bytes == 2
+        assert har_files("/missing").is_empty()
+    }
+}
+
+test "opens the launcher with no arguments" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        assert exit_code(run([])) == 253
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "loads the launcher's choice or says why it cannot" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.Fs.make_dir_all("/caps")?
+        std.sys.write_text("/caps/ok.har", r#"{"log":{"entries":[]}}"#)?
+        std.sys.write_text("/caps/bad.har", "{")?
+
+        assert open_choice(.Inspect { path: "/caps/ok.har" }) is .Inspect { .. }
+        assert open_choice(.Compare { before: "/caps/ok.har", after: "/caps/ok.har" }) is .Compare { .. }
+
+        if open_choice(.Compare { before: "/caps/ok.har", after: "/caps/bad.har" }) is .Failed { notice } {
+            assert notice == "bad.har is not valid HAR JSON."
+        } else {
+            assert false
+        }
+
+        if open_choice(.Inspect { path: "/caps/gone.har" }) is .Failed { notice } {
+            assert notice == "Could not read gone.har."
+        } else {
+            assert false
+        }
+    }
+}
+
+test "matches .har names in any case" {
+    assert is_har_name("a.har")
+    assert is_har_name("A.HaR")
+    assert !is_har_name(".har")
+    assert !is_har_name("a.harx")
+    assert !is_har_name("har")
 }

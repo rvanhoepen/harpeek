@@ -1,0 +1,241 @@
+namespace harpeek.inspect
+
+priv const NOW_NS: i64 = 1798296398000000000
+priv const MINUTE_NS: i64 = 60000000000
+
+/// after.har newest, then before.har, then an older capture.
+priv fn launcher(count: u64) -> LaunchState {
+    let all: Vec<HarFile> = [
+        HarFile.new("after.har", std.time.Timestamp { ns: NOW_NS - 5 * MINUTE_NS }, 61440),
+        HarFile.new("before.har", std.time.Timestamp { ns: NOW_NS - 180 * MINUTE_NS }, 98304),
+        HarFile.new("old-run.har", std.time.Timestamp { ns: NOW_NS - 3 * 1440 * MINUTE_NS }, 2097152),
+    ]
+    let files: Vec<HarFile> = [all[i].clone() for i in 0..std.num.min(count, all.len())]
+
+    LaunchState.new(move files, std.time.Timestamp { ns: NOW_NS })
+}
+
+priv fn launch_frame(s: LaunchState, cols: u16, rows: u16) -> tui.TestApp<Msg> {
+    let app = tui.TestApp.new<Msg>(cols, rows)
+
+    app.draw { mut v => draw_launcher(s, mut v) }
+    app
+}
+
+priv fn launch_hit(mut s: LaunchState, code: u32) -> tui.Action {
+    launcher_key(mut s, terminal.Event.Key { code, mods: 0, kind: terminal.KEY_PRESS })
+}
+
+test "offers inspect and compare with the file count" {
+    let app = launch_frame(launcher(3), 80, 16)
+
+    assert app.row(0).contains("harpeek")
+    assert app.contains("What would you like to do?")
+    assert app.contains("› Inspect   Explore one capture")
+    assert app.contains("  Compare   Compare a before and an after capture.")
+    assert app.contains("3 .har files in this folder.")
+    assert app.contains("i inspect")
+    assert app.contains("c compare")
+}
+
+test "inspects the chosen capture" {
+    let s = launcher(3)
+
+    assert launch_hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.step == .PickOne
+
+    let app = launch_frame(s, 80, 16)
+
+    assert app.contains("Choose a capture to inspect")
+    assert app.contains("Modified")
+    assert app.contains("after.har")
+    assert app.contains("5 min ago")
+    assert app.contains("60 KiB")
+    assert app.contains("old-run.har")
+    assert app.contains("3 days ago")
+    assert app.contains("2.0 MiB")
+    assert app.contains("Esc back")
+
+    launch_hit(mut s, 'j')
+    assert launch_hit(mut s, terminal.KEY_ENTER) == .Quit
+
+    if s.choice is .Some(.Inspect { path }) {
+        assert path == "before.har"
+    } else {
+        assert false
+    }
+}
+
+test "compares a before and an after capture, suggesting the newest two" {
+    let s = launcher(3)
+
+    assert launch_hit(mut s, 'c') == .Redraw
+    assert s.step == .PickBefore
+    // Before defaults to the second newest file.
+    assert s.table.selected == 1
+    assert launch_frame(s, 80, 16).contains("Compare: choose the before capture (1 of 2)")
+
+    assert launch_hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.step == .PickAfter
+    // After defaults to the newest other file.
+    assert s.table.selected == 0
+
+    let app = launch_frame(s, 80, 16)
+
+    assert app.contains("Compare: choose the after capture (2 of 2)  before: before.har")
+    assert app.contains("before.har (before)")
+
+    assert launch_hit(mut s, terminal.KEY_ENTER) == .Quit
+
+    if s.choice is .Some(.Compare { before, after }) {
+        assert before == "before.har"
+        assert after == "after.har"
+    } else {
+        assert false
+    }
+}
+
+test "refuses the same capture as before and after" {
+    let s = launcher(3)
+
+    launch_hit(mut s, 'c')
+    launch_hit(mut s, terminal.KEY_ENTER)
+    launch_hit(mut s, 'j')
+    assert s.table.selected == 1
+    assert launch_hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.choice.is_none()
+    assert launch_frame(s, 80, 16).contains("That is the before capture")
+
+    // Moving clears the notice.
+    launch_hit(mut s, 'j')
+    assert s.notice.is_empty()
+}
+
+test "goes back a step with Esc and quits from the start" {
+    let s = launcher(3)
+
+    launch_hit(mut s, 'c')
+    launch_hit(mut s, 'j')
+    launch_hit(mut s, terminal.KEY_ENTER)
+    assert s.step == .PickAfter
+    assert s.before == 2
+
+    assert launch_hit(mut s, terminal.KEY_ESCAPE) == .Redraw
+    assert s.step == .PickBefore
+    assert s.table.selected == 2
+    assert launch_hit(mut s, terminal.KEY_ESCAPE) == .Redraw
+    assert s.step == .Mode
+    assert launch_hit(mut s, terminal.KEY_ESCAPE) == .Quit
+    assert s.choice.is_none()
+}
+
+test "quits with q from any step" {
+    let s = launcher(3)
+
+    launch_hit(mut s, terminal.KEY_ENTER)
+    assert launch_hit(mut s, 'q') == .Quit
+    assert s.choice.is_none()
+}
+
+test "moves between the two options" {
+    let s = launcher(3)
+
+    assert launch_hit(mut s, 'j') == .Redraw
+    assert s.mode == 1
+    assert launch_frame(s, 80, 16).contains("› Compare")
+    assert launch_hit(mut s, 'j') == .None
+    assert launch_hit(mut s, terminal.KEY_UP) == .Redraw
+    assert s.mode == 0
+}
+
+test "explains what is missing with too few captures" {
+    let none = launcher(0)
+    let app = launch_frame(none, 80, 16)
+
+    assert app.contains("No .har files in this folder.")
+    assert app.contains("harpeek inspect <file.har>")
+    assert launch_hit(mut none, terminal.KEY_ENTER) == .Redraw
+    assert none.step == .Mode
+    assert launch_frame(none, 80, 16).contains("There are no .har files here to open.")
+
+    let one = launcher(1)
+
+    assert launch_frame(one, 80, 16).contains("1 .har file in this folder. Compare needs two.")
+    assert launch_hit(mut one, 'c') == .Redraw
+    assert one.step == .Mode
+    assert launch_frame(one, 80, 16).contains("Compare needs two .har files in this folder.")
+    assert launch_hit(mut one, 'i') == .Redraw
+    assert one.step == .PickOne
+}
+
+test "shows a notice after a capture fails to open" {
+    let s = launcher(3)
+
+    launch_hit(mut s, terminal.KEY_ENTER)
+    launch_hit(mut s, terminal.KEY_ENTER)
+    assert s.choice.is_some()
+
+    s.failed("after.har is not valid HAR JSON.")
+    assert s.choice.is_none()
+    assert s.step == .PickOne
+    assert launch_frame(s, 80, 16).contains("after.har is not valid HAR JSON.")
+}
+
+test "selects with a click" {
+    let s = launcher(3)
+
+    launch_hit(mut s, terminal.KEY_ENTER)
+
+    let app = launch_frame(s, 80, 16)
+
+    // Rows: header, padding, title, gap, column titles, then files.
+    if app.click(10, 7) is .Some(i) {
+        launcher_update(mut s, app.rt.view.msgs[i])
+    }
+
+    assert s.table.selected == 2
+}
+
+test "pages long file lists to fit the screen" {
+    let files: Vec<HarFile> = []
+
+    for k in 0..30 {
+        files.push(HarFile.new("run-$k.har", std.time.Timestamp { ns: NOW_NS - k.to_i64() * MINUTE_NS }, 1024))
+    }
+
+    let s = LaunchState.new(move files, std.time.Timestamp { ns: NOW_NS })
+
+    launch_hit(mut s, terminal.KEY_ENTER)
+    launch_hit(mut s, terminal.KEY_END)
+    assert s.table.selected == 29
+
+    let app = launch_frame(s, 80, 16)
+
+    assert app.contains("run-29.har")
+    assert !app.contains("run-0.har ")
+    assert app.row(15).contains("q quit")
+}
+
+test "sanitizes file names and sorts newest first" {
+    let files: Vec<HarFile> = [
+        HarFile.new("b.har", std.time.Timestamp { ns: 10 }, 1),
+        HarFile.new("a.har", std.time.Timestamp { ns: 10 }, 1),
+        HarFile.new("new\u{1b}[31m.har", std.time.Timestamp { ns: 20 }, 1),
+    ]
+
+    sort_newest_first(mut files)
+    assert [f.name.clone() for f in files] == ["new\u{1b}[31m.har", "a.har", "b.har"]
+    assert !files[0].label.contains("\u{1b}")
+}
+
+test "words file ages" {
+    let now = std.time.Timestamp { ns: NOW_NS }
+
+    assert age_text(now, now) == "just now"
+    assert age_text(now, std.time.Timestamp { ns: NOW_NS - 59 * MINUTE_NS }) == "59 min ago"
+    assert age_text(now, std.time.Timestamp { ns: NOW_NS - 60 * MINUTE_NS }) == "1 h ago"
+    assert age_text(now, std.time.Timestamp { ns: NOW_NS - 1440 * MINUTE_NS }) == "yesterday"
+    assert age_text(now, std.time.Timestamp { ns: NOW_NS - 6 * 1440 * MINUTE_NS }) == "6 days ago"
+    assert age_text(now, std.time.Timestamp { ns: NOW_NS - 8 * 1440 * MINUTE_NS }) == "2026-12-18"
+    assert age_text(now, std.time.Timestamp { ns: NOW_NS + MINUTE_NS }) == "2026-12-26"
+}

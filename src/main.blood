@@ -8,6 +8,9 @@ pub enum Outcome {
     Done { code: u8 },
     Inspect { state: inspect.State },
     Compare { state: inspect.CompareState },
+    /// No arguments: the launcher, over the `.har` files in the current
+    /// directory. Without a terminal it prints the usage text instead.
+    Launch { files: Vec<inspect.HarFile> },
 }
 
 pub fn main() -> u8 {
@@ -22,6 +25,7 @@ pub fn main() -> u8 {
             .Done { code } => code,
             .Inspect { state } => finish(inspect.run(move state), "harpeek inspect", "harpeek analyze"),
             .Compare { state } => finish(inspect.run_compare(move state), "harpeek compare --interactive", "harpeek compare"),
+            .Launch { files } => launch(inspect.LaunchState.new(move files, std.sys.Clock.wall())),
         }
     }
 }
@@ -32,6 +36,10 @@ pub fn run(args: Vec<str>) -> Outcome needs {
     std.sys.Fs,
     std.sys.Stdio,
 } {
+    if args.is_empty() {
+        return .Launch { files: har_files(".") }
+    }
+
     let .Some(command) = cli.parse(args) else {
         std.sys.Stdio.eprintln(cli.USAGE)
         return .Done { code: 2 }
@@ -75,6 +83,137 @@ pub fn run(args: Vec<str>) -> Outcome needs {
     }
 }
 
+/// Runs the launcher, then opens what the user chose. A capture that
+/// cannot be opened brings the launcher back with a notice; without a
+/// terminal, prints the usage text as `harpeek` always has.
+priv fn launch(move launcher: inspect.LaunchState) -> u8 needs {
+    std.sys.Fs,
+    std.sys.Env,
+    std.sys.Stdio,
+    std.os.Libc,
+    std.os.ExitCleanup,
+    terminal.HostSys,
+    terminal.TermWakeCtlSys,
+} {
+    let s = launcher
+
+    while true {
+        let status = inspect.run_launcher(mut s)
+
+        if no_terminal(status) {
+            std.sys.Stdio.eprintln(cli.USAGE)
+            return 2
+        }
+
+        if status != 0 {
+            std.sys.Stdio.eprintln("harpeek stopped with terminal error $status.")
+            return 1
+        }
+
+        let .Some(choice) = s.choice else {
+            return 0
+        }
+
+        match move open_choice(choice) {
+            .Inspect { state } => return finish(inspect.run(move state), "harpeek inspect", "harpeek analyze"),
+            .Compare { state } => return finish(inspect.run_compare(move state), "harpeek compare --interactive", "harpeek compare"),
+            .Failed { notice } => s.failed(notice),
+        }
+    }
+
+    0
+}
+
+/// A launcher choice loaded and ready, or why it could not be.
+priv enum Opened {
+    Inspect { state: inspect.State },
+    Compare { state: inspect.CompareState },
+    Failed { notice: str },
+}
+
+priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
+    std.sys.Fs,
+} {
+    let current = ""
+
+    try {
+        match choice {
+            .Inspect { path } => {
+                current = path.clone()
+                return .Inspect { state: inspect.State.new(load(path, .{})?, path) }
+            },
+            .Compare { before, after } => {
+                current = before.clone()
+
+                let b = load(before, .{})?
+
+                current = after.clone()
+
+                let a = load(after, .{})?
+
+                return .Compare { state: inspect.CompareState.new(move b, move a, before, after) }
+            },
+        }
+    } catch {
+        std.sys.IoError { .. } => .Failed { notice: "Could not read ${inspect.display_name(current)}." },
+        std.Malformed { .. } => .Failed { notice: "${inspect.display_name(current)} contains invalid UTF-8." },
+        std.json.Bad { .. } => .Failed { notice: "${inspect.display_name(current)} is not valid HAR JSON." },
+    }
+}
+
+/// The `.har` files directly in `dir` (regular files only), newest first.
+/// A directory that cannot be listed has none.
+priv fn har_files(dir: str) -> Vec<inspect.HarFile> needs {
+    std.sys.Fs,
+} {
+    let files: Vec<inspect.HarFile> = []
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(dir)?
+    } catch {
+        std.sys.IoError { .. } => [],
+    }
+
+    for e in entries {
+        if e.kind != .File || !is_har_name(e.name) {
+            continue
+        }
+
+        let path = if dir == "." { e.name.clone() } else { "$dir/${e.name}" }
+        let stat: Option<std.sys.Stat> = try {
+            .Some(std.sys.Fs.stat(path)?)
+        } catch {
+            std.sys.IoError { .. } => .None,
+        }
+
+        if stat is .Some(st) {
+            files.push(inspect.HarFile.new(path, st.modified, st.len))
+        }
+    }
+
+    inspect.sort_newest_first(mut files)
+    files
+}
+
+/// Ends in ".har", in any case, with a name before it.
+priv fn is_har_name(name: str) -> bool {
+    let b: [u8] = name
+    let n = b.len()
+
+    if n < 5 {
+        return false
+    }
+
+    b[n - 4] == '.' && ascii_lower(b[n - 3]) == 'h' && ascii_lower(b[n - 2]) == 'a' && ascii_lower(b[n - 1]) == 'r'
+}
+
+priv fn ascii_lower(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+}
+
+priv fn no_terminal(status: i32) -> bool {
+    status == std.os.ENOTTY || status == -std.os.ENOTTY
+}
+
 /// The exit code for a finished full-screen session: 2 without a
 /// terminal (pointing at the text command), 1 on another terminal error.
 priv fn finish(status: i32, command: str, text_command: str) -> u8 needs {
@@ -84,7 +223,7 @@ priv fn finish(status: i32, command: str, text_command: str) -> u8 needs {
         return 0
     }
 
-    if status == std.os.ENOTTY || status == -std.os.ENOTTY {
+    if no_terminal(status) {
         std.sys.Stdio.eprintln("$command needs an interactive terminal. Use `$text_command` for text output.")
         return 2
     }

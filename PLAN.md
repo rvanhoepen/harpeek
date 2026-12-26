@@ -60,6 +60,7 @@ before and after a change.
 ## 2. Command line
 
 ```sh
+harpeek
 harpeek --help
 harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> [--color]
@@ -67,7 +68,9 @@ harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> --interactive
 ```
 
-`inspect` and `compare --interactive` open full-screen views (see the
+`harpeek` alone opens the launcher in a terminal and prints the usage
+text (exit code 2) without one. `inspect` and `compare --interactive` open
+full-screen views (see the
 roadmap); both need a terminal and exit with code 2 and a pointer to the
 text command when there is none. `--interactive` does not combine with
 `--color`. `inspect` opens the interactive inspector (see the roadmap); it needs a
@@ -384,6 +387,26 @@ pieces, sharing `header_row`, `display_name` and the Line model. Rules:
   and the footer lists those keys only then.
 - Tab / Shift+Tab cycle the five views, 1-5 jump, q / Esc quit.
 
+**Launcher**
+
+`harpeek` with no arguments lists the regular `*.har` files (any case)
+directly in the current directory with `Fs.list` and `Fs.stat`, newest
+first by modification time, ties by name, and runs `inspect.LaunchState`:
+- Step one offers Inspect (needs a file) and Compare (needs two); ↑/↓ and
+  Enter, or `i` / `c`. Without enough files it says what is missing.
+- Inspect lists the files (name, age, size) and Enter opens one.
+- Compare asks for the before capture, starting on the second newest file,
+  then the after capture, starting on the newest other file; the before
+  file is marked and cannot be picked again.
+- Esc goes back a step and quits from the first; q quits anywhere.
+- The launcher only records the choice. `main` loads it and opens the
+  inspector or the compare; a file that cannot be read or parsed brings
+  the launcher back with a one-line notice naming its base name.
+- Ages are relative up to six days ("5 min ago", "yesterday"), then the
+  UTC date. Names show sanitized base names, never directory paths.
+- `tui.run` refuses to start unless stdin and stdout are terminals; that
+  ENOTTY status is what makes `harpeek` print the usage text instead.
+
 **Display**
 - Table widths are computed from unstyled text, and ANSI codes are applied
   after padding. A left-aligned last column is not padded, so lines have no
@@ -406,6 +429,7 @@ Mark items done here when they land.
 - Inspector step 5: `compare --interactive` with the `harpeek COMPARE`
   header, the file line, five tabs and the Overview (see "Interactive
   compare" in section 4)
+- Inspector step 6: the launcher (see "Launcher" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -543,7 +567,7 @@ Steps, each a separate commit:
    the `harpeek COMPARE` title, the `before -> after` line, the five tabs,
    and an Overview of the comparison metrics, cache mix and warning. The
    other four tabs say what they will show until step 7.
-6. **Launcher.** `harpeek` with no arguments in an interactive terminal
+6. **Launcher.** *(done)* `harpeek` with no arguments in an interactive terminal
    opens a start screen: choose Inspect or Compare, then pick the capture
    (or the before and after captures) from the `*.har` files directly in
    the current directory, newest first, by base name. It then opens the

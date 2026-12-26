@@ -1,0 +1,448 @@
+namespace harpeek.inspect
+
+// The launcher: `harpeek` with no arguments in a terminal. Choose Inspect
+// or Compare, then pick captures from the `.har` files in the current
+// directory, newest first. It only records the choice; main loads the
+// files and opens the inspector or the compare, and comes back here with a
+// notice when a file cannot be opened.
+
+/// A `.har` file directly in the current directory.
+pub struct HarFile {
+    /// The name to open, relative to the current directory.
+    pub name: str,
+    /// The name as drawn: terminal control sequences removed.
+    pub label: str,
+    pub modified: std.time.Timestamp,
+    pub bytes: u64,
+}
+
+pub fn HarFile.new(name: str, modified: std.time.Timestamp, bytes: u64) -> HarFile {
+    HarFile { name: name.clone(), label: display_name(name), modified, bytes }
+}
+
+/// Newest first; ties by name, so the order is stable.
+pub fn sort_newest_first(mut files: Vec<HarFile>) {
+    files.sort_by { a, b =>
+        if a.modified.ns != b.modified.ns {
+            b.modified.ns.cmp(a.modified.ns)
+        } else {
+            a.name.cmp(b.name)
+        }
+    }
+}
+
+/// What the user picked.
+pub enum LaunchChoice {
+    Inspect { path: str },
+    Compare { before: str, after: str },
+}
+
+@derive(Copy, Eq)
+pub enum LaunchStep {
+    /// Inspect or Compare.
+    Mode,
+    /// The capture to inspect.
+    PickOne,
+    PickBefore,
+    PickAfter,
+}
+
+// Mode options, in display order.
+priv const MODE_INSPECT: u64 = 0
+priv const MODE_COMPARE: u64 = 1
+
+priv const FILE_MODIFIED: u16 = 16
+priv const FILE_SIZE: u16 = 10
+// Header, footer, the view's padding, the step title and the gap under it,
+// the column titles, the gap and the notice line.
+priv const LAUNCH_CHROME_ROWS: u16 = 9
+
+pub struct LaunchState {
+    /// Newest first.
+    pub files: Vec<HarFile>,
+    /// The time ages are shown against.
+    pub now: std.time.Timestamp,
+    pub step: LaunchStep = .Mode,
+    pub mode: u64 = MODE_INSPECT,
+    pub table: tui.kit.TableState = tui.kit.TableState {},
+    /// The before capture's index once chosen.
+    pub before: u64 = 0,
+    /// Set when the user has chosen; the run loop then quits.
+    pub choice: Option<LaunchChoice> = .None,
+    /// One line about the last problem, such as a file that could not be
+    /// opened.
+    pub notice: str = "",
+    pub screen_rows: u16 = 24,
+    pub screen_cols: u16 = 80,
+    pub ascii_glyphs: bool = false,
+}
+
+pub fn LaunchState.new(move files: Vec<HarFile>, now: std.time.Timestamp) -> LaunchState {
+    LaunchState { files, now }
+}
+
+/// Back to the file list after a capture failed to open, with a notice.
+pub fn LaunchState.failed(mut s: LaunchState, notice: str) {
+    s.choice = .None
+    s.notice = notice.clone()
+}
+
+priv fn can_compare(s: LaunchState) -> bool {
+    s.files.len() >= 2
+}
+
+priv fn file_rows(screen_rows: u16) -> u64 {
+    if screen_rows > LAUNCH_CHROME_ROWS { (screen_rows - LAUNCH_CHROME_ROWS).to_u64() } else { 1 }
+}
+
+pub fn launcher_observe(mut s: LaunchState, cols: u16, rows: u16) {
+    s.screen_cols = cols
+    s.screen_rows = rows
+}
+
+/// Clicks: a mode option or a file row, by index.
+pub fn launcher_update(mut s: LaunchState, msg: Msg) -> tui.Action {
+    if msg is .Select { index } {
+        if s.step == .Mode {
+            s.mode = std.num.min(index, MODE_COMPARE)
+        } else {
+            s.table.select(index, s.files.len(), file_rows(s.screen_rows))
+        }
+
+        return .Redraw
+    }
+
+    .None
+}
+
+/// q quits anywhere; Esc goes back a step, or quits from the first.
+pub fn launcher_key(mut s: LaunchState, ev: terminal.Event) -> tui.Action {
+    if ev is .Resize { cols, rows, .. } {
+        s.screen_cols = std.num.min(cols, 65535).to_u16()
+        s.screen_rows = std.num.min(rows, 65535).to_u16()
+        return .Redraw
+    }
+
+    if pressed(ev, 'q', 0) {
+        return .Quit
+    }
+
+    if pressed(ev, terminal.KEY_ESCAPE, 0) {
+        return launcher_back(mut s)
+    }
+
+    if s.step == .Mode {
+        return mode_key(mut s, ev)
+    }
+
+    if pressed(ev, terminal.KEY_ENTER, 0) {
+        return pick(mut s)
+    }
+
+    let before = s.table.selected
+
+    if s.table.handle_key(ev, s.files.len(), file_rows(s.screen_rows)) {
+        if s.table.selected != before {
+            s.notice = ""
+        }
+
+        return .Redraw
+    }
+
+    .None
+}
+
+priv fn launcher_back(mut s: LaunchState) -> tui.Action {
+    s.notice = ""
+
+    match s.step {
+        .Mode => .Quit,
+        .PickOne => {
+            s.step = .Mode
+            .Redraw
+        },
+        .PickBefore => {
+            s.step = .Mode
+            .Redraw
+        },
+        .PickAfter => {
+            s.step = .PickBefore
+            s.table.select(s.before, s.files.len(), file_rows(s.screen_rows))
+            .Redraw
+        },
+    }
+}
+
+priv fn mode_key(mut s: LaunchState, ev: terminal.Event) -> tui.Action {
+    if pressed(ev, 'i', 0) {
+        s.mode = MODE_INSPECT
+        return choose_mode(mut s)
+    }
+
+    if pressed(ev, 'c', 0) {
+        s.mode = MODE_COMPARE
+        return choose_mode(mut s)
+    }
+
+    if pressed(ev, terminal.KEY_ENTER, 0) {
+        return choose_mode(mut s)
+    }
+
+    let down = pressed(ev, terminal.KEY_DOWN, 0) || pressed(ev, 'j', 0)
+    let up = pressed(ev, terminal.KEY_UP, 0) || pressed(ev, 'k', 0)
+
+    if down && s.mode != MODE_COMPARE {
+        s.mode = MODE_COMPARE
+        s.notice = ""
+        return .Redraw
+    }
+
+    if up && s.mode != MODE_INSPECT {
+        s.mode = MODE_INSPECT
+        s.notice = ""
+        return .Redraw
+    }
+
+    .None
+}
+
+/// Opens the file list for the chosen mode. Compare starts on the second
+/// newest file as before, since the after capture is usually the newest.
+priv fn choose_mode(mut s: LaunchState) -> tui.Action {
+    let n = s.files.len()
+
+    if n == 0 {
+        s.notice = "There are no .har files here to open."
+        return .Redraw
+    }
+
+    if s.mode == MODE_COMPARE && !can_compare(s) {
+        s.notice = "Compare needs two .har files in this folder."
+        return .Redraw
+    }
+
+    s.notice = ""
+    s.step = if s.mode == MODE_COMPARE { .PickBefore } else { .PickOne }
+    s.table.select(if s.step == .PickBefore { 1 } else { 0 }, n, file_rows(s.screen_rows))
+    .Redraw
+}
+
+priv fn pick(mut s: LaunchState) -> tui.Action {
+    let n = s.files.len()
+
+    if n == 0 {
+        return .None
+    }
+
+    let i = std.num.min(s.table.selected, n - 1)
+
+    match s.step {
+        .PickOne => {
+            s.choice = .Some(.Inspect { path: s.files[i].name.clone() })
+            .Quit
+        },
+        .PickBefore => {
+            s.before = i
+            s.step = .PickAfter
+            s.notice = ""
+            // The newest other file.
+            s.table.select(if i == 0 { 1 } else { 0 }, n, file_rows(s.screen_rows))
+            .Redraw
+        },
+        .PickAfter => {
+            if i == s.before {
+                s.notice = "That is the before capture. Choose a different one for after."
+                return .Redraw
+            }
+
+            s.choice = .Some(.Compare { before: s.files[s.before].name.clone(), after: s.files[i].name.clone() })
+            .Quit
+        },
+        .Mode => .None,
+    }
+}
+
+// Drawing --------------------------------------------------------------------
+
+pub fn draw_launcher(s: LaunchState, mut v: tui.View<Msg>) {
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        header_row(s.ascii_glyphs, "", "", mut v)
+
+        v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
+            if s.step == .Mode {
+                mode_view(s, mut v)
+            } else {
+                files_view(s, mut v)
+            }
+        }
+
+        tui.kit.key_hints(mut v, "keys", launcher_hints(s))
+    }
+}
+
+priv fn mode_view(s: LaunchState, mut v: tui.View<Msg>) {
+    let th = v.theme()
+    let options: Vec<(str, str, bool)> = [
+        ("Inspect", "Explore one capture: requests, waterfall and findings.", s.files.len() > 0),
+        ("Compare", "Compare a before and an after capture.", can_compare(s)),
+    ]
+
+    draw_line(toned("What would you like to do?", .Heading), mut v)
+
+    v.col(width: .Fill) { mut v =>
+        for i in 0..options.len() {
+            let (name, what, enabled) = options[i]
+            let chosen = i == s.mode
+            let background = if chosen { th.selected } else { tui.Color {} }
+            let tone: Tone = if enabled { .Text } else { .Quiet }
+
+            v.indexed(i) { mut v =>
+                v.row_keyed("mode", width: .Fill, height: .fixed(1), background: background) { mut v =>
+                    draw_spans(Line {
+                        spans: [
+                            Span { text: if chosen { "›" } else { "" }, tone: .Heading, width: 2 },
+                            Span { text: name.clone(), tone: if enabled { .Heading } else { .Quiet }, width: 10 },
+                            Span { text: what.clone(), tone },
+                        ],
+                    }, mut v)
+                }
+                v.on_click(.Select { index: i })
+            }
+        }
+    }
+
+    let summary = wrap_words(files_summary(s), content_cols(v.width()))
+
+    v.col(width: .Fill) { mut v =>
+        for text in summary {
+            draw_line(toned(text, .Quiet), mut v)
+        }
+
+        if !s.notice.is_empty() {
+            draw_line(toned(s.notice, .Warn), mut v)
+        }
+    }
+}
+
+/// How many captures there are, and what to do when there are none.
+priv fn files_summary(s: LaunchState) -> str {
+    let n = s.files.len()
+
+    if n == 0 {
+        "No .har files in this folder. Run harpeek where your captures are, or pass one: harpeek inspect <file.har>."
+    } else if n == 1 {
+        "1 .har file in this folder. Compare needs two."
+    } else {
+        "$n .har files in this folder."
+    }
+}
+
+priv fn step_title(s: LaunchState) -> str {
+    match s.step {
+        .PickOne => "Choose a capture to inspect",
+        .PickBefore => "Compare: choose the before capture (1 of 2)",
+        .PickAfter => "Compare: choose the after capture (2 of 2)",
+        .Mode => "",
+    }
+}
+
+priv fn files_view(s: LaunchState, mut v: tui.View<Msg>) {
+    let title = Line { spans: [Span { text: step_title(s), tone: .Heading }] }
+
+    if s.step == .PickAfter && s.before < s.files.len() {
+        title.spans.push(Span { text: "  before: ", tone: .Quiet })
+        title.spans.push(Span { text: s.files[s.before].label.clone(), untrusted: true })
+    }
+
+    draw_line(title, mut v)
+
+    let n = s.files.len()
+    let rows = file_rows(v.height())
+    let st = s.table
+
+    st.clamp(n, rows)
+
+    let (first, end) = st.visible_bounds(n, rows)
+    let selected_bg = v.theme().selected
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        draw_line(Line {
+            spans: [
+                Span { text: "Name", tone: .Quiet, fill: true },
+                right("Modified", FILE_MODIFIED, .Quiet),
+                right("Size", FILE_SIZE, .Quiet),
+            ],
+        }, mut v)
+
+        for i in first..end {
+            let f = s.files[i]
+            let is_before = s.step == .PickAfter && i == s.before
+            let background = if i == st.selected { selected_bg } else { tui.Color {} }
+            let name = if is_before { "${f.label} (before)" } else { f.label.clone() }
+
+            v.indexed(i) { mut v =>
+                v.row_keyed("file", width: .Fill, height: .fixed(1), background: background) { mut v =>
+                    draw_spans(Line {
+                        spans: [
+                            Span { text: name, tone: if is_before { .Quiet } else { .Text }, untrusted: true, fill: true },
+                            right(age_text(s.now, f.modified), FILE_MODIFIED, .Quiet),
+                            right(harpeek.fmt.short_bytes(f.bytes), FILE_SIZE),
+                        ],
+                    }, mut v)
+                }
+                v.on_click(.Select { index: i })
+            }
+        }
+    }
+
+    draw_line(if s.notice.is_empty() { blank() } else { toned(s.notice, .Warn) }, mut v)
+}
+
+/// "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", then the
+/// UTC date.
+pub fn age_text(now: std.time.Timestamp, then: std.time.Timestamp) -> str {
+    let second: i64 = 1000000000
+    let age = now.ns - then.ns
+
+    if age < 0 || age >= 7 * 86400 * second {
+        let stamp = std.time.format_rfc3339(then)
+
+        return stamp[0..std.num.min(10, stamp.len())].clone()
+    }
+
+    let minutes = age / (60 * second)
+    let hours = age / (3600 * second)
+    let days = age / (86400 * second)
+
+    if minutes < 1 {
+        "just now"
+    } else if hours < 1 {
+        "$minutes min ago"
+    } else if days < 1 {
+        "$hours h ago"
+    } else if days == 1 {
+        "yesterday"
+    } else {
+        "$days days ago"
+    }
+}
+
+priv fn launcher_hints(s: LaunchState) -> Vec<tui.kit.KeyHint> {
+    if s.step == .Mode {
+        return [
+            tui.kit.KeyHint { key: "↑↓", label: "select" },
+            tui.kit.KeyHint { key: "Enter", label: "choose" },
+            tui.kit.KeyHint { key: "i", label: "inspect" },
+            tui.kit.KeyHint { key: "c", label: "compare" },
+            tui.kit.KeyHint { key: "q", label: "quit" },
+        ]
+    }
+
+    [
+        tui.kit.KeyHint { key: "↑↓", label: "select" },
+        tui.kit.KeyHint { key: "PgUp/Dn", label: "page" },
+        tui.kit.KeyHint { key: "Enter", label: if s.step == .PickBefore { "choose" } else { "open" } },
+        tui.kit.KeyHint { key: "Esc", label: "back" },
+        tui.kit.KeyHint { key: "q", label: "quit" },
+    ]
+}

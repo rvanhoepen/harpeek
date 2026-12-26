@@ -60,6 +60,7 @@ installing the compiler.
 ## Usage
 
 ```text
+harpeek
 harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> [--color | --interactive]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
@@ -71,6 +72,14 @@ harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 | `--interactive` | Explore the comparison full screen (`compare`) |
 | `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
 | `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
+
+### `harpeek`
+
+With no arguments in a terminal, Harpeek opens a launcher: choose Inspect
+or Compare, then pick captures from the `.har` files in the current folder,
+newest first, with their age and size. For Compare it suggests the second
+newest file as before and the newest as after. Esc goes back, q quits.
+Outside a terminal it prints the usage text.
 
 ### `analyze`
 

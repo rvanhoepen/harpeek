@@ -63,3 +63,33 @@ pub fn run_compare(move state: CompareState) -> i32 needs {
         { mut s, ev, _ => compare_key(mut s, ev) },
     )
 }
+
+/// Runs the launcher until the user chooses or quits; the choice is left
+/// in `state.choice`. Returns the terminal status, like `run`.
+pub fn run_launcher(mut state: LaunchState) -> i32 needs {
+    std.sys.Env,
+    std.os.Libc,
+    std.os.ExitCleanup,
+    terminal.HostSys,
+    terminal.TermWakeCtlSys,
+} {
+    let config = tui.RunConfig { title: "harpeek" }
+    let caps = terminal.caps_from_env()
+    let rt = tui.Runtime.new<Msg>(80, 24, ui.tokens.Theme.Dark, caps, config)
+    let wake = terminal.WakeChannel.open()
+    defer terminal.WakeChannel.close(move wake)
+    let inbox = std.sync.Channel.new<Msg>(16)
+    defer std.sync.Channel.release(inbox)
+
+    state.ascii_glyphs = caps.glyphs == .Ascii
+
+    tui.run(
+        mut rt, mut state, config, wake, inbox,
+        { mut s, mut v =>
+            launcher_observe(mut s, v.width(), v.height())
+            draw_launcher(s, mut v)
+        },
+        { mut s, move msg => launcher_update(mut s, msg) },
+        { mut s, ev, _ => launcher_key(mut s, ev) },
+    )
+}
