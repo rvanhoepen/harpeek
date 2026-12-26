@@ -1,0 +1,26 @@
+namespace harpeek
+
+pub fn format_ms(ms: f64) -> str {
+  if !(ms >= 0.0 && ms < 1000000000000.0) {
+    return "N/A"
+  }
+
+  let rounded = (ms * 100.0 + 0.5).to_u64()
+  let whole = rounded / 100
+  let fraction = rounded % 100
+
+  if fraction < 10 {
+      return "$whole.0$fraction ms"
+  }
+
+  "$whole.$fraction ms"
+}
+
+test "formats milliseconds" {
+  assert format_ms(353.848) == "353.85 ms"
+  assert format_ms(0.044) == "0.04 ms"
+  assert format_ms(8.952) == "8.95 ms"
+  assert format_ms(100.0) == "100.00 ms"
+  assert format_ms(0.0) == "0.00 ms"
+  assert format_ms(9.999) == "10.00 ms"
+}

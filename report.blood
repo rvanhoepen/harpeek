@@ -10,11 +10,11 @@ pub fn render_report(stats: Stats) -> str {
     if stats.latency is .Some(latency) {
         output.push("\nLatency\n")
         output.push("--------------------------\n")
-        output.push("Min:     ${latency.min} ms\n")
-        output.push("Max:     ${latency.max} ms\n")
-        output.push("Mean:    ${latency.mean} ms\n")
-        output.push("Median:  ${latency.median} ms\n")
-        output.push("P95:     ${latency.p95} ms\n")
+        output.push("Min:     ${format_ms(latency.min)}\n")
+        output.push("Max:     ${format_ms(latency.max)}\n")
+        output.push("Mean:    ${format_ms(latency.mean)}\n")
+        output.push("Median:  ${format_ms(latency.median)}\n")
+        output.push("P95:     ${format_ms(latency.p95)}\n")
     } else {
         output.push("\nNo latency data available.\n")
     }
