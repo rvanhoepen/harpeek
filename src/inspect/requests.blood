@@ -9,6 +9,9 @@ priv const LIST_EXTRA_ROWS: u16 = 3
 // covers the list.
 priv const SPLIT_COLUMNS: u16 = 100
 priv const PANE_MAX_WIDTH: u16 = 60
+// Space, a vertical line and space between the list and the pane.
+priv const SPLIT_GAP: u16 = 2
+priv const SPLIT_GUTTER: u16 = SPLIT_GAP * 2 + 1
 // Room the Path column keeps before other columns are dropped.
 priv const PATH_MIN_WIDTH: u16 = 14
 
@@ -64,7 +67,7 @@ priv fn list_width(screen_cols: u16, pane_open: bool) -> u16 {
     let content = if screen_cols > 2 { screen_cols - 2 } else { 1 }
 
     if pane_open && is_split(screen_cols) {
-        let used = pane_width(screen_cols) + 1
+        let used = pane_width(screen_cols) + SPLIT_GUTTER
 
         if content > used { content - used } else { 1 }
     } else {
@@ -247,10 +250,13 @@ priv fn requests_view(s: State, mut v: tui.View<Msg>) {
     if !s.detail_open {
         list_and_summary(s, list_width(screen_cols, false), screen_rows, mut v)
     } else if is_split(screen_cols) {
-        v.row(width: .Fill, height: .Fill, gap: 1) { mut v =>
+        let line = v.theme().border
+
+        v.row(width: .Fill, height: .Fill, gap: SPLIT_GAP.to_u8()) { mut v =>
             v.col(width: .Fill, height: .Fill) { mut v =>
                 list_and_summary(s, list_width(screen_cols, true), screen_rows, mut v)
             }
+            v.divider(.{ axis: .Vertical, foreground: line })
             detail_pane(s, selected, .fixed(pane_width(screen_cols)), pane_inner_width(screen_cols), height, mut v)
         }
     } else {
