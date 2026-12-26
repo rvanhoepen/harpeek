@@ -1,0 +1,46 @@
+namespace harpeek.analysis
+
+test "breaks down network-only requests in Chrome exports" {
+    let cached_entry = cached(0.1, "memory")
+
+    cached_entry.timings = harpeek.har.Timings { send: 0.0, wait: 0.05, receive: 0.05 }
+
+    let b = PhaseBreakdown.from_capture(chrome_capture([
+        phased(100.0, 10.0),
+        phased(300.0, 30.0),
+        cached_entry,
+    ]))
+
+    assert b.network_only
+    assert b.requests == 2
+    assert b.phases.len() == 6
+
+    let wait = b.phases[4]
+
+    assert wait.phase is .Wait
+    assert wait.requests == 2
+
+    if wait.durations is .Some(d) {
+        assert d.median == 200.0
+        assert d.max == 300.0
+    } else {
+        assert false
+    }
+}
+
+test "excludes phases that do not apply" {
+    let b = PhaseBreakdown.from_capture(chrome_capture([phased(100.0, 10.0)]))
+
+    assert b.phases[1].phase is .Dns
+    assert b.phases[1].requests == 0
+    assert b.phases[1].durations.is_none()
+    assert b.phases[2].requests == 0
+    assert b.phases[3].requests == 1
+}
+
+test "uses every request when cache use is not recorded" {
+    let b = PhaseBreakdown.from_capture(capture([phased(100.0, 10.0), cached(0.1, "memory")]))
+
+    assert !b.network_only
+    assert b.requests == 2
+}

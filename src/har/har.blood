@@ -25,7 +25,30 @@ pub fn Capture.is_chrome_export(capture: Capture) -> bool {
 @derive(std.Json)
 pub struct Log {
     pub creator: Option<Creator> = .None,
+    pub pages: Vec<Page> = [],
     pub entries: Vec<Entry>,
+}
+
+/// A page load. The HAR title (usually the URL) is deliberately not read.
+@derive(std.Json)
+pub struct Page {
+    pub id: str = "",
+
+    @std.Json(rename: "startedDateTime")
+    pub started_date_time: str = "",
+
+    @std.Json(rename: "pageTimings")
+    pub page_timings: PageTimings = PageTimings {},
+}
+
+/// Milliseconds since the page's startedDateTime; -1 when unavailable.
+@derive(std.Json, Copy)
+pub struct PageTimings {
+    @std.Json(rename: "onContentLoad")
+    pub on_content_load: f64 = -1.0,
+
+    @std.Json(rename: "onLoad")
+    pub on_load: f64 = -1.0,
 }
 
 @derive(std.Json)
@@ -40,10 +63,32 @@ pub struct Entry {
     pub request: Request,
     pub response: Response,
 
+    /// Id of the Page this request belongs to, if any.
+    pub pageref: Option<str> = .None,
+
+    /// RFC 3339 start time of the request.
+    @std.Json(rename: "startedDateTime")
+    pub started_date_time: str = "",
+
+    pub timings: Timings = Timings {},
+
     /// Chrome extension: "memory" or "disk" when the browser served the
     /// request from its cache; absent when it did not.
     @std.Json(rename: "_fromCache")
     pub from_cache: Option<str> = .None,
+}
+
+/// Request phases in milliseconds; -1 when a phase does not apply or is
+/// unknown. ssl is part of connect, so the other six never overlap.
+@derive(std.Json, Copy)
+pub struct Timings {
+    pub blocked: f64 = -1.0,
+    pub dns: f64 = -1.0,
+    pub connect: f64 = -1.0,
+    pub ssl: f64 = -1.0,
+    pub send: f64 = -1.0,
+    pub wait: f64 = -1.0,
+    pub receive: f64 = -1.0,
 }
 
 @derive(std.Json)

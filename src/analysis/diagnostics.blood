@@ -1,9 +1,7 @@
 namespace harpeek.analysis
 
-// Initial heuristic, not a universal performance standard.
-priv const SLOW_REQUEST_MS: f64 = 500.0
-
 priv const SLOWEST_LIMIT: u64 = 5
+priv const REPEATED_LIMIT: u64 = 5
 
 @derive(Copy)
 pub struct RequestTiming {
@@ -11,6 +9,14 @@ pub struct RequestTiming {
     pub entry_number: u64,
     pub status: u64,
     pub duration: f64,
+}
+
+/// GETs of one exact URL, identified by entry numbers; the URL itself
+/// stays out of reports.
+pub struct RepeatedRequest {
+    pub entry_numbers: Vec<u64>,
+    /// Resource type of the first response, as in the transfer breakdown.
+    pub kind: str,
 }
 
 pub struct Diagnostics {
@@ -23,9 +29,12 @@ pub struct Diagnostics {
     pub server_errors: u64,
     pub no_response: u64,
     pub slowest: Vec<RequestTiming>,
+    /// URLs requested with GET more than once, most repeated first; ties
+    /// keep file order.
+    pub repeated: Vec<RepeatedRequest>,
 }
 
-pub fn Diagnostics.from_capture(capture: harpeek.har.Capture) -> Diagnostics {
+pub fn Diagnostics.from_capture(capture: harpeek.har.Capture, options: Options) -> Diagnostics {
     let slow_requests: u64 = 0
     let repeated_gets: u64 = 0
     let repeated_urls: u64 = 0
@@ -33,7 +42,9 @@ pub fn Diagnostics.from_capture(capture: harpeek.har.Capture) -> Diagnostics {
     let server_errors: u64 = 0
     let no_response: u64 = 0
 
-    let get_counts: Map<str, u64> = Map.new()
+    // URL -> index into groups.
+    let group_of: Map<str, u64> = Map.new()
+    let groups: Vec<RepeatedRequest> = []
     let timings: Vec<RequestTiming> = []
 
     let entry_number: u64 = 0
@@ -51,7 +62,7 @@ pub fn Diagnostics.from_capture(capture: harpeek.har.Capture) -> Diagnostics {
             server_errors += 1
         }
 
-        if entry.time >= SLOW_REQUEST_MS {
+        if entry.time >= options.slow_request_ms {
             slow_requests += 1
         }
 
@@ -64,17 +75,22 @@ pub fn Diagnostics.from_capture(capture: harpeek.har.Capture) -> Diagnostics {
         }
 
         if entry.request.method == "GET" && !entry.request.url.is_empty() {
-            let count = get_counts.lookup(entry.request.url) ?? 0
+            if group_of.lookup(entry.request.url) is .Some(index) {
+                let group = groups[index]
 
-            if count > 0 {
+                if group.entry_numbers.len() == 1 {
+                    repeated_urls += 1
+                }
+
                 repeated_gets += 1
+                groups[index].entry_numbers.push(entry_number)
+            } else {
+                group_of.insert(entry.request.url.clone(), groups.len())
+                groups.push(RepeatedRequest {
+                    entry_numbers: [entry_number],
+                    kind: kind_of(entry),
+                })
             }
-
-            if count == 1 {
-                repeated_urls += 1
-            }
-
-            get_counts.insert(entry.request.url.clone(), count + 1)
         }
     }
 
@@ -89,6 +105,23 @@ pub fn Diagnostics.from_capture(capture: harpeek.har.Capture) -> Diagnostics {
         }
     }
 
+    let repeated: Vec<RepeatedRequest> = []
+
+    for group in move groups {
+        if group.entry_numbers.len() > 1 {
+            repeated.push(group)
+        }
+    }
+
+    // Groups were created in file order, so first entries break ties.
+    repeated.sort_by { a, b =>
+        if a.entry_numbers.len() != b.entry_numbers.len() {
+            b.entry_numbers.len().cmp(a.entry_numbers.len())
+        } else {
+            a.entry_numbers[0].cmp(b.entry_numbers[0])
+        }
+    }
+
     Diagnostics {
         slow_requests,
         repeated_gets,
@@ -97,5 +130,14 @@ pub fn Diagnostics.from_capture(capture: harpeek.har.Capture) -> Diagnostics {
         server_errors,
         no_response,
         slowest: timings.slice(0, std.num.min(timings.len(), SLOWEST_LIMIT)),
+        repeated: repeated.slice(0, std.num.min(repeated.len(), REPEATED_LIMIT)),
+    }
+}
+
+priv fn kind_of(entry: harpeek.har.Entry) -> str {
+    if entry.response.content is .Some(content) {
+        resource_type(content.mime_type)
+    } else {
+        "Other"
     }
 }

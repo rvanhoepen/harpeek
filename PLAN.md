@@ -60,9 +60,13 @@ before and after a change.
 
 ```sh
 harpeek --help
-harpeek analyze <file.har> [--color]
+harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> [--color]
 ```
+
+Flags may appear anywhere after the command. Thresholds take positive
+integers and apply to `analyze` only; `compare` rejects them because no
+compared metric depends on them.
 
 Planned (not implemented):
 
@@ -93,14 +97,17 @@ Dependencies point one way: `main` → `cli`, `render` → `analysis` → `har`;
 | `src/main.blood` | `harpeek` | The only effectful layer: read files, dispatch, write stdout/stderr, map failures to exit codes |
 | `src/cli.blood` | `harpeek.cli` | `Command` enum, `parse(args)`, `USAGE` |
 | `src/har/` | `harpeek.har` | Minimal typed HAR model (`Capture`, `Log`, `Entry`, ...) and `parse` |
-| `src/analysis/` | `harpeek.analysis` | Pure computations: `Stats`, `Diagnostics`, `TransferStats`, `CacheStats` (`Origin` per entry), the combined `Report`, and `compare` → `Comparison` (`Metric`s plus `CacheMix`) |
-| `src/render/` | `harpeek.render` | Terminal presentation: `table`/`table_styled`, `report`, `comparison`, and the cache sections shared by both |
+| `src/analysis/` | `harpeek.analysis` | Pure computations: `Stats`, `Diagnostics`, `TransferStats`, `CacheStats` (`Origin` per entry), `Timeline` (pages, request windows), `PhaseBreakdown`, the combined `Report` built with `Options`, and `compare` → `Comparison` (`Metric`s plus `CacheMix`) |
+| `src/render/` | `harpeek.render` | Terminal presentation: `table`/`table_styled`, `report`, `comparison`, and the cache, page and phase sections |
 | `src/fmt/` | `harpeek.fmt` | Display formatting: `ms`, `bytes`, `percent`, `share`, `permille`, padding, `Style` and `paint` |
 
 Rules for growing it:
 
-- New analyses go in `analysis/` as `T.from_capture(capture)` and get a field on
-  `analysis.Report`, so each capture is analyzed once.
+- New analyses go in `analysis/` as `T.from_capture(capture)` (plus
+  `options` when a threshold applies) and get a field on `analysis.Report`,
+  so each capture is analyzed once.
+- User-tunable thresholds live in `analysis.Options`, with defaults there
+  and nowhere else; `analyze` prints the thresholds it used.
 - New output formats (Markdown, JSON) are new renderers beside `render/`. They
   consume the same `analysis` types; analysis never formats strings.
 - Machine-readable output uses numeric fields with explicit units, never
@@ -129,13 +136,18 @@ this section, and test the boundaries.
   recorded, not a confirmed server failure.
 
 **Diagnostics**
-- Slow means ≥ 500 ms (`SLOW_REQUEST_MS`). Oversized means decoded content ≥
-  512 KiB (`OVERSIZED_BYTES`). Both are starting heuristics, not standards.
+- Slow means ≥ 500 ms and oversized means decoded content ≥ 512 KiB by
+  default (`analysis.Options`, `--slow-ms`, `--oversized-kib`). Both are
+  starting heuristics, not standards.
 - Repeated GETs count extra GETs beyond the first per exact URL; repeated URLs
   count distinct URLs requested more than once. Query strings are significant,
   and repetition is not assumed to be a bug.
 - The slowest five requests are listed by entry number, slowest first, ties in
   file order.
+- Up to five repeated URLs are listed as groups of entry numbers (most
+  repeated first, ties by first entry) with the first response's resource
+  type. Lists longer than eight entries are truncated with "+N more". The
+  URLs themselves are never shown.
 
 **Transfer**
 - Transferred bytes prefer `response._transferSize`; otherwise they use
@@ -145,10 +157,16 @@ this section, and test the boundaries.
   transfer.
 - The breakdown by type uses decoded size and a small fixed set of MIME
   categories; raw MIME strings are never printed.
+- The five largest decoded resources are listed by entry number (largest
+  first, ties in file order) with type, decoded size and that entry's
+  transferred size (`N/A` when unknown). Empty resources are skipped.
 
 **Comparison**
-- Metrics: requests, failed requests, transferred bytes, and mean, median and
-  p95 latency.
+- Metrics: requests, failed requests, transferred bytes; mean, median and
+  p95 latency for all requests and for network-only requests; page
+  `onContentLoad` and `onLoad`; and the request window.
+- Page events are compared only when each capture has exactly one page;
+  otherwise they are `N/A`, since there is no single page to pair.
 - Change is `(after - before) / before * 100`. Both zero gives `0.00%`; a zero
   baseline with a non-zero after gives `New`; a missing value gives `N/A`.
 - If either capture has any unknown transfer size, the transferred total is
@@ -188,11 +206,39 @@ and checked against real Chrome exports.
 - If either capture does not record cache use, or is empty, comparability is
   reported as not assessed; no warning is shown or implied.
 - Cache counts are context: they are never colored as better or worse. Only
-  the warning is styled.
+  the warning is styled. The warning names request latency, page timings and
+  transferred bytes: in real captures, a cache shift also cut `onLoad` by 65%.
+
+**Pages and timeline**
+- Pages come from `log.pages`, identified by position (`#1`); titles are
+  never read, because they are usually URLs. Entries belong to a page through
+  `pageref`; the rest are reported as requests without a page.
+- `onContentLoad` and `onLoad` are browser events in ms since the page's
+  start; -1 or missing means unavailable. They are labeled with their HAR
+  names, never as LCP, TTI or other metrics HAR does not encode.
+- The request window is first request start to last request end
+  (`startedDateTime` + `time`), parsed with `std.time.parse_rfc3339` so
+  offsets compare as instants. It is computed for the whole capture and per
+  page. Durations are never summed: requests overlap (a real 36-request
+  capture spanned 2878 ms but summed to 3789 ms), and requests can continue
+  after `onLoad`.
+- Entries with an unparseable start time or negative `time` are left out of
+  windows and counted.
+
+**Timing phases**
+- Phases are blocked, DNS, connect, send, wait (TTFB) and receive. HAR's
+  `ssl` is part of `connect`, so it is not a separate phase; Chrome writes
+  `time` as exactly the sum of the six (verified on real captures).
+- For each phase: the number of requests where it applies (≥ 0; -1 means not
+  applicable, such as DNS on a reused connection), and median and p95 through
+  the shared latency summary.
+- The cohort is network-origin requests in Chrome exports, so cache hits do
+  not dilute it; otherwise all requests, labeled as such.
 
 **Display**
 - Table widths are computed from unstyled text, and ANSI codes are applied
-  after padding. Padding counts bytes, which is correct for Harpeek's ASCII
+  after padding. A left-aligned last column is not padded, so lines have no
+  trailing spaces. Table text stays ASCII (for example "+2 more", not "…"). Padding counts bytes, which is correct for Harpeek's ASCII
   labels and numbers, not for general Unicode.
 
 ## 5. Roadmap
@@ -213,31 +259,26 @@ Mark items done here when they land.
 - Cache-aware analysis and comparison: per-entry origin, network-only latency,
   side-by-side cache mix and a thresholded comparability warning (see
   "Cache" in section 4)
+- Page timing and richer diagnostics: pages and page events, request
+  windows, timing phases, largest resources, repeated-request groups, and
+  `--slow-ms` / `--oversized-kib` (see section 4)
 
-Follow-ups for the cache work, when real data calls for them:
+### Open items
+
+Do these when real data or a decision calls for them, not as part of a
+milestone by default.
+
+- Opt-in sanitized URL display. Needs a written redaction policy before any
+  code: what is kept (scheme and host? path shape?), how credentials, IDs
+  and tokens in paths are masked, and how control characters are escaped.
+  Dropping the query string alone is not safe.
 - Split service worker responses by `_serviceWorkerResponseSource`
   (network, HTTP cache, Cache Storage) once captures with SW-served
   responses are available to verify against.
 - Recognize other exporters (Firefox, HAR libraries) only after checking
   their source for equivalent fields.
 
-### 1. Page timing and richer diagnostics (next)
-
-- Model optional HAR `pages` and `pageTimings` (`onContentLoad`, `onLoad`),
-  treating missing values as unavailable. Support multiple pages and captures
-  without page data.
-- Distinguish the capture's request window from page load events. Never sum
-  request durations as "page load time": requests overlap.
-- Largest decoded resources, by entry number.
-- Timing breakdowns (connect, wait/TTFB, receive) only where they are valid and
-  do not overlap.
-- Configurable slow and oversized thresholds.
-- Optional sanitized URL display, only with documented redaction guarantees.
-  Dropping the query string alone is not safe: paths can hold IDs, URLs can
-  hold credentials, and any text can carry control characters.
-- Optionally group repeated requests by entry numbers without showing URLs.
-
-### 2. Markdown export
+### 1. Markdown export (next)
 
 - `--format markdown` for both commands, comparison first, suitable for
   pasting into a PR: a heading, an aligned table, signed deltas, cache context
@@ -247,7 +288,7 @@ Follow-ups for the cache work, when real data calls for them:
   URLs or local paths by default.
 - Golden tests.
 
-### 3. JSON export
+### 2. JSON export
 
 - `--format json` with a `schema_version` field, explicit units (`*_ms`,
   `*_bytes`), raw numbers, `null` for unavailable values, coverage counts,
@@ -258,7 +299,7 @@ Follow-ups for the cache work, when real data calls for them:
 - No CI failure thresholds until comparison quality and cache caveats exist.
   Budgets and their exit codes come later.
 
-### 4. Hardening and release (v0.1.0)
+### 3. Hardening and release (v0.1.0)
 
 - CLI tests for help, bad arguments, missing files, invalid UTF-8, malformed
   JSON, flag order, invalid `--format` and normal output.
@@ -277,7 +318,7 @@ Follow-ups for the cache work, when real data calls for them:
   x86-64 first; other platforms only after testing their binaries.
 - License only once the owner decides; do not assume public release.
 
-### 5. Internal demo
+### 4. Internal demo
 
 A walkthrough on authorized, sanitized captures. No private raw data leaves
 the developer's machine.
@@ -323,6 +364,14 @@ Lessons learned in this codebase:
 - Give empty or ambiguous vector literals a type: `let rows: Vec<Vec<str>> = []`.
   An untyped literal can become a fixed array (`[T; 3]`), which a
   `Vec<T>` parameter rejects.
+- No float patterns: write `(x ?? -1.0) == 2.5`, not `x is .Some(2.5)`.
+- A local binding shadows a function of the same name for calls in that
+  scope; name locals differently from sibling functions.
+- An options struct parameter accepts `.{}` for all defaults or labels for
+  some fields: `Report.from_capture(c, .{})`,
+  `Diagnostics.from_capture(c, slow_request_ms: 300.0)`.
+- `std.time.parse_rfc3339(s)` returns a `Timestamp` whose `.ns` is
+  nanoseconds since the epoch; it accepts `Z` and `+hh:mm` offsets.
 - A bare `.None` in an `if` expression needs a typed binding
   (`let s: Option<T> = if ... { x } else { .None }`).
 - `@derive(Copy)` is for small structs; `blood lint` flags copies over 64

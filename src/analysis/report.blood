@@ -6,13 +6,20 @@ pub struct Report {
     pub diagnostics: Diagnostics,
     pub transfer: TransferStats,
     pub cache: CacheStats,
+    pub timeline: Timeline,
+    pub phases: PhaseBreakdown,
+    /// The options this report was computed with.
+    pub options: Options,
 }
 
-pub fn Report.from_capture(capture: harpeek.har.Capture) -> Report {
+pub fn Report.from_capture(capture: harpeek.har.Capture, options: Options) -> Report {
     Report {
         stats: Stats.from_capture(capture),
-        diagnostics: Diagnostics.from_capture(capture),
-        transfer: TransferStats.from_capture(capture),
+        diagnostics: Diagnostics.from_capture(capture, options),
+        transfer: TransferStats.from_capture(capture, options),
         cache: CacheStats.from_capture(capture),
+        timeline: Timeline.from_capture(capture),
+        phases: PhaseBreakdown.from_capture(capture),
+        options,
     }
 }

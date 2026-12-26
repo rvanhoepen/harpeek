@@ -1,0 +1,83 @@
+namespace harpeek.analysis
+
+/// Request phases that do not overlap. HAR's ssl is part of connect, so it
+/// is not a separate phase here.
+@derive(Copy)
+pub enum Phase {
+    Blocked,
+    Dns,
+    Connect,
+    Send,
+    /// Waiting for the first response byte (TTFB).
+    Wait,
+    Receive,
+}
+
+pub fn phases() -> Vec<Phase> {
+    [.Blocked, .Dns, .Connect, .Send, .Wait, .Receive]
+}
+
+pub fn Phase.of(phase: Phase, timings: harpeek.har.Timings) -> f64 {
+    match phase {
+        .Blocked => timings.blocked,
+        .Dns => timings.dns,
+        .Connect => timings.connect,
+        .Send => timings.send,
+        .Wait => timings.wait,
+        .Receive => timings.receive,
+    }
+}
+
+@derive(Copy)
+pub struct PhaseStats {
+    pub phase: Phase,
+    /// Requests in the cohort with a value for this phase (not -1).
+    pub requests: u64,
+    pub durations: Option<LatencyStats>,
+}
+
+pub struct PhaseBreakdown {
+    /// True when the cohort is network-origin requests only; false when
+    /// cache use is not recorded and every request is included.
+    pub network_only: bool,
+    /// Requests in the cohort.
+    pub requests: u64,
+    pub phases: Vec<PhaseStats>,
+}
+
+pub fn PhaseBreakdown.from_capture(capture: harpeek.har.Capture) -> PhaseBreakdown {
+    let chrome = capture.is_chrome_export()
+    let cohort: Vec<harpeek.har.Timings> = []
+
+    for entry in capture.log.entries {
+        if !chrome || origin(entry, chrome) is .Network {
+            cohort.push(entry.timings)
+        }
+    }
+
+    let stats: Vec<PhaseStats> = []
+
+    for phase in phases() {
+        let values: Vec<f64> = []
+
+        for timings in cohort {
+            let value = phase.of(timings)
+
+            if value >= 0.0 {
+                values.push(value)
+            }
+        }
+
+        stats.push(PhaseStats {
+            phase,
+            requests: values.len(),
+            durations: latency_summary(mut values),
+        })
+    }
+
+    PhaseBreakdown {
+        network_only: chrome,
+        requests: cohort.len(),
+        phases: stats,
+    }
+}

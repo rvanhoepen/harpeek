@@ -1,6 +1,6 @@
 namespace harpeek.render
 
-pub const CACHE_WARNING: str = "Warning: Cache characteristics differ between captures. Request latency and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions."
+pub const CACHE_WARNING: str = "Warning: Cache characteristics differ between captures. Request latency, page timings and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions."
 
 /// Renders the compare command: metrics, cache context and caveats.
 pub fn comparison(c: harpeek.analysis.Comparison, color: bool) -> str {

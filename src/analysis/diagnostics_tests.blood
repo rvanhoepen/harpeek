@@ -5,7 +5,7 @@ test "detects performance issues" {
         request(100.0, "GET", "https://example.com/a", 200),
         request(750.0, "GET", "https://example.com/a", 500),
         request(200.0, "POST", "https://example.com/a", 404),
-    ]))
+    ]), .{})
 
     assert result.slow_requests == 1
     assert result.repeated_gets == 1
@@ -27,7 +27,7 @@ test "keeps only the five slowest requests" {
         get(5.0, 200),
         get(3.0, 200),
         get(4.0, 200),
-    ]))
+    ]), .{})
 
     assert result.slowest.len() == 5
     assert result.slowest[0].entry_number == 2
@@ -35,8 +35,54 @@ test "keeps only the five slowest requests" {
 }
 
 test "counts repeated URLs once and extra GETs each time" {
-    let result = Diagnostics.from_capture(capture([get(1.0, 200), get(1.0, 200), get(1.0, 200)]))
+    let result = Diagnostics.from_capture(capture([get(1.0, 200), get(1.0, 200), get(1.0, 200)]), .{})
 
     assert result.repeated_gets == 2
     assert result.repeated_urls == 1
+}
+
+test "groups repeated GETs by entry number" {
+    let result = Diagnostics.from_capture(capture([
+        request(1.0, "GET", "https://example.com/a", 200),
+        request(1.0, "GET", "https://example.com/b", 200),
+        request(1.0, "GET", "https://example.com/a", 200),
+        request(1.0, "GET", "https://example.com/b", 200),
+        request(1.0, "GET", "https://example.com/b", 200),
+        request(1.0, "POST", "https://example.com/a", 200),
+        request(1.0, "GET", "https://example.com/c", 200),
+    ]), .{})
+
+    assert result.repeated.len() == 2
+    assert result.repeated[0].entry_numbers == [2, 4, 5]
+    assert result.repeated[1].entry_numbers == [1, 3]
+    assert result.repeated[0].kind == "Other"
+    assert result.repeated_gets == 3
+    assert result.repeated_urls == 2
+}
+
+test "names the resource type of repeated GETs" {
+    let script = resource(10, "application/javascript")
+
+    let result = Diagnostics.from_capture(capture([script.clone(), script]), .{})
+
+    assert result.repeated[0].kind == "JavaScript"
+}
+
+test "breaks repeated GET ties by first entry" {
+    let result = Diagnostics.from_capture(capture([
+        request(1.0, "GET", "https://example.com/b", 200),
+        request(1.0, "GET", "https://example.com/a", 200),
+        request(1.0, "GET", "https://example.com/a", 200),
+        request(1.0, "GET", "https://example.com/b", 200),
+    ]), .{})
+
+    assert result.repeated[0].entry_numbers == [1, 4]
+    assert result.repeated[1].entry_numbers == [2, 3]
+}
+
+test "uses the configured slow threshold" {
+    let entries: Vec<harpeek.har.Entry> = [get(100.0, 200), get(300.0, 200), get(600.0, 200)]
+
+    assert Diagnostics.from_capture(capture(entries.clone()), .{}).slow_requests == 1
+    assert Diagnostics.from_capture(capture(move entries), slow_request_ms: 300.0).slow_requests == 2
 }

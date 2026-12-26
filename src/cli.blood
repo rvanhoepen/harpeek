@@ -1,17 +1,23 @@
 namespace harpeek.cli
 
 pub const USAGE: str = "Usage:
-  harpeek analyze <file.har> [--color]
+  harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
   harpeek compare <before.har> <after.har> [--color]
+
+Options:
+  --color                Color terminal output
+  --slow-ms <ms>         Requests taking at least this long are slow (default 500)
+  --oversized-kib <KiB>  Decoded resources at least this large are oversized (default 512)
 "
 
 pub enum Command {
     Help,
-    Analyze { path: str, color: bool },
+    Analyze { path: str, color: bool, options: harpeek.analysis.Options },
     Compare { before: str, after: str, color: bool },
 }
 
-/// Parses command-line arguments; None means invalid usage.
+/// Parses command-line arguments; None means invalid usage. Flags may
+/// appear anywhere after the command.
 pub fn parse(args: Vec<str>) -> Option<Command> {
     let n = args.len()
 
@@ -23,24 +29,75 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
         return .Some(.Help)
     }
 
-    let color = args[n - 1] == "--color"
-    let operands = if color {
-        n - 1
-    } else {
-        n
+    let analyze = args[0] == "analyze"
+
+    if !analyze && args[0] != "compare" {
+        return .None
     }
 
-    if args[0] == "analyze" && operands == 2 {
-        return .Some(.Analyze { path: args[1].clone(), color })
+    let operands: Vec<str> = []
+    let color = false
+    let options = harpeek.analysis.Options {}
+    let i: u64 = 1
+
+    while i < n {
+        let arg = args[i].clone()
+
+        if arg == "--color" {
+            color = true
+        } else if analyze && arg == "--slow-ms" && i + 1 < n {
+            let .Some(ms) = positive(args[i + 1]) else {
+                return .None
+            }
+
+            options.slow_request_ms = ms.to_f64()
+            i += 1
+        } else if analyze && arg == "--oversized-kib" && i + 1 < n {
+            let .Some(kib) = positive(args[i + 1]) else {
+                return .None
+            }
+
+            if kib > std.u64.MAX / 1024 {
+                return .None
+            }
+
+            options.oversized_bytes = kib * 1024
+            i += 1
+        } else if arg.starts_with("--") {
+            return .None
+        } else {
+            operands.push(arg)
+        }
+
+        i += 1
     }
 
-    if args[0] == "compare" && operands == 3 {
+    if analyze && operands.len() == 1 {
+        return .Some(.Analyze { path: operands[0].clone(), color, options })
+    }
+
+    if !analyze && operands.len() == 2 {
         return .Some(.Compare {
-            before: args[1].clone(),
-            after: args[2].clone(),
+            before: operands[0].clone(),
+            after: operands[1].clone(),
             color,
         })
     }
 
     .None
+}
+
+priv fn positive(text: str) -> Option<u64> {
+    let value = try {
+        std.num.parse_u64(text)?
+    } catch {
+        std.Malformed { .. } => 0,
+        std.Overflow { .. } => 0,
+    }
+
+    if value > 0 {
+        .Some(value)
+    } else {
+        .None
+    }
 }

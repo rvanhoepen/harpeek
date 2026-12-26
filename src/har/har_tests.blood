@@ -117,6 +117,63 @@ test "does not treat other exporters as Chrome" {
     assert !anonymous.is_chrome_export()
 }
 
+test "reads pages, start times and timings" {
+    let capture = parse(r#"{
+        "log": {
+            "pages": [
+                {
+                    "id": "page_1",
+                    "title": "https://example.com/",
+                    "startedDateTime": "2026-12-26T14:46:38.822Z",
+                    "pageTimings": { "onContentLoad": 1504.05, "onLoad": 1515.89 }
+                }
+            ],
+            "entries": [
+                {
+                    "pageref": "page_1",
+                    "startedDateTime": "2026-12-26T14:46:38.821Z",
+                    "time": 10,
+                    "request": { "method": "GET", "url": "https://example.com/" },
+                    "response": { "status": 200 },
+                    "timings": { "blocked": 1, "dns": -1, "connect": -1, "ssl": -1, "send": 0.5, "wait": 7, "receive": 1.5 }
+                }
+            ]
+        }
+    }"#)?
+
+    let page = capture.log.pages[0]
+    let entry = capture.log.entries[0]
+
+    assert page.id == "page_1"
+    assert page.started_date_time == "2026-12-26T14:46:38.822Z"
+    assert page.page_timings.on_content_load == 1504.05
+    assert page.page_timings.on_load == 1515.89
+    assert entry.pageref is .Some("page_1")
+    assert entry.started_date_time == "2026-12-26T14:46:38.821Z"
+    assert entry.timings.wait == 7.0
+    assert entry.timings.dns == -1.0
+}
+
+test "defaults missing pages and timings to unavailable" {
+    let capture = parse(r#"{
+        "log": {
+            "pages": [{ "id": "p" }],
+            "entries": [
+                {
+                    "time": 1,
+                    "request": { "method": "GET", "url": "https://example.com/" },
+                    "response": { "status": 200 }
+                }
+            ]
+        }
+    }"#)?
+
+    assert capture.log.pages[0].page_timings.on_load == -1.0
+    assert capture.log.entries[0].pageref.is_none()
+    assert capture.log.entries[0].timings.wait == -1.0
+    assert parse(r#"{"log":{"entries":[]}}"#)?.log.pages.is_empty()
+}
+
 test "parses an empty HAR capture" {
     let capture = parse(r#"{"log":{"entries":[]}}"#)?
 

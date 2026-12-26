@@ -1,0 +1,11 @@
+namespace harpeek.analysis
+
+/// Per-run analysis choices. The defaults are starting heuristics, not
+/// universal performance standards.
+@derive(Copy)
+pub struct Options {
+    /// Requests taking at least this long count as slow.
+    pub slow_request_ms: f64 = 500.0,
+    /// Decoded content at least this large counts as oversized (512 KiB).
+    pub oversized_bytes: u64 = 524288,
+}

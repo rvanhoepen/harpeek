@@ -47,6 +47,7 @@ pub fn table_styled(
 
     let header = ""
     let separator = ""
+    let last = columns.len() - 1
 
     for i in 0..columns.len() {
         if i > 0 {
@@ -54,7 +55,7 @@ pub fn table_styled(
             separator.push("  ")
         }
 
-        header.push(cell(columns[i].title, widths[i], columns[i].right_align))
+        header.push(cell(columns[i].title, widths[i], columns[i].right_align, i == last))
 
         for _ in 0..widths[i] {
             separator.push("-")
@@ -67,15 +68,13 @@ pub fn table_styled(
     output.push(separator)
     output.push("\n")
 
-    let last = columns.len() - 1
-
     for row_index in 0..rows.len() {
         for i in 0..columns.len() {
             if i > 0 {
                 output.push("  ")
             }
 
-            let text = cell(rows[row_index][i], widths[i], columns[i].right_align)
+            let text = cell(rows[row_index][i], widths[i], columns[i].right_align, i == last)
 
             let style: Option<harpeek.fmt.Style> = if i == last && row_index < styles.len() {
                 styles[row_index]
@@ -96,9 +95,12 @@ pub fn table_styled(
     output
 }
 
-priv fn cell(value: str, width: u64, right_align: bool) -> str {
+/// A left-aligned last cell is not padded, so lines carry no trailing spaces.
+priv fn cell(value: str, width: u64, right_align: bool, last: bool) -> str {
     if right_align {
         harpeek.fmt.pad_left(value, width)
+    } else if last {
+        value.clone()
     } else {
         harpeek.fmt.pad_right(value, width)
     }

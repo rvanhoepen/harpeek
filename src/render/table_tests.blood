@@ -48,3 +48,15 @@ test "rejects inconsistent row widths" {
 
     assert table(columns, rows, false) == "Invalid table data.\n"
 }
+
+test "does not pad a left-aligned last column" {
+    let columns: Vec<Column> = [
+        Column { title: "Count", right_align: true },
+        Column { title: "Type" },
+    ]
+
+    let rows: Vec<Vec<str>> = [["4", "JavaScript"], ["2", "CSS"]]
+
+    assert table(columns, rows, false) ==
+        "Count  Type\n-----  ----------\n    4  JavaScript\n    2  CSS\n"
+}

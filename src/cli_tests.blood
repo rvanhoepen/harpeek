@@ -4,10 +4,25 @@ test "parses help" {
     assert parse(["--help"]) is .Some(.Help)
 }
 
-test "parses analyze" {
-    if parse(["analyze", "a.har"]) is .Some(.Analyze { path, color }) {
+test "parses analyze with default options" {
+    if parse(["analyze", "a.har"]) is .Some(.Analyze { path, color, options }) {
         assert path == "a.har"
         assert !color
+        assert options.slow_request_ms == 500.0
+        assert options.oversized_bytes == 524288
+    } else {
+        assert false
+    }
+}
+
+test "parses analyze thresholds in any order" {
+    let args: Vec<str> = ["analyze", "--slow-ms", "250", "a.har", "--color", "--oversized-kib", "100"]
+
+    if parse(args) is .Some(.Analyze { path, color, options }) {
+        assert path == "a.har"
+        assert color
+        assert options.slow_request_ms == 250.0
+        assert options.oversized_bytes == 102400
     } else {
         assert false
     }
@@ -23,13 +38,40 @@ test "parses compare with color" {
     }
 }
 
+test "accepts flags before operands" {
+    assert parse(["compare", "--color", "a.har", "b.har"]) is .Some(.Compare { .. })
+}
+
 test "rejects invalid usage" {
-    assert parse([]).is_none()
-    assert parse(["analyze"]).is_none()
-    assert parse(["analyze", "--color"]).is_none()
-    assert parse(["analyze", "a.har", "b.har"]).is_none()
-    assert parse(["compare", "a.har"]).is_none()
-    assert parse(["compare", "a.har", "b.har", "c.har"]).is_none()
-    assert parse(["inspect", "a.har"]).is_none()
-    assert parse(["--help", "analyze"]).is_none()
+    let cases: Vec<Vec<str>> = [
+        [],
+        ["analyze"],
+        ["analyze", "--color"],
+        ["analyze", "a.har", "b.har"],
+        ["compare", "a.har"],
+        ["compare", "a.har", "b.har", "c.har"],
+        ["inspect", "a.har"],
+        ["--help", "analyze"],
+        ["analyze", "a.har", "--verbose"],
+    ]
+
+    for args in cases {
+        assert parse(args).is_none()
+    }
+}
+
+test "rejects invalid thresholds" {
+    let cases: Vec<Vec<str>> = [
+        ["analyze", "a.har", "--slow-ms"],
+        ["analyze", "a.har", "--slow-ms", "0"],
+        ["analyze", "a.har", "--slow-ms", "-5"],
+        ["analyze", "a.har", "--slow-ms", "fast"],
+        ["analyze", "a.har", "--oversized-kib", "99999999999999999999"],
+        ["analyze", "a.har", "--oversized-kib", "18014398509481984"],
+        ["compare", "a.har", "b.har", "--slow-ms", "100"],
+    ]
+
+    for args in cases {
+        assert parse(args).is_none()
+    }
 }

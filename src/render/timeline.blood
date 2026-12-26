@@ -1,0 +1,131 @@
+namespace harpeek.render
+
+priv const ENTRY_LIST_LIMIT: u64 = 8
+
+/// "#2, #5, #9", truncated as "#2, #5, +3 more". ASCII keeps padding exact.
+priv fn entry_list(numbers: Vec<u64>) -> str {
+    let output = ""
+    let shown = std.num.min(numbers.len(), ENTRY_LIST_LIMIT)
+
+    for i in 0..shown {
+        if i > 0 {
+            output.push(", ")
+        }
+
+        output.push("#${numbers[i]}")
+    }
+
+    if numbers.len() > shown {
+        output.push(", +${numbers.len() - shown} more")
+    }
+
+    output
+}
+
+priv fn optional_ms(value: Option<f64>) -> str {
+    if value is .Some(ms) {
+        harpeek.fmt.ms(ms)
+    } else {
+        "N/A"
+    }
+}
+
+/// The analyze command's page timing section.
+priv fn pages(t: harpeek.analysis.Timeline, color: bool) -> str {
+    let output = "\nPages\n"
+
+    output.push("--------------------------------\n")
+
+    if t.pages.is_empty() {
+        output.push("No pages recorded in this capture.\n")
+    } else {
+        let columns: Vec<Column> = [
+            Column { title: "Page" },
+            Column { title: "Requests", right_align: true },
+            Column { title: "onContentLoad", right_align: true },
+            Column { title: "onLoad", right_align: true },
+            Column { title: "Request window", right_align: true },
+        ]
+
+        let rows: Vec<Vec<str>> = []
+
+        for page in t.pages {
+            rows.push([
+                "#${page.number}",
+                "${page.requests}",
+                optional_ms(page.content_load_ms),
+                optional_ms(page.load_ms),
+                optional_ms(page.window_ms),
+            ])
+        }
+
+        output.push(table(columns, rows, color))
+        output.push("\nonContentLoad and onLoad are browser events, measured from the page start.\n")
+    }
+
+    output.push("\nRequest window: ${optional_ms(t.window_ms)} (first request start to last request end)\n")
+    output.push("Requests overlap, so the window is shorter than their summed durations.\n")
+
+    if t.unassigned_requests > 0 && !t.pages.is_empty() {
+        output.push("Requests without a page: ${t.unassigned_requests}\n")
+    }
+
+    if t.undated_requests > 0 {
+        output.push("Requests left out of windows (no valid start time or duration): ${t.undated_requests}\n")
+    }
+
+    output
+}
+
+priv fn phase_label(phase: harpeek.analysis.Phase) -> str {
+    match phase {
+        .Blocked => "Blocked",
+        .Dns => "DNS",
+        .Connect => "Connect",
+        .Send => "Send",
+        .Wait => "Wait (TTFB)",
+        .Receive => "Receive",
+    }
+}
+
+/// The analyze command's timing phase section.
+priv fn phase_breakdown(b: harpeek.analysis.PhaseBreakdown, color: bool) -> str {
+    let output = if b.network_only {
+        "\nTiming phases (network-only requests: ${b.requests})\n"
+    } else {
+        "\nTiming phases (all requests: ${b.requests}; cache use not recorded)\n"
+    }
+
+    output.push("--------------------------------\n")
+
+    let columns: Vec<Column> = [
+        Column { title: "Phase" },
+        Column { title: "Requests", right_align: true },
+        Column { title: "Median", right_align: true },
+        Column { title: "P95", right_align: true },
+    ]
+
+    let rows: Vec<Vec<str>> = []
+
+    for stats in b.phases {
+        let median = if stats.durations is .Some(d) {
+            harpeek.fmt.ms(d.median)
+        } else {
+            "N/A"
+        }
+
+        let p95 = if stats.durations is .Some(d) {
+            harpeek.fmt.ms(d.p95)
+        } else {
+            "N/A"
+        }
+
+        rows.push([phase_label(stats.phase), "${stats.requests}", median, p95])
+    }
+
+    output.push(table(columns, rows, color))
+    output.push("\nPhases do not overlap; Connect includes TLS. Requests count only where\n")
+    output.push("the phase applies (a reused connection has no DNS or Connect).\n")
+
+    output
+}

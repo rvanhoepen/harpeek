@@ -57,6 +57,27 @@ test "warns about differing cache mixes in Chrome captures" {
     }
 }
 
+test "applies analyze thresholds" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/sample.har", r#"{"log":{"entries":[
+            {"time":300,"request":{"method":"GET","url":"https://example.com/a"},"response":{"status":200}},
+            {"time":300,"request":{"method":"GET","url":"https://example.com/a"},"response":{"status":200}}
+        ]}}"#)?
+
+        assert run(["analyze", "/sample.har", "--slow-ms", "250", "--oversized-kib", "64"]) == 0
+
+        let output = std.sys.Stdio.Capture.stdout_text()?
+
+        assert output.contains("Slow requests:  2\n")
+        assert output.contains("Thresholds: slow >= 250.00 ms, oversized >= 64.00 KiB\n")
+        assert output.contains("#1, #2")
+        assert !output.contains("example.com")
+    }
+}
+
 test "prints help" {
     provide {
         std.sys.MemFs,
@@ -73,6 +94,7 @@ test "rejects invalid usage" {
         std.sys.Stdio.Capture
     } {
         assert run(["analyze"]) == 2
+        assert run(["analyze", "/a.har", "--slow-ms", "soon"]) == 2
     }
 }
 

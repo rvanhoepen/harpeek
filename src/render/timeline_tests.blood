@@ -1,0 +1,83 @@
+namespace harpeek.render
+
+test "lists entry numbers and truncates long lists" {
+    assert entry_list([3]) == "#3"
+    assert entry_list([1, 2]) == "#1, #2"
+    assert entry_list([1, 2, 3, 4, 5, 6, 7, 8]) == "#1, #2, #3, #4, #5, #6, #7, #8"
+    assert entry_list([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) == "#1, #2, #3, #4, #5, #6, #7, #8, +2 more"
+}
+
+test "renders pages without titles" {
+    let recorded: Vec<harpeek.analysis.PageStats> = [
+        harpeek.analysis.PageStats {
+            number: 1,
+            requests: 29,
+            content_load_ms: .Some(1504.058),
+            load_ms: .None,
+            window_ms: .Some(2572.16),
+        },
+    ]
+
+    let output = pages(harpeek.analysis.Timeline {
+        pages: recorded,
+        unassigned_requests: 7,
+        window_ms: .Some(2878.03),
+        undated_requests: 0,
+    }, false)
+
+    assert output.contains("#1          29     1504.06 ms     N/A      2572.16 ms\n")
+    assert output.contains("Request window: 2878.03 ms (first request start to last request end)\n")
+    assert output.contains("Requests without a page: 7\n")
+    assert !output.contains("left out of windows")
+}
+
+test "explains captures without pages or dates" {
+    let recorded: Vec<harpeek.analysis.PageStats> = []
+
+    let output = pages(harpeek.analysis.Timeline {
+        pages: recorded,
+        unassigned_requests: 3,
+        window_ms: .None,
+        undated_requests: 3,
+    }, false)
+
+    assert output.contains("No pages recorded in this capture.\n")
+    assert output.contains("Request window: N/A")
+    assert output.contains("left out of windows (no valid start time or duration): 3\n")
+    assert !output.contains("Requests without a page")
+}
+
+test "renders timing phases and names the cohort" {
+    let phases: Vec<harpeek.analysis.PhaseStats> = [
+        harpeek.analysis.PhaseStats {
+            phase: .Wait,
+            requests: 2,
+            durations: .Some(harpeek.analysis.LatencyStats {
+                min: 100.0,
+                max: 300.0,
+                mean: 200.0,
+                median: 200.0,
+                p95: 300.0,
+            }),
+        },
+        harpeek.analysis.PhaseStats { phase: .Dns, requests: 0, durations: .None },
+    ]
+
+    let network = phase_breakdown(harpeek.analysis.PhaseBreakdown {
+        network_only: true,
+        requests: 2,
+        phases: phases.clone(),
+    }, false)
+
+    assert network.contains("Timing phases (network-only requests: 2)\n")
+    assert network.contains("Wait (TTFB)         2  200.00 ms  300.00 ms\n")
+    assert network.contains("DNS                 0        N/A        N/A\n")
+
+    let all = phase_breakdown(harpeek.analysis.PhaseBreakdown {
+        network_only: false,
+        requests: 2,
+        phases,
+    }, false)
+
+    assert all.contains("(all requests: 2; cache use not recorded)")
+}

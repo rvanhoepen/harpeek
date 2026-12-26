@@ -84,3 +84,49 @@ priv fn concat(move a: Vec<harpeek.har.Entry>, move b: Vec<harpeek.har.Entry>) -
 
     out
 }
+
+/// A GET that started at an RFC 3339 time, on a page ("" for none).
+priv fn started(start: str, time: f64, page: str) -> harpeek.har.Entry {
+    let entry = get(time, 200)
+
+    entry.started_date_time = start.clone()
+
+    if !page.is_empty() {
+        entry.pageref = .Some(page.clone())
+    }
+
+    entry
+}
+
+priv fn page(id: str, content_load: f64, load: f64) -> harpeek.har.Page {
+    harpeek.har.Page {
+        id: id.clone(),
+        page_timings: harpeek.har.PageTimings {
+            on_content_load: content_load,
+            on_load: load,
+        },
+    }
+}
+
+priv fn paged(move pages: Vec<harpeek.har.Page>, move entries: Vec<harpeek.har.Entry>) -> harpeek.har.Capture {
+    harpeek.har.Capture {
+        log: harpeek.har.Log { pages, entries },
+    }
+}
+
+/// A GET with phase timings (wait and receive as given; others unavailable).
+priv fn phased(wait: f64, receive: f64) -> harpeek.har.Entry {
+    let entry = get(wait + receive, 200)
+
+    entry.timings = harpeek.har.Timings { send: 0.0, wait, receive }
+    entry
+}
+
+/// A decoded resource of the given size and MIME type.
+priv fn resource(size: i64, mime: str) -> harpeek.har.Entry {
+    with_response(harpeek.har.Response {
+        status: 200,
+        transfer_size: size / 2,
+        content: .Some(harpeek.har.Content { size, mime_type: mime.clone() }),
+    })
+}

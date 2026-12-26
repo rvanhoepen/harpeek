@@ -1,0 +1,76 @@
+namespace harpeek.analysis
+
+test "measures the request window without summing overlaps" {
+    let t = Timeline.from_capture(capture([
+        started("2026-12-26T14:46:38.000Z", 100.0, ""),
+        started("2026-12-26T14:46:38.050Z", 100.0, ""),
+        started("2026-12-26T14:46:38.020Z", 10.0, ""),
+    ]))
+
+    // Durations sum to 210 ms; the requests span 0 to 150 ms.
+    assert (t.window_ms ?? -1.0) == 150.0
+    assert t.undated_requests == 0
+}
+
+test "orders start times by instant, not by text" {
+    let t = Timeline.from_capture(capture([
+        started("2026-12-26T15:46:38.000+01:00", 10.0, ""),
+        started("2026-12-26T14:46:38.100Z", 10.0, ""),
+    ]))
+
+    assert (t.window_ms ?? -1.0) == 110.0
+}
+
+test "leaves undated requests out of the window" {
+    let t = Timeline.from_capture(capture([
+        started("2026-12-26T14:46:38.000Z", 100.0, ""),
+        started("yesterday", 5000.0, ""),
+        started("2026-12-26T14:46:39.000Z", -1.0, ""),
+        get(10.0, 200),
+    ]))
+
+    assert (t.window_ms ?? -1.0) == 100.0
+    assert t.undated_requests == 3
+}
+
+test "has no window when no request is dated" {
+    let t = Timeline.from_capture(capture([get(10.0, 200)]))
+
+    assert t.window_ms.is_none()
+    assert Timeline.from_capture(capture([])).window_ms.is_none()
+}
+
+test "summarizes pages by position and pageref" {
+    let t = Timeline.from_capture(paged(
+        [page("page_1", 1504.05, 1515.89), page("page_2", -1.0, 800.0)],
+        [
+            started("2026-12-26T14:46:38.000Z", 100.0, "page_1"),
+            started("2026-12-26T14:46:38.200Z", 100.0, "page_1"),
+            started("2026-12-26T14:46:40.000Z", 50.0, "page_2"),
+            started("2026-12-26T14:46:41.000Z", 50.0, ""),
+            started("2026-12-26T14:46:41.000Z", 50.0, "page_9"),
+        ],
+    ))
+
+    assert t.pages.len() == 2
+    assert t.pages[0].number == 1
+    assert t.pages[0].requests == 2
+    assert (t.pages[0].content_load_ms ?? -1.0) == 1504.05
+    assert (t.pages[0].load_ms ?? -1.0) == 1515.89
+    assert (t.pages[0].window_ms ?? -1.0) == 300.0
+    assert t.pages[1].number == 2
+    assert t.pages[1].requests == 1
+    assert t.pages[1].content_load_ms.is_none()
+    assert (t.pages[1].window_ms ?? -1.0) == 50.0
+    assert t.unassigned_requests == 2
+    assert (t.window_ms ?? -1.0) == 3050.0
+}
+
+test "compares a page only in single-page captures" {
+    let one = Timeline.from_capture(paged([page("p", 10.0, 20.0)], []))
+    let two = Timeline.from_capture(paged([page("a", 10.0, 20.0), page("b", 10.0, 20.0)], []))
+
+    assert one.only_page() is .Some(PageStats { number: 1, .. })
+    assert two.only_page().is_none()
+    assert Timeline.from_capture(capture([])).only_page().is_none()
+}

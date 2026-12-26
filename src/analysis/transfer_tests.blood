@@ -21,7 +21,7 @@ test "calculates resource transfer sizes" {
                 mime_type: "image/png",
             }),
         }),
-    ]))
+    ]), .{})
 
     assert stats.transferred_bytes == 602600
     assert stats.decoded_bytes == 608000
@@ -38,7 +38,7 @@ test "calculates resource transfer sizes" {
 test "handles unknown transfer sizes" {
     let stats = TransferStats.from_capture(capture([
         with_response(harpeek.har.Response { status: 200, body_size: -1 }),
-    ]))
+    ]), .{})
 
     assert stats.transferred_bytes == 0
     assert stats.unknown_transfer == 1
@@ -55,4 +55,37 @@ test "classifies resource types" {
     assert resource_type("font/woff2") == "Fonts"
     assert resource_type("video/mp4") == "Media"
     assert resource_type("") == "Other"
+}
+
+test "lists the largest decoded resources by entry number" {
+    let stats = TransferStats.from_capture(capture([
+        resource(100, "text/css"),
+        resource(5000, "application/javascript"),
+        resource(0, "image/png"),
+        resource(5000, "image/png"),
+        resource(300, "text/html"),
+        resource(200, "font/woff2"),
+        resource(400, "application/json"),
+        with_response(harpeek.har.Response {
+            status: 200,
+            content: .Some(harpeek.har.Content { size: 250, mime_type: "text/css" }),
+        }),
+    ]), .{})
+
+    assert stats.largest.len() == 5
+    assert stats.largest[0].entry_number == 2
+    assert stats.largest[0].kind == "JavaScript"
+    assert stats.largest[0].transferred_bytes is .Some(2500)
+    assert stats.largest[1].entry_number == 4
+    assert stats.largest[2].entry_number == 7
+    assert stats.largest[3].entry_number == 5
+    assert stats.largest[4].entry_number == 8
+    assert stats.largest[4].transferred_bytes.is_none()
+}
+
+test "uses the configured oversized threshold" {
+    let entries: Vec<harpeek.har.Entry> = [resource(1000, "image/png"), resource(2000, "image/png")]
+
+    assert TransferStats.from_capture(capture(entries.clone()), .{}).oversized_resources == 0
+    assert TransferStats.from_capture(capture(move entries), oversized_bytes: 1500).oversized_resources == 1
 }

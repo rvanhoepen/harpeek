@@ -4,9 +4,11 @@ namespace harpeek.render
 pub fn report(r: harpeek.analysis.Report, color: bool) -> str {
     let output = summary(r.stats)
 
-    output.push(diagnostics(r.diagnostics, color))
+    output.push(diagnostics(r.diagnostics, r.options, color))
     output.push(transfer(r.transfer, color))
     output.push(cache(r.cache, color))
+    output.push(pages(r.timeline, color))
+    output.push(phase_breakdown(r.phases, color))
 
     output
 }
@@ -40,7 +42,11 @@ priv fn latency_lines(latency: harpeek.analysis.LatencyStats) -> str {
     output
 }
 
-priv fn diagnostics(d: harpeek.analysis.Diagnostics, color: bool) -> str {
+priv fn diagnostics(
+    d: harpeek.analysis.Diagnostics,
+    options: harpeek.analysis.Options,
+    color: bool
+) -> str {
     let output = "\nDiagnostics\n"
 
     output.push("--------------------------\n")
@@ -73,6 +79,30 @@ priv fn diagnostics(d: harpeek.analysis.Diagnostics, color: bool) -> str {
         output.push(table(columns, rows, color))
     }
 
+    if !d.repeated.is_empty() {
+        output.push("\nRepeated GETs by URL (URLs not shown)\n")
+
+        let columns: Vec<Column> = [
+            Column { title: "Requests" },
+            Column { title: "Count", right_align: true },
+            Column { title: "Type" },
+        ]
+
+        let rows: Vec<Vec<str>> = []
+
+        for group in d.repeated {
+            rows.push([
+                entry_list(group.entry_numbers),
+                "${group.entry_numbers.len()}",
+                group.kind.clone(),
+            ])
+        }
+
+        output.push(table(columns, rows, color))
+    }
+
+    output.push("\nThresholds: slow >= ${harpeek.fmt.ms(options.slow_request_ms)}, oversized >= ${harpeek.fmt.bytes(options.oversized_bytes)}\n")
+
     output
 }
 
@@ -100,6 +130,36 @@ priv fn transfer(stats: harpeek.analysis.TransferStats, color: bool) -> str {
             rows.push([
                 resource.kind.clone(),
                 harpeek.fmt.bytes(resource.bytes),
+            ])
+        }
+
+        output.push(table(columns, rows, color))
+    }
+
+    if !stats.largest.is_empty() {
+        output.push("\nLargest decoded resources\n")
+
+        let columns: Vec<Column> = [
+            Column { title: "Request" },
+            Column { title: "Type" },
+            Column { title: "Decoded", right_align: true },
+            Column { title: "Transferred", right_align: true },
+        ]
+
+        let rows: Vec<Vec<str>> = []
+
+        for resource in stats.largest {
+            let transferred = if resource.transferred_bytes is .Some(bytes) {
+                harpeek.fmt.bytes(bytes)
+            } else {
+                "N/A"
+            }
+
+            rows.push([
+                "#${resource.entry_number}",
+                resource.kind.clone(),
+                harpeek.fmt.bytes(resource.decoded_bytes),
+                transferred,
             ])
         }
 

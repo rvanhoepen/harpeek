@@ -64,6 +64,14 @@ pub fn compare(before: Report, after: Report) -> Comparison {
         latency_metric("Network mean latency", before.cache.network_latency, after.cache.network_latency) { l => l.mean },
         latency_metric("Network median latency", before.cache.network_latency, after.cache.network_latency) { l => l.median },
         latency_metric("Network P95 latency", before.cache.network_latency, after.cache.network_latency) { l => l.p95 },
+        page_metric("Page onContentLoad", before.timeline, after.timeline) { p => p.content_load_ms },
+        page_metric("Page onLoad", before.timeline, after.timeline) { p => p.load_ms },
+        Metric {
+            name: "Request window",
+            before: before.timeline.window_ms,
+            after: after.timeline.window_ms,
+            unit: .Milliseconds,
+        },
     ]
 
     Comparison {
@@ -146,6 +154,29 @@ priv fn latency_metric(
         before: pick_latency(before, pick),
         after: pick_latency(after, pick),
         unit: .Milliseconds,
+    }
+}
+
+/// Compares a page event only when each capture has exactly one page.
+priv fn page_metric(
+    name: str,
+    before: Timeline,
+    after: Timeline,
+    pick: PageStats -> Option<f64>
+) -> Metric {
+    Metric {
+        name: name.clone(),
+        before: pick_page(before, pick),
+        after: pick_page(after, pick),
+        unit: .Milliseconds,
+    }
+}
+
+priv fn pick_page(timeline: Timeline, pick: PageStats -> Option<f64>) -> Option<f64> {
+    if timeline.only_page() is .Some(page) {
+        pick(page)
+    } else {
+        .None
     }
 }
 

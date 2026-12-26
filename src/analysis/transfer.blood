@@ -1,11 +1,19 @@
 namespace harpeek.analysis
 
-// Initial heuristic for decoded content: 512 KiB.
-priv const OVERSIZED_BYTES: u64 = 524288
-
 pub struct ResourceTotal {
     pub kind: str,
     pub bytes: u64,
+}
+
+priv const LARGEST_LIMIT: u64 = 5
+
+/// One resource, identified by entry number rather than URL.
+pub struct LargeResource {
+    pub entry_number: u64,
+    pub kind: str,
+    pub decoded_bytes: u64,
+    /// None when the entry's transfer size is unknown.
+    pub transferred_bytes: Option<u64>,
 }
 
 pub struct TransferStats {
@@ -18,6 +26,8 @@ pub struct TransferStats {
     pub oversized_resources: u64,
     /// Decoded bytes per resource type, largest first.
     pub by_type: Vec<ResourceTotal>,
+    /// Largest decoded resources, largest first; ties keep file order.
+    pub largest: Vec<LargeResource>,
 }
 
 /// Transferred bytes, or None when any entry's transfer size is unknown.
@@ -49,7 +59,7 @@ pub fn resource_type(mime: str) -> str {
     }
 }
 
-pub fn TransferStats.from_capture(capture: harpeek.har.Capture) -> TransferStats {
+pub fn TransferStats.from_capture(capture: harpeek.har.Capture, options: Options) -> TransferStats {
     let transferred_bytes: u64 = 0
     let decoded_bytes: u64 = 0
     let unknown_transfer: u64 = 0
@@ -57,16 +67,17 @@ pub fn TransferStats.from_capture(capture: harpeek.har.Capture) -> TransferStats
     let oversized_resources: u64 = 0
 
     let totals: Map<str, u64> = Map.new()
+    let resources: Vec<LargeResource> = []
+    let entry_number: u64 = 0
 
     for entry in capture.log.entries {
-        let response = entry.response
+        entry_number += 1
 
-        // Prefer the browser's _transferSize; fall back to headers + body.
-        if response.transfer_size >= 0 {
-            transferred_bytes += response.transfer_size.to_u64()
-        } else if response.body_size >= 0 && response.headers_size >= 0 {
-            transferred_bytes +=
-                response.body_size.to_u64() + response.headers_size.to_u64()
+        let response = entry.response
+        let transferred = transferred_size(response)
+
+        if transferred is .Some(bytes) {
+            transferred_bytes += bytes
         } else {
             unknown_transfer += 1
         }
@@ -78,14 +89,23 @@ pub fn TransferStats.from_capture(capture: harpeek.har.Capture) -> TransferStats
                 decoded_bytes += size
                 unknown_decoded -= 1
 
-                if size >= OVERSIZED_BYTES {
+                if size >= options.oversized_bytes {
                     oversized_resources += 1
                 }
 
                 let kind = resource_type(content.mime_type)
                 let previous = totals.lookup(kind) ?? 0
 
-                totals.insert(kind, previous + size)
+                totals.insert(kind.clone(), previous + size)
+
+                if size > 0 {
+                    resources.push(LargeResource {
+                        entry_number,
+                        kind,
+                        decoded_bytes: size,
+                        transferred_bytes: transferred,
+                    })
+                }
             }
         }
     }
@@ -101,6 +121,14 @@ pub fn TransferStats.from_capture(capture: harpeek.har.Capture) -> TransferStats
 
     by_type.sort_by { a, b => b.bytes.cmp(a.bytes) }
 
+    resources.sort_by { a, b =>
+        if a.decoded_bytes != b.decoded_bytes {
+            b.decoded_bytes.cmp(a.decoded_bytes)
+        } else {
+            a.entry_number.cmp(b.entry_number)
+        }
+    }
+
     TransferStats {
         transferred_bytes,
         decoded_bytes,
@@ -108,5 +136,18 @@ pub fn TransferStats.from_capture(capture: harpeek.har.Capture) -> TransferStats
         unknown_decoded,
         oversized_resources,
         by_type,
+        largest: resources.slice(0, std.num.min(resources.len(), LARGEST_LIMIT)),
+    }
+}
+
+/// Prefers the browser's _transferSize, then headers + body when both are
+/// known; None otherwise.
+priv fn transferred_size(response: harpeek.har.Response) -> Option<u64> {
+    if response.transfer_size >= 0 {
+        .Some(response.transfer_size.to_u64())
+    } else if response.body_size >= 0 && response.headers_size >= 0 {
+        .Some(response.body_size.to_u64() + response.headers_size.to_u64())
+    } else {
+        .None
     }
 }
