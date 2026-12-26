@@ -1,0 +1,270 @@
+namespace harpeek.inspect
+
+// The compare Overview: the comparison metrics and the cache mix, as in
+// `harpeek compare`. A cache warning stays on top. When the two panels do
+// not fit side by side, the sections stack in one column that scrolls.
+
+priv const METRIC_NAME: u16 = 23
+// Each value column keeps a cell of space before its widest value.
+priv const METRIC_VALUE: u16 = 12
+priv const METRIC_CHANGE: u16 = 10
+// Fits "Revalidated (304)".
+priv const ORIGIN_NAME: u16 = 18
+priv const ORIGIN_VALUE: u16 = 13
+// Panel border and padding, both sides.
+priv const COMPARE_PANEL_INSET: u16 = 4
+// Header, file line, tabs, footer, and the view's top and bottom padding.
+priv const COMPARE_CHROME_ROWS: u16 = 6
+// The view's left and right padding.
+priv const COMPARE_PADDING_COLS: u16 = 2
+
+priv fn metrics_width() -> u16 {
+    METRIC_NAME + METRIC_VALUE * 2 + METRIC_CHANGE + COMPARE_PANEL_INSET
+}
+
+priv fn origins_width() -> u16 {
+    ORIGIN_NAME + ORIGIN_VALUE * 2 + COMPARE_PANEL_INSET
+}
+
+@derive(Copy)
+priv struct OverviewLayout {
+    /// The metric and cache panels sit side by side, nothing scrolls.
+    side_by_side: bool,
+    scrolls: bool,
+    /// Rows for the scrolling column.
+    window: u64,
+    max_scroll: u64,
+    /// Rows the cache warning takes on top, 0 without a warning.
+    warning_rows: u64,
+}
+
+priv fn compare_content_rows(screen_rows: u16) -> u64 {
+    if screen_rows > COMPARE_CHROME_ROWS { (screen_rows - COMPARE_CHROME_ROWS).to_u64() } else { 1 }
+}
+
+priv fn content_cols(cols: u16) -> u64 {
+    if cols > COMPARE_PADDING_COLS { (cols - COMPARE_PADDING_COLS).to_u64() } else { 1 }
+}
+
+priv fn warning_lines(s: CompareState, cols: u16) -> Vec<str> {
+    if s.comparison.cache_mix is .Different { .. } {
+        wrap_words(harpeek.analysis.CACHE_WARNING, content_cols(cols))
+    } else {
+        []
+    }
+}
+
+priv fn compare_overview_layout(s: CompareState, cols: u16, screen_rows: u16) -> OverviewLayout {
+    let content = compare_content_rows(screen_rows)
+    let warning = warning_lines(s, cols).len()
+    // The warning and the gap under it.
+    let top = if warning > 0 { warning + 1 } else { 0 }
+    let room = if content > top { content - top } else { 1 }
+    let wide = content_cols(cols) >= (metrics_width() + 1 + origins_width()).to_u64()
+    let panel_rows = std.num.max(metric_lines(s).len(), origin_lines(s, side_note_width(cols)).len()) + 2
+
+    if wide && panel_rows <= room {
+        return OverviewLayout { side_by_side: true, scrolls: false, window: room, max_scroll: 0, warning_rows: warning }
+    }
+
+    let total = column_lines(s, cols).len()
+
+    OverviewLayout {
+        side_by_side: false,
+        scrolls: total > room,
+        window: room,
+        max_scroll: if total > room { total - room } else { 0 },
+        warning_rows: warning,
+    }
+}
+
+/// Text width inside the cache panel when it sits beside the metrics.
+priv fn side_note_width(cols: u16) -> u16 {
+    let used = (metrics_width() + 1 + COMPARE_PANEL_INSET).to_u64()
+    let content = content_cols(cols)
+
+    std.num.min(if content > used { content - used } else { 1 }, 65535).to_u16()
+}
+
+/// Lower is shown as improved, higher as regressed, as in the text report;
+/// the color marks a direction, not proof that it is good or bad.
+priv fn change_tone(before: f64, after: f64) -> Tone {
+    if after < before {
+        .Good
+    } else if after > before {
+        .Danger
+    } else {
+        .Quiet
+    }
+}
+
+priv fn metric_value(measured: Option<f64>, unit: harpeek.analysis.MetricUnit) -> str {
+    let .Some(v) = measured else {
+        return "N/A"
+    }
+
+    match unit {
+        .Count => "${v.to_u64()}",
+        .Milliseconds => harpeek.fmt.ms(v),
+        .Bytes => harpeek.fmt.bytes(v.to_u64()),
+    }
+}
+
+priv fn right(text: str, width: u16, tone: Tone = .Text) -> Span {
+    Span { text: harpeek.fmt.pad_left(text, width.to_u64()), tone, width }
+}
+
+priv fn metric_lines(s: CompareState) -> Vec<Line> {
+    let lines: Vec<Line> = [
+        Line {
+            spans: [
+                Span { text: "Metric", tone: .Quiet, width: METRIC_NAME },
+                right("Before", METRIC_VALUE, .Quiet),
+                right("After", METRIC_VALUE, .Quiet),
+                right("Change", METRIC_CHANGE, .Quiet),
+            ],
+        },
+    ]
+
+    for m in s.comparison.metrics {
+        let (change, tone) = match (m.before, m.after) {
+            (.Some(b), .Some(a)) => {
+                let text = match harpeek.analysis.percent_change(b, a) {
+                    .Some(p) => harpeek.fmt.percent(p),
+                    .None => "New",
+                }
+
+                (text, change_tone(b, a))
+            },
+            _ => ("N/A", Tone.Quiet),
+        }
+
+        lines.push(Line {
+            spans: [
+                Span { text: m.name.clone(), width: METRIC_NAME },
+                right(metric_value(m.before, m.unit), METRIC_VALUE),
+                right(metric_value(m.after, m.unit), METRIC_VALUE),
+                right(change, METRIC_CHANGE, tone),
+            ],
+        })
+    }
+
+    lines
+}
+
+priv fn compare_origin_label(o: harpeek.analysis.Origin) -> str {
+    if o is .Revalidated { "Revalidated (304)" } else { origin_name(o) }
+}
+
+priv fn origin_count(counts: harpeek.analysis.OriginCounts, o: harpeek.analysis.Origin) -> str {
+    let n = counts.count(o)
+
+    "$n (${harpeek.fmt.share(n, counts.total())})"
+}
+
+/// The cache mix sentence, as `harpeek compare` prints it.
+priv fn mix_note(mix: harpeek.analysis.CacheMix) -> str {
+    let threshold = harpeek.fmt.permille(harpeek.analysis.CACHE_MIX_WARNING_PERMILLE)
+
+    match mix {
+        .Different { distance_permille } => "Cache mix differs by ${harpeek.fmt.permille(distance_permille)} (warning threshold $threshold).",
+        .Similar { distance_permille } => "Cache mix differs by ${harpeek.fmt.permille(distance_permille)} (below the $threshold warning threshold).",
+        .Unassessed => "Cache use is not recorded for every request in one or both captures, so comparability could not be assessed.",
+    }
+}
+
+/// The origin table, a blank line and the mix note wrapped to `width`.
+priv fn origin_lines(s: CompareState, width: u16) -> Vec<Line> {
+    let c = s.comparison
+    let lines: Vec<Line> = [
+        Line {
+            spans: [
+                Span { text: "Origin", tone: .Quiet, width: ORIGIN_NAME },
+                right("Before", ORIGIN_VALUE, .Quiet),
+                right("After", ORIGIN_VALUE, .Quiet),
+            ],
+        },
+    ]
+
+    for o in harpeek.analysis.origins() {
+        lines.push(Line {
+            spans: [
+                Span { text: compare_origin_label(o), width: ORIGIN_NAME },
+                right(origin_count(c.before_cache.counts, o), ORIGIN_VALUE),
+                right(origin_count(c.after_cache.counts, o), ORIGIN_VALUE),
+            ],
+        })
+    }
+
+    lines.push(blank())
+
+    let tone: Tone = if c.cache_mix is .Different { .. } { .Warn } else { .Quiet }
+
+    for text in wrap_words(mix_note(c.cache_mix), width.to_u64()) {
+        lines.push(toned(text, tone))
+    }
+
+    lines
+}
+
+/// Both sections in one column, for narrow or short terminals.
+priv fn column_lines(s: CompareState, cols: u16) -> Vec<Line> {
+    let lines: Vec<Line> = [toned("Metrics", .Heading)]
+
+    for line in metric_lines(s) {
+        lines.push(line.clone())
+    }
+
+    lines.push(blank())
+    lines.push(toned("Cache origin", .Heading))
+
+    for line in origin_lines(s, std.num.min(content_cols(cols), 65535).to_u16()) {
+        lines.push(line.clone())
+    }
+
+    lines
+}
+
+priv fn compare_overview(s: CompareState, mut v: tui.View<Msg>) {
+    let layout = compare_overview_layout(s, v.width(), v.height())
+
+    if layout.warning_rows > 0 {
+        let warning = warning_lines(s, v.width())
+
+        v.col(width: .Fill, height: .fixed(layout.warning_rows.to_u16())) { mut v =>
+            for text in warning {
+                draw_line(toned(text, .Warn), mut v)
+            }
+        }
+    }
+
+    if layout.side_by_side {
+        v.row(width: .Fill, gap: 1) { mut v =>
+            tui.kit.panel(mut v, "metrics", "Metrics", .{ width: .fixed(metrics_width()) }) { mut v =>
+                for line in metric_lines(s) {
+                    draw_line(line, mut v)
+                }
+            }
+
+            let note_width = side_note_width(v.width())
+
+            tui.kit.panel(mut v, "origins", "Cache origin", .{ width: .Fill }) { mut v =>
+                for line in origin_lines(s, note_width) {
+                    draw_line(line, mut v)
+                }
+            }
+        }
+
+        return
+    }
+
+    let lines = column_lines(s, v.width())
+    let first = std.num.min(s.overview_scroll, layout.max_scroll)
+    let end = std.num.min(first + layout.window, lines.len())
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        for k in first..end {
+            draw_line(lines[k], mut v)
+        }
+    }
+}

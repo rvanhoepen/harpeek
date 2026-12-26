@@ -7,6 +7,7 @@ namespace harpeek
 pub enum Outcome {
     Done { code: u8 },
     Inspect { state: inspect.State },
+    Compare { state: inspect.CompareState },
 }
 
 pub fn main() -> u8 {
@@ -19,7 +20,8 @@ pub fn main() -> u8 {
     } {
         match move run(std.os.args()) {
             .Done { code } => code,
-            .Inspect { state } => interactive(move state),
+            .Inspect { state } => finish(inspect.run(move state), "harpeek inspect", "harpeek analyze"),
+            .Compare { state } => finish(inspect.run_compare(move state), "harpeek compare --interactive", "harpeek compare"),
         }
     }
 }
@@ -47,6 +49,11 @@ pub fn run(args: Vec<str>) -> Outcome needs {
             .Inspect { path, options } => {
                 return .Inspect { state: inspect.State.new(load(path, options)?, path) }
             },
+            .CompareInteractive { before, after } => {
+                let state = inspect.CompareState.new(load(before, .{})?, load(after, .{})?, before, after)
+
+                return .Compare { state }
+            },
         }
 
         std.sys.Stdio.write_out(output)?
@@ -68,26 +75,21 @@ pub fn run(args: Vec<str>) -> Outcome needs {
     }
 }
 
-priv fn interactive(move state: inspect.State) -> u8 needs {
-    std.sys.Env,
+/// The exit code for a finished full-screen session: 2 without a
+/// terminal (pointing at the text command), 1 on another terminal error.
+priv fn finish(status: i32, command: str, text_command: str) -> u8 needs {
     std.sys.Stdio,
-    std.os.Libc,
-    std.os.ExitCleanup,
-    terminal.HostSys,
-    terminal.TermWakeCtlSys,
 } {
-    let status = inspect.run(move state)
-
     if status == 0 {
         return 0
     }
 
     if status == std.os.ENOTTY || status == -std.os.ENOTTY {
-        std.sys.Stdio.eprintln("harpeek inspect needs an interactive terminal. Use `harpeek analyze` for text output.")
+        std.sys.Stdio.eprintln("$command needs an interactive terminal. Use `$text_command` for text output.")
         return 2
     }
 
-    std.sys.Stdio.eprintln("harpeek inspect stopped with terminal error $status.")
+    std.sys.Stdio.eprintln("$command stopped with terminal error $status.")
     1
 }
 

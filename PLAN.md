@@ -64,9 +64,13 @@ harpeek --help
 harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> [--color]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> --interactive
 ```
 
-`inspect` opens the interactive inspector (see the roadmap); it needs a
+`inspect` and `compare --interactive` open full-screen views (see the
+roadmap); both need a terminal and exit with code 2 and a pointer to the
+text command when there is none. `--interactive` does not combine with
+`--color`. `inspect` opens the interactive inspector (see the roadmap); it needs a
 terminal and exits with code 2 and a pointer to `analyze` when there is none.
 Flags may appear anywhere after the command. Thresholds take positive
 integers and apply to `analyze` only; `compare` rejects them because no
@@ -75,7 +79,6 @@ compared metric depends on them.
 Planned (not implemented):
 
 ```sh
-harpeek compare <before.har> <after.har> --interactive
 harpeek analyze <file.har> --format markdown
 harpeek compare <before.har> <after.har> --format markdown|json
 ```
@@ -116,7 +119,11 @@ Rules for growing it:
 - User-tunable thresholds live in `analysis.Options`, with defaults there
   and nowhere else; `analyze` prints the thresholds it used.
 - New output formats (Markdown, JSON) are new renderers beside `render/`. They
-  consume the same `analysis` types; analysis never formats strings.
+  consume the same `analysis` types; analysis never formats strings,
+  except the prose of `analysis.Finding` (title, description, explanation,
+  potential, recommendation), whose numbers are also numeric fields.
+  Sentences both outputs share, such as `analysis.CACHE_WARNING`, live
+  there too.
 - Machine-readable output uses numeric fields with explicit units, never
   formatted display strings.
 - Standard HAR fields and browser-specific extensions (such as Chrome's
@@ -361,6 +368,22 @@ three findings stay visible, then evidence shrinks to one row and text is
 cut. ↑/↓ pick a finding, ←/→ (h/l) a request in
 its evidence, Enter opens that request in Requests with the pane showing.
 
+**Interactive compare**
+
+`inspect.CompareState` holds both reports and the `analysis.Comparison`;
+`draw_compare`, `compare_key` and `run_compare` mirror the inspector's
+pieces, sharing `header_row`, `display_name` and the Line model. Rules:
+- The Overview shows the same metrics and values as `harpeek compare`.
+  Changes are green when lower, red when higher and quiet when equal or
+  unavailable, marking a direction rather than a verdict.
+- With `CacheMix.Different`, `analysis.CACHE_WARNING` sits on top in the
+  warning color and never scrolls away.
+- The Metrics and Cache origin panels sit side by side when both fit
+  (about 110 columns and the panel height); otherwise both sections stack
+  in one column that scrolls with ↑/↓, j/k, PgUp/PgDn, Home/End and g/G,
+  and the footer lists those keys only then.
+- Tab / Shift+Tab cycle the five views, 1-5 jump, q / Esc quit.
+
 **Display**
 - Table widths are computed from unstyled text, and ANSI codes are applied
   after padding. A left-aligned last column is not padded, so lines have no
@@ -380,6 +403,9 @@ Mark items done here when they land.
   switching, the Overview view, the Requests list with a summary line and
   a details pane (see "Request details" in section 4), the Waterfall, and
   the Issues view (see "Findings" in section 4)
+- Inspector step 5: `compare --interactive` with the `harpeek COMPARE`
+  header, the file line, five tabs and the Overview (see "Interactive
+  compare" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -433,6 +459,9 @@ before.har -> after.har
  ...view content...
  Tab next view  Shift+Tab previous  1-5 jump  / filter  e export  q quit
 ```
+
+The `/ filter` and `e export` hints join the footer when steps 8 and 9
+add those keys.
 
 Rules:
 - The icon is the scan frame from `assets/harpeek-icon.svg` drawn in three
@@ -510,9 +539,10 @@ Steps, each a separate commit:
    (see "Findings" in section 4) with a panel for the selected one's
    description, recommendation and evidence; ←/→ pick a request and Enter
    opens it in Requests.
-5. **Compare shell and Overview.** `compare --interactive` with the
-   `harpeek COMPARE` title, the `before -> after` line, the five tabs, and an
-   Overview of the comparison metrics, cache mix and warning.
+5. **Compare shell and Overview.** *(done)* `compare --interactive` with
+   the `harpeek COMPARE` title, the `before -> after` line, the five tabs,
+   and an Overview of the comparison metrics, cache mix and warning. The
+   other four tabs say what they will show until step 7.
 6. **Launcher.** `harpeek` with no arguments in an interactive terminal
    opens a start screen: choose Inspect or Compare, then pick the capture
    (or the before and after captures) from the `*.har` files directly in

@@ -1,0 +1,224 @@
+namespace harpeek.inspect
+
+// `harpeek compare <before> <after> --interactive`: the same header, tabs
+// and footer as the inspector, over an analysis.Comparison and both
+// reports. Views beyond the Overview arrive in later roadmap steps.
+
+/// The views of the interactive compare, in tab order.
+@derive(Copy, Eq)
+pub enum CompareTab {
+    Overview,
+    Endpoints,
+    Waterfall,
+    Resources,
+    Issues,
+}
+
+pub fn compare_tabs() -> Vec<CompareTab> {
+    [.Overview, .Endpoints, .Waterfall, .Resources, .Issues]
+}
+
+pub fn CompareTab.label(tab: CompareTab) -> str {
+    match tab {
+        .Overview => "Overview",
+        .Endpoints => "Endpoints",
+        .Waterfall => "Waterfall",
+        .Resources => "Resources",
+        .Issues => "Issues",
+    }
+}
+
+pub fn CompareTab.index(tab: CompareTab) -> u64 {
+    match tab {
+        .Overview => 0,
+        .Endpoints => 1,
+        .Waterfall => 2,
+        .Resources => 3,
+        .Issues => 4,
+    }
+}
+
+pub struct CompareState {
+    pub before: harpeek.analysis.Report,
+    pub after: harpeek.analysis.Report,
+    pub comparison: harpeek.analysis.Comparison,
+    /// Base names of the two files, already sanitized for the terminal.
+    pub before_name: str,
+    pub after_name: str,
+    pub tab: CompareTab = .Overview,
+    /// First Overview line shown when it scrolls (narrow or short
+    /// terminals). Clamped when drawn.
+    pub overview_scroll: u64 = 0,
+    pub screen_rows: u16 = 24,
+    pub screen_cols: u16 = 80,
+    pub ascii_glyphs: bool = false,
+}
+
+pub fn CompareState.new(
+    move before: harpeek.analysis.Report,
+    move after: harpeek.analysis.Report,
+    before_path: str,
+    after_path: str
+) -> CompareState {
+    let comparison = harpeek.analysis.compare(before, after)
+
+    CompareState {
+        before,
+        after,
+        comparison,
+        before_name: display_name(before_path),
+        after_name: display_name(after_path),
+    }
+}
+
+/// Records the frame size before each draw, as `observe` does.
+pub fn compare_observe(mut s: CompareState, cols: u16, rows: u16) {
+    s.screen_cols = cols
+    s.screen_rows = rows
+}
+
+/// Clicks carry no compare messages yet.
+pub fn compare_update(mut s: CompareState, msg: Msg) -> tui.Action {
+    let _ = msg
+
+    .None
+}
+
+/// Global keys: Tab / Shift+Tab cycle views, 1-5 jump, q / Esc quit; the
+/// Overview scrolls with the list keys when it does not fit.
+pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
+    if ev is .Resize { cols, rows, .. } {
+        s.screen_cols = std.num.min(cols, 65535).to_u16()
+        s.screen_rows = std.num.min(rows, 65535).to_u16()
+        return .Redraw
+    }
+
+    if tui.matches_chord(tui.chord('q', 0), ev) || tui.matches_chord(tui.chord(terminal.KEY_ESCAPE, 0), ev) {
+        return .Quit
+    }
+
+    let all = compare_tabs()
+    let n = all.len()
+    let i = s.tab.index()
+
+    if tui.matches_chord(tui.chord(terminal.KEY_TAB, terminal.MOD_SHIFT), ev) {
+        return compare_show(mut s, all[(i + n - 1) % n])
+    }
+
+    if tui.matches_chord(tui.chord(terminal.KEY_TAB, 0), ev) {
+        return compare_show(mut s, all[(i + 1) % n])
+    }
+
+    for k in 0..n {
+        if tui.matches_chord(tui.chord('1' + k.to_u32(), 0), ev) {
+            return compare_show(mut s, all[k])
+        }
+    }
+
+    if s.tab == .Overview {
+        return overview_scroll_key(mut s, ev)
+    }
+
+    .None
+}
+
+priv fn compare_show(mut s: CompareState, tab: CompareTab) -> tui.Action {
+    if s.tab == tab {
+        return .None
+    }
+
+    s.tab = tab
+    .Redraw
+}
+
+priv fn pressed(ev: terminal.Event, code: u32, mods: u8) -> bool {
+    tui.matches_chord(tui.chord(code, mods), ev)
+}
+
+/// ↑/↓ (j/k) by a line, PgUp/PgDn by a page, Home/End (g/G) to the ends.
+priv fn overview_scroll_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
+    let layout = compare_overview_layout(s, s.screen_cols, s.screen_rows)
+
+    if !layout.scrolls {
+        return .None
+    }
+
+    let max = layout.max_scroll
+    let page = std.num.max(layout.window, 1)
+    let current = std.num.min(s.overview_scroll, max)
+    let next = if pressed(ev, terminal.KEY_DOWN, 0) || pressed(ev, 'j', 0) {
+        std.num.min(current + 1, max)
+    } else if pressed(ev, terminal.KEY_UP, 0) || pressed(ev, 'k', 0) {
+        if current > 0 { current - 1 } else { 0 }
+    } else if pressed(ev, terminal.KEY_PAGE_DOWN, 0) {
+        std.num.min(current + page, max)
+    } else if pressed(ev, terminal.KEY_PAGE_UP, 0) {
+        if current > page { current - page } else { 0 }
+    } else if pressed(ev, terminal.KEY_HOME, 0) || pressed(ev, 'g', 0) {
+        0
+    } else if pressed(ev, terminal.KEY_END, 0) || pressed(ev, 'G', 0) || pressed(ev, 'G', terminal.MOD_SHIFT) {
+        max
+    } else {
+        return .None
+    }
+
+    s.overview_scroll = next
+
+    if next != current { .Redraw } else { .None }
+}
+
+/// The whole compare screen: header, file line, tabs, view and key hints.
+pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        header_row(s.ascii_glyphs, "COMPARE", "", mut v)
+        files_row(s, mut v)
+        tui.kit.tabs(mut v, "tabs", [tui.kit.TabItem { label: t.label() } for t in compare_tabs()], s.tab.index())
+
+        v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
+            match s.tab {
+                .Overview => compare_overview(s, mut v),
+                .Endpoints => upcoming(mut v, "Endpoints will match requests across the two captures by method and redacted path."),
+                .Waterfall => upcoming(mut v, "Waterfall will show both timelines on aligned axes."),
+                .Resources => upcoming(mut v, "Resources will compare transfer by type and the largest resources, side by side."),
+                .Issues => upcoming(mut v, "Issues will list new, resolved and persisting findings."),
+            }
+        }
+
+        let scrolls = s.tab == .Overview && compare_overview_layout(s, v.width(), v.height()).scrolls
+
+        tui.kit.key_hints(mut v, "keys", compare_hints(scrolls))
+    }
+}
+
+/// `before.har -> after.har`, under the title.
+priv fn files_row(s: CompareState, mut v: tui.View<Msg>) {
+    let quiet = v.theme().quiet
+
+    v.row(width: .Fill, height: .fixed(1), gap: 1, padding: .x(1)) { mut v =>
+        v.text_untrusted(s.before_name)
+        v.text("->", foreground: quiet.foreground, attributes: quiet.attributes)
+        v.text_untrusted(s.after_name, width: .Fill)
+    }
+}
+
+priv fn upcoming(mut v: tui.View<Msg>, what: str) {
+    let quiet = v.theme().quiet
+
+    v.text(what, wrap: true, width: .Fill, height: .fixed(2))
+    v.text("This view is not built yet; see the Overview for the comparison so far.", foreground: quiet.foreground, attributes: quiet.attributes, wrap: true, width: .Fill, height: .fixed(2))
+}
+
+priv fn compare_hints(scrolls: bool) -> Vec<tui.kit.KeyHint> {
+    let hints: Vec<tui.kit.KeyHint> = [
+        tui.kit.KeyHint { key: "Tab/Shift+Tab", label: "views" },
+        tui.kit.KeyHint { key: "1-5", label: "jump" },
+    ]
+
+    if scrolls {
+        hints.push(tui.kit.KeyHint { key: "↑↓", label: "scroll" })
+        hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
+    }
+
+    hints.push(tui.kit.KeyHint { key: "q", label: "quit" })
+    hints
+}

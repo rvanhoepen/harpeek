@@ -5,6 +5,7 @@ priv fn exit_code(move outcome: Outcome) -> u8 {
     match move outcome {
         .Done { code } => code,
         .Inspect { .. } => 255,
+        .Compare { .. } => 254,
     }
 }
 
@@ -158,5 +159,44 @@ test "reports inspect errors before opening the terminal" {
         assert exit_code(run(["inspect", "/missing.har"])) == 1
         assert exit_code(run(["inspect", "/bad.har"])) == 1
         assert exit_code(run(["inspect"])) == 2
+    }
+}
+
+test "prepares the interactive compare without touching the terminal" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.Fs.make_dir_all("/captures")?
+        std.sys.write_text("/captures/before.har", r#"{"log":{"entries":[{"time":10,"request":{"method":"GET","url":"https://example.com/"},"response":{"status":200}}]}}"#)?
+        std.sys.write_text("/captures/after.har", r#"{"log":{"entries":[]}}"#)?
+
+        let outcome = run(["compare", "/captures/before.har", "/captures/after.har", "--interactive"])
+
+        if outcome is .Compare { state } {
+            assert state.before_name == "before.har"
+            assert state.after_name == "after.har"
+            assert state.tab == .Overview
+            assert state.comparison.metrics[0].before == .Some(1.0)
+            assert state.comparison.metrics[0].after == .Some(0.0)
+        } else {
+            assert false
+        }
+
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
+
+test "reports interactive compare errors before opening the terminal" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/bad.har", "{")?
+        std.sys.write_text("/ok.har", r#"{"log":{"entries":[]}}"#)?
+
+        assert exit_code(run(["compare", "/ok.har", "/missing.har", "--interactive"])) == 1
+        assert exit_code(run(["compare", "/bad.har", "/ok.har", "--interactive"])) == 1
+        assert exit_code(run(["compare", "/ok.har", "--interactive"])) == 2
     }
 }

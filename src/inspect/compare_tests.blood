@@ -1,0 +1,179 @@
+namespace harpeek.inspect
+
+/// Before: two network requests, one failing. After: one network request
+/// and one from the memory cache, so the cache mix differs.
+priv fn compared() -> CompareState {
+    let before = harpeek.har.parse(r#"{"log":{"creator":{"name":"WebInspector"},
+        "pages":[{"id":"p","pageTimings":{"onContentLoad":800,"onLoad":1000}}],
+        "entries":[
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.000Z","time":400,"request":{"method":"GET","url":"https://secret.example/app?token=s3cr3t"},"response":{"status":200,"_transferSize":4096}},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.100Z","time":200,"request":{"method":"GET","url":"https://secret.example/api"},"response":{"status":500,"_transferSize":1024}}
+    ]}}"#) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+    let after = harpeek.har.parse(r#"{"log":{"creator":{"name":"WebInspector"},
+        "pages":[{"id":"p","pageTimings":{"onContentLoad":600,"onLoad":900}}],
+        "entries":[
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.000Z","time":300,"request":{"method":"GET","url":"https://secret.example/app?token=s3cr3t"},"response":{"status":200,"_transferSize":2048}},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.100Z","time":1,"request":{"method":"GET","url":"https://secret.example/api"},"response":{"status":200,"_transferSize":0},"_fromCache":"memory"}
+    ]}}"#) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+
+    CompareState.new(
+        harpeek.analysis.Report.from_capture(before, .{}),
+        harpeek.analysis.Report.from_capture(after, .{}),
+        "/home/someone/captures/before.har",
+        "/home/someone/captures/after.har",
+    )
+}
+
+priv fn compare_frame(s: CompareState, cols: u16, rows: u16) -> tui.TestApp<Msg> {
+    let app = tui.TestApp.new<Msg>(cols, rows)
+
+    app.draw { mut v => draw_compare(s, mut v) }
+    app
+}
+
+priv fn compare_hit(mut s: CompareState, code: u32) -> tui.Action {
+    compare_key(mut s, terminal.Event.Key { code, mods: 0, kind: terminal.KEY_PRESS })
+}
+
+test "shows the compare header, file line and five tabs" {
+    let app = compare_frame(compared(), 120, 32)
+
+    assert app.row(0).contains("harpeek COMPARE")
+    assert app.row(1).contains("before.har -> after.har")
+    assert !app.contains("/home/someone")
+    assert app.row(2).contains("Overview")
+    assert app.row(2).contains("Endpoints")
+    assert app.row(2).contains("Resources")
+    assert app.row(2).contains("Issues")
+    assert app.contains("1-5 jump")
+}
+
+test "puts metrics and the cache mix side by side when they fit" {
+    let s = compared()
+    let app = compare_frame(s, 120, 32)
+
+    assert compare_overview_layout(s, 120, 32).side_by_side
+    assert app.row(4).contains("Warning: Cache characteristics differ")
+    assert app.contains("Metrics")
+    assert app.contains("Cache origin")
+    assert app.contains("Failed requests                   1           0  -100.00%")
+    assert app.contains("Page onLoad")
+    assert app.contains("Memory cache")
+    assert app.contains("1 (50.00%)")
+    assert app.contains("Cache mix differs by 50.00% (warning threshold")
+    assert app.contains("  Network             2 (100.00%)   1 (50.00%)")
+    assert !app.contains("scroll")
+}
+
+test "matches the numbers of the text comparison" {
+    let s = compared()
+    let text = harpeek.render.comparison(s.comparison, false)
+    let app = compare_frame(s, 120, 32)
+
+    for value in ["5.00 KiB", "2.00 KiB", "-60.00%", "150.50 ms", "-49.83%", "1000.00 ms", "-10.00%"] {
+        assert text.contains(value)
+        assert app.contains(value)
+    }
+}
+
+test "stacks and scrolls the overview on small terminals" {
+    let s = compared()
+    let layout = compare_overview_layout(s, 80, 24)
+
+    assert !layout.side_by_side
+    assert layout.scrolls
+    assert layout.warning_rows == 3
+
+    let top = compare_frame(s, 80, 24)
+
+    assert top.contains("↑↓ scroll")
+    assert top.contains("Metrics")
+    assert !top.contains("Memory cache")
+
+    assert compare_hit(mut s, terminal.KEY_END) == .Redraw
+    assert s.overview_scroll == layout.max_scroll
+
+    let bottom = compare_frame(s, 80, 24)
+
+    // The warning stays on top while the sections scroll.
+    assert bottom.row(4).contains("Warning: Cache characteristics differ")
+    assert bottom.contains("Memory cache")
+    assert bottom.contains("Cache mix differs by 50.00%")
+    assert compare_hit(mut s, 'j') == .None
+    assert compare_hit(mut s, 'k') == .Redraw
+    assert compare_hit(mut s, 'g') == .Redraw
+    assert s.overview_scroll == 0
+    assert compare_hit(mut s, terminal.KEY_PAGE_DOWN) == .Redraw
+}
+
+test "does not scroll when everything fits" {
+    let s = compared()
+
+    compare_observe(mut s, 120, 32)
+
+    assert compare_hit(mut s, 'j') == .None
+    assert s.overview_scroll == 0
+}
+
+test "notes similar and unrecorded cache mixes" {
+    let s = compared()
+
+    s.comparison.cache_mix = .Similar { distance_permille: 20 }
+
+    let similar = compare_frame(s, 120, 32)
+
+    assert !similar.contains("Warning:")
+    // The note wraps inside the cache panel.
+    assert similar.contains("Cache mix differs by 2.00% (below the 10.00% warning")
+    assert similar.contains("threshold).")
+
+    s.comparison.cache_mix = .Unassessed
+    assert compare_frame(s, 120, 32).contains("or both captures, so comparability could not be")
+}
+
+test "switches between the five views" {
+    let s = compared()
+
+    assert compare_hit(mut s, terminal.KEY_TAB) == .Redraw
+    assert s.tab == .Endpoints
+    assert compare_frame(s, 80, 24).contains("This view is not built yet")
+    assert compare_hit(mut s, '5') == .Redraw
+    assert s.tab == .Issues
+    assert compare_hit(mut s, terminal.KEY_TAB) == .Redraw
+    assert s.tab == .Overview
+
+    let back = compare_key(mut s, terminal.Event.Key { code: terminal.KEY_TAB, mods: terminal.MOD_SHIFT, kind: terminal.KEY_PRESS })
+
+    assert back == .Redraw
+    assert s.tab == .Issues
+    assert compare_hit(mut s, '5') == .None
+    assert compare_hit(mut s, 'q') == .Quit
+    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Quit
+}
+
+test "keeps private capture data off the compare screen" {
+    let s = compared()
+
+    for _ in 0..5 {
+        for app in [compare_frame(s, 80, 24), compare_frame(s, 120, 32)] {
+            assert !app.contains("secret.example")
+            assert !app.contains("s3cr3t")
+        }
+
+        compare_hit(mut s, terminal.KEY_TAB)
+    }
+}
+
+test "uses the ASCII icon when glyphs are limited" {
+    let s = compared()
+
+    s.ascii_glyphs = true
+    assert compare_frame(s, 80, 24).row(0).contains(">_ harpeek COMPARE")
+}
+
+test "wraps words for line-based text" {
+    assert wrap_words("one two three", 9) == ["one two", "three"]
+    assert wrap_words("", 5) == [""]
+    assert wrap_words("abcdefgh ij", 4) == ["abcdefgh", "ij"]
+    assert wrap_words("a  b", 10) == ["a b"]
+}

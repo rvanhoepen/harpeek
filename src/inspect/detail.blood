@@ -17,6 +17,8 @@ priv enum Tone {
     Heading,
     Warn,
     Danger,
+    /// An improvement (lower than before) in the compare view.
+    Good,
     /// One of the six timing phases, by index into phase_names().
     Phase { index: u64 },
     /// A page event line in the waterfall.
@@ -439,6 +441,7 @@ priv fn draw_spans(line: Line, mut v: tui.View<Msg>) {
             .Heading => th.title,
             .Warn => th.warn,
             .Danger => th.danger,
+            .Good => th.ok,
             .Phase { index } => phase_pen(th, index),
             .Marker { event } => if event == .Load { th.danger } else { th.link },
         }

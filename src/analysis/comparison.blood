@@ -32,6 +32,9 @@ pub fn percent_change(before: f64, after: f64) -> Option<f64> {
 /// permille (10 percentage points) of total variation distance.
 pub const CACHE_MIX_WARNING_PERMILLE: u64 = 100
 
+/// Shown with CacheMix.Different, in the text report and the inspector.
+pub const CACHE_WARNING: str = "Warning: Cache characteristics differ between captures. Request latency, page timings and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions."
+
 /// Whether the two captures used the cache similarly enough to compare.
 @derive(Copy)
 pub enum CacheMix {

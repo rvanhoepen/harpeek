@@ -59,7 +59,7 @@ test "warns when cache mixes differ" {
     )
 
     assert output.contains("Disk cache         9 (90.00%)   0 (0.00%)\n")
-    assert output.contains(CACHE_WARNING)
+    assert output.contains(harpeek.analysis.CACHE_WARNING)
     assert output.contains("Cache mix differs by 90.00% (warning threshold 10.00%).")
 }
 

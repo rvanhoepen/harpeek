@@ -90,3 +90,28 @@ test "rejects invalid inspect usage" {
     assert parse(["inspect", "a.har", "b.har"]).is_none()
     assert parse(["inspect", "a.har", "--color"]).is_none()
 }
+
+test "parses interactive compare" {
+    if parse(["compare", "--interactive", "a.har", "b.har"]) is .Some(.CompareInteractive { before, after }) {
+        assert before == "a.har"
+        assert after == "b.har"
+    } else {
+        assert false
+    }
+
+    assert parse(["compare", "a.har", "b.har", "--interactive"]) is .Some(.CompareInteractive { .. })
+}
+
+test "rejects invalid interactive compare usage" {
+    let cases: Vec<Vec<str>> = [
+        ["compare", "a.har", "--interactive"],
+        ["compare", "a.har", "b.har", "--interactive", "--color"],
+        ["compare", "a.har", "b.har", "--interactive", "--slow-ms", "100"],
+        ["analyze", "a.har", "--interactive"],
+        ["inspect", "a.har", "--interactive"],
+    ]
+
+    for args in cases {
+        assert parse(args).is_none()
+    }
+}

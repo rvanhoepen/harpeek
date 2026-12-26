@@ -2,11 +2,12 @@ namespace harpeek.cli
 
 pub const USAGE: str = "Usage:
   harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
-  harpeek compare <before.har> <after.har> [--color]
+  harpeek compare <before.har> <after.har> [--color | --interactive]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 
 Options:
   --color                Color terminal output
+  --interactive          Explore the comparison full screen
   --slow-ms <ms>         Requests taking at least this long are slow (default 500)
   --oversized-kib <KiB>  Decoded resources at least this large are oversized (default 512)
 "
@@ -17,6 +18,8 @@ pub enum Command {
     /// Interactive full-screen view of one capture.
     Inspect { path: str, options: harpeek.analysis.Options },
     Compare { before: str, after: str, color: bool },
+    /// `compare --interactive`: the comparison full screen.
+    CompareInteractive { before: str, after: str },
 }
 
 /// Parses command-line arguments; None means invalid usage. Flags may
@@ -42,6 +45,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
 
     let operands: Vec<str> = []
     let color = false
+    let interactive = false
     let options = harpeek.analysis.Options {}
     let i: u64 = 1
 
@@ -50,6 +54,8 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
 
         if arg == "--color" && !inspect {
             color = true
+        } else if arg == "--interactive" && !analyze {
+            interactive = true
         } else if analyze && arg == "--slow-ms" && i + 1 < n {
             let .Some(ms) = positive(args[i + 1]) else {
                 return .None
@@ -83,6 +89,15 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
 
     if analyze && operands.len() == 1 {
         return .Some(.Analyze { path: operands[0].clone(), color, options })
+    }
+
+    if !analyze && operands.len() == 2 && interactive {
+        // Color is the terminal's business in the full-screen view.
+        if color {
+            return .None
+        }
+
+        return .Some(.CompareInteractive { before: operands[0].clone(), after: operands[1].clone() })
     }
 
     if !analyze && operands.len() == 2 {

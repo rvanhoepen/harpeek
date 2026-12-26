@@ -61,13 +61,14 @@ installing the compiler.
 
 ```text
 harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color]
+harpeek compare <before.har> <after.har> [--color | --interactive]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--color` | Color terminal output |
+| `--interactive` | Explore the comparison full screen (`compare`) |
 | `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
 | `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
 
@@ -141,6 +142,17 @@ Opens a full-screen inspector in the terminal:
 | Esc / q | Close the details pane on narrow terminals, otherwise quit |
 
 `inspect` needs an interactive terminal; use `analyze` in scripts and pipes.
+
+### `compare --interactive`
+
+Opens the comparison full screen with the same header and keys, titled
+`harpeek COMPARE` with a `before.har -> after.har` line and five tabs:
+Overview, Endpoints, Waterfall, Resources and Issues. The Overview shows
+the comparison metrics (green when lower, red when higher) beside the
+cache mix, with the cache warning on top when it applies; on smaller
+terminals the sections stack and ↑/↓, PgUp/PgDn and Home/End scroll them.
+The other four views are coming next. Like `inspect`, it needs an
+interactive terminal; plain `compare` is the text version.
 
 ## Cache data
 

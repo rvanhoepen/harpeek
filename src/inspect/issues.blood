@@ -60,6 +60,57 @@ priv fn wrapped_rows(text: str, width: u64) -> u64 {
     rows
 }
 
+/// `text` split into lines of at most `width` cells at spaces, for the
+/// Line model; a word longer than the width gets a line of its own and is
+/// cut when drawn.
+priv fn wrap_words(text: str, width: u64) -> Vec<str> {
+    let bytes: [u8] = text
+    let lines: Vec<str> = []
+    let line = ""
+    let line_len: u64 = 0
+    let start: u64 = 0
+    let word_len: u64 = 0
+
+    for k in 0..bytes.len() + 1 {
+        let b: u8 = if k < bytes.len() { bytes[k] } else { ' ' }
+
+        if b != ' ' {
+            if b & 0xC0 != 0x80 {
+                word_len += 1
+            }
+
+            continue
+        }
+
+        if word_len > 0 {
+            // Spaces are ASCII, so start and k are character boundaries.
+            let word: str = text[start..k].clone()
+
+            if line_len == 0 {
+                line = word
+                line_len = word_len
+            } else if line_len + 1 + word_len <= width {
+                line.push(" ")
+                line.push(word)
+                line_len += 1 + word_len
+            } else {
+                lines.push(line)
+                line = word
+                line_len = word_len
+            }
+        }
+
+        start = k + 1
+        word_len = 0
+    }
+
+    if line_len > 0 || lines.is_empty() {
+        lines.push(line)
+    }
+
+    lines
+}
+
 /// The panel's text blocks, in display order.
 priv fn panel_texts(f: harpeek.analysis.Finding) -> Vec<str> {
     [
