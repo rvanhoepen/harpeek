@@ -51,3 +51,24 @@ test "formats permille as percent" {
     assert permille(100) == "10.00%"
     assert permille(512) == "51.20%"
 }
+
+test "formats short durations" {
+    assert short_ms(0.4) == "0 ms"
+    assert short_ms(840.2) == "840 ms"
+    assert short_ms(999.4) == "999 ms"
+    assert short_ms(999.6) == "1.00 s"
+    assert short_ms(1306.1) == "1.31 s"
+    assert short_ms(12050.0) == "12.05 s"
+    assert short_ms(-1.0) == "N/A"
+}
+
+test "formats short sizes" {
+    assert short_bytes(0) == "0 B"
+    assert short_bytes(1023) == "1023 B"
+    assert short_bytes(1024) == "1 KiB"
+    assert short_bytes(430080) == "420 KiB"
+    assert short_bytes(1048000) == "1023 KiB"
+    assert short_bytes(1048200) == "1.0 MiB"
+    assert short_bytes(1258291) == "1.2 MiB"
+    assert short_bytes(3221225472) == "3.0 GiB"
+}

@@ -294,25 +294,54 @@ The inspector's details pane (`analysis.RequestDetail`, built with each
 - Known gaps: no initial-vs-final priority (the captures have no
   `_initialPriority`), and HAR `content.compression` is not read.
 
-**Issues**
+**Findings**
 
-The inspector's Issues view (`analysis.Issue.all`; tests in
-`issues_tests.blood`) lists every finding, not the report's top five:
-- Failed: no response (status 0), a Chrome network error, or HTTP 4xx/5xx;
-  file order. Severity error.
-- Slow: at least `--slow-ms`; slowest first.
-- Repeated GET: one issue per exact URL requested with GET more than once,
-  pointing at its first GET and naming all of them; most requested first.
-- Oversized: decoded content of at least `--oversized-kib`; largest first.
-- Uncompressed: the details pane's uncompressed-text flag; largest body
-  first.
-- Revalidated: HTTP 304 responses, a round trip only to confirm a cached
-  copy; file order. Severity note.
-- Cache data: one capture-level note when cache use is not recorded (not a
-  Chrome export); it has no request to open.
-- Kinds appear in that order; ties keep file order. A request can appear
-  under several kinds. The Issues view keeps its own selection; Enter opens
-  the issue's request in Requests with the details pane showing.
+`analysis.Finding.all` (tests in `findings_tests.blood`) turns the
+per-request data into ranked findings, each with an impact (High, Medium,
+Low), a title, a one-sentence description with the numbers, a
+recommendation, and evidence (request indices; the first is the one Enter
+opens). A HAR records what happened, not why, so the wording hedges
+("appear to", "potential", "without observed compression"). Rules, with
+the constants in `findings.blood`:
+- Potential API waterfall: API requests (Chrome `xhr`/`fetch`, else a JSON
+  response; not served from cache) where each starts 0-100 ms after the
+  previous one ends (5 ms tolerance). Chains are built greedily in start
+  order, taking the earliest next start; each request joins one chain; at
+  least 3 requests. Cost is the chain span; High from 500 ms, Medium from
+  200 ms.
+- Redundant network activity: one per URL requested with GET more than
+  once, when at least two of them used the network. Medium for three or
+  more network requests, or when all starts fall within 1 s; else Low.
+  Cost is the repeats' duration and transfer. When only one used the
+  network, "Repeated requests served from cache" at Low.
+- Large uncompressed resource: the uncompressed-text flag with a body of
+  100 KiB or more, Medium; High from 500 KiB. Smaller ones form one Low
+  "Uncompressed text" finding.
+- Slow server response: the first document (Chrome `document`, else HTML),
+  not from cache, waiting 400 ms or more for its first byte; High from
+  800 ms. Slow API responses: API requests waiting 1 s or more, Medium.
+- Connection setup cost: DNS plus connect (which includes TLS) over the
+  requests that opened a connection; Low from 100 ms, Medium from 300 ms.
+- Revalidated requests: all 304s together; Medium for five or more or
+  300 ms or more, else Low.
+- Large resource (image, JavaScript bundle, other): oversized per
+  `--oversized-kib`, once per URL with its repeats as evidence; High at 4x
+  the threshold.
+- Failed requests: all failures together (no response, network error,
+  HTTP 4xx/5xx); High with a 5xx or a failed document, else Medium.
+- Slow requests: `--slow-ms` or longer, excluding requests a slow-server
+  finding already covers; slowest first; Medium at twice the threshold.
+- Cache data unavailable: Low, capture-level, when cache use is not
+  recorded.
+- Order: impact, then time at stake (descending), then bytes, then the
+  first request.
+
+The text report ends with a Findings section (impact, title, description,
+recommendation, entry numbers, at most ten then "+N more"); the sections
+before it are unchanged. The Issues view lists the findings with requests
+and what is at stake; a panel shows the selected one's description,
+recommendation and evidence. ↑/↓ pick a finding, ←/→ (h/l) a request in
+its evidence, Enter opens that request in Requests with the pane showing.
 
 **Display**
 - Table widths are computed from unstyled text, and ANSI codes are applied
@@ -332,7 +361,7 @@ Mark items done here when they land.
 - Inspector steps 1-4: `harpeek inspect` with header, tabs, key hints, view
   switching, the Overview view, the Requests list with a summary line and
   a details pane (see "Request details" in section 4), the Waterfall, and
-  the Issues view (see "Issues" in section 4)
+  the Issues view (see "Findings" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -459,10 +488,10 @@ Steps, each a separate commit:
    time axis, scaled to the terminal width, colored by phase, with
    onContentLoad (DCL) and onLoad lines; shares the Requests selection, and
    Enter opens the request there.
-4. **Issues view.** *(done)* Every finding from `analysis.Issue`, grouped by
-   kind (failed, slow, repeated GET, oversized, uncompressed, revalidated,
-   cache data), each naming its request; a wrapped line explains the
-   selected one, and Enter opens its request in Requests.
+4. **Issues view.** *(done)* Impact-ranked findings from `analysis.Finding`
+   (see "Findings" in section 4) with a panel for the selected one's
+   description, recommendation and evidence; ←/→ pick a request and Enter
+   opens it in Requests.
 5. **Compare shell and Overview.** `compare --interactive` with the
    `harpeek COMPARE` title, the `before -> after` line, the five tabs, and an
    Overview of the comparison metrics, cache mix and warning.

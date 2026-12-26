@@ -1,0 +1,318 @@
+namespace harpeek.analysis
+
+priv const BASE_NS: i64 = 1798296398000000000
+
+/// An entry starting `start` ms after BASE_NS, taking `duration` ms.
+priv fn at(start: f64, duration: f64, url: str, status: u64) -> harpeek.har.Entry {
+    let e = request(duration, "GET", url, status)
+
+    e.started_date_time = std.time.format_rfc3339(std.time.Timestamp { ns: BASE_NS + (start * 1000000.0).to_i64() })
+    e
+}
+
+/// A fetch() call, as Chrome records it.
+priv fn api_call(start: f64, duration: f64, url: str) -> harpeek.har.Entry {
+    let e = at(start, duration, url, 200)
+
+    e.resource_type = .Some(std.json.Value.Str { value: "fetch" })
+    e
+}
+
+priv fn findings_of(move entries: Vec<harpeek.har.Entry>) -> Vec<Finding> {
+    Finding.all(Report.from_capture(chrome_capture(move entries), .{}))
+}
+
+priv fn kinds_of(found: Vec<Finding>) -> Vec<FindingKind> {
+    [f.kind for f in found]
+}
+
+priv fn only(found: Vec<Finding>, kind: FindingKind) -> Finding {
+    for f in found {
+        if f.kind == kind {
+            return f.clone()
+        }
+    }
+
+    Finding { kind, impact: .Low, title: "missing", description: "", recommendation: "" }
+}
+
+test "finds a potential API waterfall" {
+    let found = findings_of([
+        api_call(0.0, 300.0, "https://example.com/api/user"),
+        api_call(310.0, 250.0, "https://example.com/api/orders"),
+        api_call(600.0, 240.0, "https://example.com/api/items"),
+    ])
+    let f = only(found, .ApiWaterfall)
+
+    assert f.impact == .High
+    assert f.title == "Potential API waterfall"
+    assert f.description == "Three API requests appear to execute sequentially, consuming 840 ms collectively."
+    assert f.recommendation == "Investigate whether these requests can execute concurrently."
+    assert f.entries() == [1, 2, 3]
+    assert f.cost_ms == 840.0
+}
+
+test "does not call parallel or spaced-out API requests a waterfall" {
+    let parallel = findings_of([
+        api_call(0.0, 300.0, "https://example.com/api/a"),
+        api_call(10.0, 300.0, "https://example.com/api/b"),
+        api_call(20.0, 300.0, "https://example.com/api/c"),
+    ])
+
+    assert !kinds_of(parallel).contains(.ApiWaterfall)
+
+    let spaced = findings_of([
+        api_call(0.0, 100.0, "https://example.com/api/a"),
+        api_call(400.0, 100.0, "https://example.com/api/b"),
+        api_call(800.0, 100.0, "https://example.com/api/c"),
+    ])
+
+    assert !kinds_of(spaced).contains(.ApiWaterfall)
+
+    let two = findings_of([
+        api_call(0.0, 300.0, "https://example.com/api/a"),
+        api_call(300.0, 300.0, "https://example.com/api/b"),
+    ])
+
+    assert !kinds_of(two).contains(.ApiWaterfall)
+}
+
+test "ignores non-API requests in waterfalls" {
+    let scripts: Vec<harpeek.har.Entry> = []
+
+    for k in 0..3 {
+        scripts.push(at(k.to_f64() * 300.0, 300.0, "https://example.com/s$k.js", 200))
+    }
+
+    assert !kinds_of(findings_of(move scripts)).contains(.ApiWaterfall)
+}
+
+test "rates short waterfalls lower" {
+    let found = findings_of([
+        api_call(0.0, 80.0, "https://example.com/api/a"),
+        api_call(80.0, 80.0, "https://example.com/api/b"),
+        api_call(160.0, 80.0, "https://example.com/api/c"),
+    ])
+
+    assert only(found, .ApiWaterfall).impact == .Medium
+}
+
+test "finds redundant network activity" {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for k in 0..6 {
+        entries.push(api_call(k.to_f64() * 40.0, 30.0, "https://example.com/api/cart"))
+    }
+
+    let f = only(findings_of(move entries), .Redundant)
+
+    assert f.impact == .Medium
+    assert f.title == "Redundant network activity"
+    assert f.description == "The same GET endpoint was requested six times within 200 ms."
+    assert f.recommendation == "Investigate request deduplication or shared client-side state."
+    assert f.entries() == [1, 2, 3, 4, 5, 6]
+    assert f.cost_ms == 150.0
+}
+
+test "rates two spread-out repeats low and cached repeats separately" {
+    let spread = findings_of([at(0.0, 10.0, "https://example.com/a", 200), at(5000.0, 10.0, "https://example.com/a", 200)])
+
+    assert only(spread, .Redundant).impact == .Low
+
+    let cached_repeat = cached(0.1, "memory")
+
+    cached_repeat.started_date_time = "2026-12-26T14:46:39.000Z"
+
+    let found = findings_of([at(0.0, 10.0, "https://example.com/", 200), cached_repeat])
+    let f = only(found, .RepeatedCached)
+
+    assert f.impact == .Low
+    assert f.description.contains("the repeats came from the browser cache")
+    assert !kinds_of(found).contains(.Redundant)
+}
+
+test "finds large uncompressed resources" {
+    let big = at(0.0, 50.0, "https://example.com/app.js", 200)
+
+    big.response.body_size = 430080
+    big.response.content = .Some(harpeek.har.Content { size: 430080, mime_type: "application/javascript" })
+
+    let f = only(findings_of([big]), .Uncompressed)
+
+    assert f.impact == .Medium
+    assert f.title == "Large uncompressed resource"
+    assert f.description == "A 420 KiB JavaScript resource was transferred without observed compression."
+    assert f.recommendation == "Review Brotli or gzip configuration."
+}
+
+test "groups small uncompressed text at low impact" {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for k in 0..3 {
+        let e = at(k.to_f64(), 5.0, "https://example.com/$k.css", 200)
+
+        e.response.body_size = 8192
+        e.response.content = .Some(harpeek.har.Content { size: 8192, mime_type: "text/css" })
+        entries.push(e)
+    }
+
+    let f = only(findings_of(move entries), .Uncompressed)
+
+    assert f.impact == .Low
+    assert f.title == "Uncompressed text"
+    assert f.description == "Three text resources totalling 24 KiB were transferred without observed compression."
+    assert f.entries() == [1, 2, 3]
+}
+
+test "uses an before sizes spoken with a vowel" {
+    let e = at(0.0, 5.0, "https://example.com/a.css", 200)
+
+    e.response.body_size = 8192
+    e.response.content = .Some(harpeek.har.Content { size: 8192, mime_type: "text/css" })
+
+    assert only(findings_of([e]), .Uncompressed).description == "An 8 KiB CSS resource was transferred without observed compression."
+}
+
+test "finds a slow main document and slow APIs" {
+    let doc = at(0.0, 1300.0, "https://example.com/", 200)
+
+    doc.resource_type = .Some(std.json.Value.Str { value: "document" })
+    doc.timings = harpeek.har.Timings { wait: 1200.0, receive: 100.0 }
+
+    let api = api_call(1400.0, 1600.0, "https://example.com/api/report")
+
+    api.timings = harpeek.har.Timings { wait: 1500.0, receive: 100.0 }
+
+    let found = findings_of([doc, api])
+    let d = only(found, .SlowDocument)
+
+    assert d.impact == .High
+    assert d.description == "The main document waited 1.20 s for its first byte (TTFB)."
+
+    let a = only(found, .SlowApi)
+
+    assert a.impact == .Medium
+    assert a.description == "An API request waited 1.50 s for the server's first byte."
+}
+
+test "adds up connection setup" {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for k in 0..6 {
+        let e = at(k.to_f64() * 10.0, 100.0, "https://example.com/$k.png", 200)
+
+        e.timings = harpeek.har.Timings { dns: 20.0, connect: 50.0, ssl: 30.0, wait: 20.0, receive: 10.0 }
+        entries.push(e)
+    }
+
+    let f = only(findings_of(move entries), .ConnectionSetup)
+
+    assert f.impact == .Medium
+    assert f.description == "Six new connections spent 420 ms combined on DNS, TCP and TLS setup."
+}
+
+test "adds up revalidations" {
+    let f = only(findings_of([at(0.0, 120.0, "https://example.com/a.js", 304), at(0.0, 80.0, "https://example.com/b.js", 304)]), .Revalidated)
+
+    assert f.impact == .Low
+    assert f.description == "Two requests were revalidated with the server (304), adding 200 ms of round trips."
+}
+
+test "reports each large resource once per URL" {
+    let first = resource(900000, "application/javascript")
+    let second = resource(900000, "application/javascript")
+    let image = resource(3000000, "image/png")
+
+    image.request.url = "https://example.com/hero.png"
+
+    let found = findings_of([first, second, image])
+    let large = [f.clone() for f in found if f.kind == .LargeResource]
+
+    assert large.len() == 2
+    assert large[0].title == "Large image"
+    assert large[0].impact == .High
+    assert large[0].description == "An image decodes to 2.9 MiB."
+    assert large[1].title == "Large JavaScript bundle"
+    assert large[1].impact == .Medium
+    assert large[1].description == "A JavaScript resource decodes to 879 KiB. It was requested twice."
+    assert large[1].entries() == [1, 2]
+}
+
+test "groups failures and rates server errors high" {
+    let aborted = at(0.0, 5.0, "https://example.com/beacon", 0)
+    let found = findings_of([at(0.0, 5.0, "https://example.com/a", 503), at(0.0, 5.0, "https://example.com/b", 404), aborted])
+    let f = only(found, .Failed)
+
+    assert f.impact == .High
+    assert f.description == "Three requests failed: one without a response, one with HTTP 5xx and one with HTTP 4xx."
+    assert f.entries() == [1, 2, 3]
+
+    let single = only(findings_of([at(0.0, 5.0, "https://example.com/b", 404)]), .Failed)
+
+    assert single.impact == .Medium
+    assert single.description == "One request failed with HTTP 404."
+    assert only(findings_of([at(0.0, 5.0, "https://example.com/c", 0)]), .Failed).description == "One request failed without a response."
+}
+
+test "summarizes slow requests slowest first" {
+    let found = findings_of([at(0.0, 600.0, "https://example.com/a", 200), at(0.0, 1200.0, "https://example.com/b", 200)])
+    let f = only(found, .Slow)
+
+    assert f.impact == .Medium
+    assert f.description == "Two requests took 500 ms or longer; the slowest took 1.20 s."
+    assert f.entries() == [2, 1]
+}
+
+test "does not count a slow document again as a slow request" {
+    let doc = at(0.0, 1300.0, "https://example.com/", 200)
+
+    doc.resource_type = .Some(std.json.Value.Str { value: "document" })
+    doc.timings = harpeek.har.Timings { wait: 1200.0, receive: 100.0 }
+
+    let found = findings_of([doc.clone(), at(0.0, 700.0, "https://example.com/other", 200)])
+
+    assert kinds_of(found).contains(.SlowDocument)
+    assert only(found, .Slow).entries() == [2]
+    assert !kinds_of(findings_of([doc])).contains(.Slow)
+}
+
+test "words repeat counts" {
+    assert times_words(1) == "once"
+    assert times_words(2) == "twice"
+    assert times_words(6) == "six times"
+    assert times_words(12) == "12 times"
+}
+
+test "notes captures without cache data" {
+    let found = Finding.all(Report.from_capture(capture([get(5.0, 200)]), .{}))
+
+    assert kinds_of(found) == [.CacheUnrecorded]
+    assert found[0].requests.is_empty()
+}
+
+test "finds nothing in a clean capture" {
+    assert findings_of([at(0.0, 20.0, "https://example.com/", 200)]).is_empty()
+}
+
+test "ranks by impact, then time at stake" {
+    let slowish = at(0.0, 600.0, "https://example.com/slow", 200)
+    let found = findings_of([
+        api_call(0.0, 300.0, "https://example.com/api/a"),
+        api_call(300.0, 300.0, "https://example.com/api/b"),
+        api_call(600.0, 300.0, "https://example.com/api/c"),
+        at(0.0, 5.0, "https://example.com/x", 404),
+        slowish,
+    ])
+
+    assert kinds_of(found) == [.ApiWaterfall, .Failed, .Slow]
+    assert [f.impact for f in found] == [.High, .Medium, .Low]
+}
+
+test "spells small counts" {
+    assert count_words(0) == "zero"
+    assert count_words(6) == "six"
+    assert count_words(10) == "ten"
+    assert count_words(11) == "11"
+    assert capitalized("three") == "Three"
+    assert capitalized("12 requests") == "12 requests"
+}

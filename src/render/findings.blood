@@ -1,0 +1,58 @@
+namespace harpeek.render
+
+/// The Findings section of the analyze report: one block per finding,
+/// highest impact first.
+pub fn findings(found: Vec<harpeek.analysis.Finding>, color: bool) -> str {
+    let output = "\nFindings\n"
+
+    output.push("--------------------------------\n")
+
+    if found.is_empty() {
+        output.push("No findings.\n")
+        return output
+    }
+
+    for i in 0..found.len() {
+        let f = found[i]
+
+        if i > 0 {
+            output.push("\n")
+        }
+
+        let style: harpeek.fmt.Style = match f.impact {
+            .High => .Regressed,
+            .Medium => .Warning,
+            .Low => .Muted,
+        }
+
+        output.push("${harpeek.fmt.paint("${f.impact.label()} impact", style, color)}: ${f.title}\n")
+        output.push("  ${f.description}\n")
+        output.push("  Recommendation: ${f.recommendation}\n")
+
+        if !f.requests.is_empty() {
+            output.push("  Requests: ${findings_entry_list(f.entries())}\n")
+        }
+    }
+
+    output
+}
+
+/// "#1, #2, #3", or the first ten and "+N more".
+priv fn findings_entry_list(entries: Vec<u64>) -> str {
+    let limit: u64 = 10
+    let out = ""
+
+    for i in 0..std.num.min(entries.len(), limit) {
+        if i > 0 {
+            out.push(", ")
+        }
+
+        out.push("#${entries[i]}")
+    }
+
+    if entries.len() > limit {
+        out.push(" +${entries.len() - limit} more")
+    }
+
+    out
+}

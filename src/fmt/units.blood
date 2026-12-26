@@ -95,3 +95,34 @@ pub fn share(part: u64, total: u64) -> str {
 pub fn permille(value: u64) -> str {
     "${decimal2(value * 10)}%"
 }
+
+/// Compact durations for prose and axes: whole milliseconds below a
+/// second ("840 ms"), else seconds with two decimals ("1.31 s").
+pub fn short_ms(value: f64) -> str {
+    if !(value >= 0.0 && value < DISPLAY_LIMIT) {
+        return "N/A"
+    }
+
+    if value < 999.5 {
+        return "${(value + 0.5).to_u64()} ms"
+    }
+
+    "${decimal2(round_hundredths(value / 1000.0))} s"
+}
+
+/// Compact sizes for prose: bytes, whole KiB ("420 KiB"), or MiB and GiB
+/// with one decimal ("1.2 MiB").
+pub fn short_bytes(count: u64) -> str {
+    if count < KIB {
+        return "$count B"
+    }
+
+    if count < MIB - KIB / 2 {
+        return "${(count + KIB / 2) / KIB} KiB"
+    }
+
+    let (unit, suffix) = if count < GIB - MIB / 20 { (MIB, "MiB") } else { (GIB, "GiB") }
+    let tenths = (count * 10 + unit / 2) / unit
+
+    "${tenths / 10}.${tenths % 10} $suffix"
+}

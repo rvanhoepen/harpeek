@@ -18,47 +18,93 @@ priv fn troubled() -> State {
     s
 }
 
-test "lists findings grouped by kind with counts on the first row" {
+test "lists findings by impact with counts and what is at stake" {
     let app = frame(troubled(), 80, 24)
 
-    assert app.row(3).contains("Issue")
-    assert app.row(3).contains("Finding")
-    assert app.row(4).contains("Failed (2)")
-    assert app.row(4).contains("#1    GET     /api/orders")
-    assert app.row(4).contains("HTTP 503")
-    assert app.row(5).contains("#5    POST    /beacon")
-    assert app.row(5).contains("network error")
-    assert !app.row(5).contains("Failed")
-    assert app.row(6).contains("Slow (1)")
-    assert app.row(6).contains("900.00 ms")
-    assert app.row(7).contains("Repeated GET (1)")
-    assert app.row(7).contains("2 requests")
-    assert app.row(8).contains("Oversized (1)")
-    assert app.row(8).contains("683.59 KiB")
-    assert app.row(9).contains("Revalidated (1)")
-    assert app.row(9).contains("304")
-    assert app.contains("Enter details")
+    assert app.row(3).contains("Impact")
+    assert app.row(3).contains("At stake")
+    assert app.row(4).contains("High    Failed requests")
+    assert app.row(4).contains("2 requests")
+    assert app.row(5).contains("Medium  Large image")
+    assert app.row(5).contains("684 KiB")
+    assert app.row(6).contains("Low     Slow requests")
+    assert app.row(6).contains("900 ms")
+    assert app.contains("↑↓ finding")
+    assert app.contains("←→ request")
 }
 
-test "explains the selected finding" {
+test "shows the selected finding with its evidence" {
+    let s = troubled()
+    let app = frame(s, 80, 24)
+
+    assert app.contains("High impact · Failed requests · request 1 of 2")
+    assert app.contains("Two requests failed: one without a response and one with HTTP 5xx.")
+    assert app.contains("Recommendation: Check the failing endpoints")
+    assert app.contains("› #1    GET     /api/orders")
+    assert app.contains("  #5    POST    /beacon")
+
+    hit(mut s, 'j')
+
+    let next = frame(s, 80, 24)
+
+    assert next.contains("Medium impact · Large image")
+    assert next.contains("An image decodes to 684 KiB.")
+    assert next.contains("› #4    GET     /hero.png")
+}
+
+test "picks evidence with left and right and opens it" {
     let s = troubled()
 
-    assert frame(s, 120, 24).contains("#1 got HTTP 503, a server error")
+    assert hit(mut s, terminal.KEY_RIGHT) == .Redraw
+    assert s.evidence == 1
+    assert frame(s, 80, 24).contains("› #5    POST    /beacon")
+    assert hit(mut s, 'l') == .None
+    assert hit(mut s, 'h') == .Redraw
+    assert hit(mut s, terminal.KEY_LEFT) == .None
+    hit(mut s, terminal.KEY_RIGHT)
 
-    hit(mut s, 'j')
-    assert frame(s, 120, 24).contains("#5 failed with net::ERR_ABORTED")
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.tab == .Requests
+    assert s.requests.selected == 4
+    assert frame(s, 80, 24).contains("Request #5")
+}
 
-    hit(mut s, 'j')
-    assert frame(s, 120, 24).contains("#1 took 900.00 ms (slow from 500.00 ms)")
+test "starts each finding at its first request" {
+    let s = troubled()
 
+    hit(mut s, terminal.KEY_RIGHT)
     hit(mut s, 'j')
-    assert frame(s, 120, 24).contains("requested 2 times: #2, #3")
+    assert s.evidence == 0
+}
 
-    hit(mut s, 'j')
-    assert frame(s, 120, 24).contains("#4 is 683.59 KiB decoded (oversized from 512.00 KiB)")
+test "scrolls long evidence lists" {
+    let entries: Vec<harpeek.har.Entry> = []
 
-    hit(mut s, 'j')
-    assert frame(s, 120, 24).contains("#3 was a 304")
+    for k in 0..6 {
+        entries.push(harpeek.har.Entry {
+            time: 5.0,
+            request: harpeek.har.Request { method: "GET", url: "https://example.com/missing/$k" },
+            response: harpeek.har.Response { status: 404 },
+        })
+    }
+
+    let capture = harpeek.har.Capture { log: harpeek.har.Log { creator: .Some(harpeek.har.Creator { name: harpeek.har.CHROME_DEVTOOLS }), entries } }
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "x.har")
+
+    s.tab = .Issues
+
+    for _ in 0..4 {
+        hit(mut s, terminal.KEY_RIGHT)
+    }
+
+    let app = frame(s, 80, 24)
+
+    assert app.contains("request 5 of 6")
+    assert app.contains("› #5 ")
+    assert !app.contains("#1    GET")
+    assert evidence_window(4, 6) == 2
+    assert evidence_window(1, 6) == 0
+    assert evidence_window(5, 6) == 3
 }
 
 test "keeps private capture data out of the Issues view" {
@@ -73,51 +119,27 @@ test "keeps private capture data out of the Issues view" {
     }
 }
 
-test "opens the selected issue's request in Requests" {
-    let s = troubled()
-
-    // The repeated-URL issue points at its first GET, #2.
-    for _ in 0..3 {
-        hit(mut s, 'j')
-    }
-
-    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
-    assert s.tab == .Requests
-    assert s.requests.selected == 1
-    assert s.detail_open
-    assert frame(s, 80, 24).contains("Request #2")
-}
-
 test "notes captures without cache data, with nothing to open" {
-    let s = many(2)
+    let s = many(1)
 
     s.tab = .Issues
 
-    // many() repeats one URL, so the cache note comes after that issue.
-    hit(mut s, terminal.KEY_END)
-
     let app = frame(s, 80, 24)
 
-    assert app.row(5).contains("Cache data (1)")
-    assert app.row(5).contains("cache use not recorded")
-    assert app.row(20).contains("This capture does not record cache use")
-    assert app.row(21).contains("Export it from Chrome DevTools")
+    assert app.row(4).contains("Low     Cache data unavailable")
+    assert app.row(4).contains("capture")
+    assert app.contains("About the whole capture: no request to open.")
     assert hit(mut s, terminal.KEY_ENTER) == .None
     assert s.tab == .Issues
 }
 
 test "says when there is nothing to report" {
-    let clean = detailed()
-
-    // detailed() has one repeated URL; a single clean request has none.
-    assert clean.issues.len() == 1
-
     let capture = harpeek.har.parse(r#"{"log":{"creator":{"name":"WebInspector"},"entries":[
         {"time":10,"request":{"method":"GET","url":"https://example.com/"},"response":{"status":200}}]}}"#)?
     let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "clean.har")
 
     s.tab = .Issues
-    assert frame(s, 80, 12).contains("No issues found.")
+    assert frame(s, 80, 12).contains("No findings: nothing stood out in this capture.")
     assert hit(mut s, 'j') == .None
 
     let empty = many(0)
@@ -131,20 +153,23 @@ test "keeps the Issues selection separate from Requests" {
 
     hit(mut s, 'j')
     hit(mut s, 'j')
-    assert s.issues_table.selected == 2
+    assert s.findings_table.selected == 2
     assert s.requests.selected == 0
 }
 
-test "selects an issue with a click" {
+test "selects a finding with a click" {
     let s = troubled()
     let app = frame(s, 80, 24)
 
-    // Row 3 is the header, so row 7 is the fourth issue.
+    hit(mut s, terminal.KEY_RIGHT)
+
+    // Row 3 is the header, so row 7 is the fourth finding.
     if app.click(30, 7) is .Some(i) {
         update(mut s, app.rt.view.msgs[i])
     }
 
-    assert s.issues_table.selected == 3
+    assert s.findings_table.selected == 3
+    assert s.evidence == 0
 }
 
 test "keeps q global in the Issues view" {

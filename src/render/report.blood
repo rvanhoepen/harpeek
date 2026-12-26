@@ -9,6 +9,7 @@ pub fn report(r: harpeek.analysis.Report, color: bool) -> str {
     output.push(cache(r.cache, color))
     output.push(pages(r.timeline, color))
     output.push(phase_breakdown(r.phases, color))
+    output.push(findings(harpeek.analysis.Finding.all(r), color))
 
     output
 }

@@ -67,7 +67,13 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
 
     hints.push(tui.kit.KeyHint { key: "1-4", label: "jump" })
 
-    if tab == .Waterfall || tab == .Issues {
+    if tab == .Issues {
+        hints.push(tui.kit.KeyHint { key: "↑↓", label: "finding" })
+        hints.push(tui.kit.KeyHint { key: "←→", label: "request" })
+        hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })
+    }
+
+    if tab == .Waterfall {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
         hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
         hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })

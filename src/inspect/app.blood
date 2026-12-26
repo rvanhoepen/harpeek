@@ -37,8 +37,8 @@ pub enum Msg {
     Show { tab: Tab },
     /// Select a request by its index in report.requests.
     Select { index: u64 },
-    /// Select an issue by its index in State.issues.
-    SelectIssue { index: u64 },
+    /// Select a finding by its index in State.findings.
+    SelectFinding { index: u64 },
 }
 
 pub struct State {
@@ -47,9 +47,11 @@ pub struct State {
     pub file_name: str,
     pub tab: Tab = .Overview,
     /// Findings for the Issues view, computed once from the report.
-    pub issues: Vec<harpeek.analysis.Issue> = [],
+    pub findings: Vec<harpeek.analysis.Finding> = [],
     /// Selection and scroll position in the Issues view.
-    pub issues_table: tui.kit.TableState = tui.kit.TableState {},
+    pub findings_table: tui.kit.TableState = tui.kit.TableState {},
+    /// The evidence request picked in the selected finding (←/→).
+    pub evidence: u64 = 0,
     /// Selection and scroll position in the Requests view.
     pub requests: tui.kit.TableState = tui.kit.TableState {},
     /// Narrow terminals: whether the details pane covers the list (Enter).
@@ -68,11 +70,11 @@ pub struct State {
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
-    let issues = harpeek.analysis.Issue.all(report)
+    let findings = harpeek.analysis.Finding.all(report)
 
     State {
         report,
-        issues,
+        findings,
         file_name: display_name(path),
     }
 }
@@ -94,8 +96,12 @@ pub fn update(mut s: State, msg: Msg) -> tui.Action {
             s.requests.select(index, s.report.requests.len(), list_rows(s.screen_rows, !pane_visible(s, s.screen_cols)))
             .Redraw
         },
-        .SelectIssue { index } => {
-            s.issues_table.select(index, s.issues.len(), issue_rows(s.screen_rows))
+        .SelectFinding { index } => {
+            if index != s.findings_table.selected {
+                s.evidence = 0
+            }
+
+            s.findings_table.select(index, s.findings.len(), finding_rows(s.screen_rows))
             .Redraw
         },
     }

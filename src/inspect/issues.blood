@@ -1,183 +1,157 @@
 namespace harpeek.inspect
 
-// The Issues view: every finding from analysis.Issue, grouped by kind,
-// with a line explaining the selected one. Enter opens its request in the
-// Requests view.
+// The Issues view: findings from analysis.Finding, highest impact first.
+// The selected finding's description, recommendation and evidence show in
+// a panel below the list; ←/→ pick an evidence request and Enter opens it
+// in the Requests view.
 
-priv const ISSUE_KIND: u16 = 16
-priv const ISSUE_NUMBER: u16 = 5
-priv const ISSUE_METHOD: u16 = 7
-priv const ISSUE_FINDING: u16 = 14
-// The explanation wraps onto two rows.
-priv const EXPLANATION_ROWS: u16 = 2
+priv const FINDING_IMPACT: u16 = 8
+priv const FINDING_COUNT: u16 = 12
+priv const FINDING_COST: u16 = 10
+// Evidence requests shown at once in the panel.
+priv const EVIDENCE_ROWS: u16 = 3
+// The panel: title and rule (2), description (2), recommendation (2),
+// evidence rows.
+priv const FINDING_PANEL_ROWS: u16 = 6 + EVIDENCE_ROWS
 
-/// Issue rows that fit: the request list's rows, less the explanation's
-/// second row.
-priv fn issue_rows(screen_rows: u16) -> u64 {
-    let rows = list_rows(screen_rows, true)
-    let extra = (EXPLANATION_ROWS - 1).to_u64()
+/// Finding rows that fit: the content area less the column titles, the gap
+/// and the panel.
+priv fn finding_rows(screen_rows: u16) -> u64 {
+    let content = content_rows(screen_rows)
+    let used = (FINDING_PANEL_ROWS + 2).to_u64()
 
-    if rows > extra { rows - extra } else { 1 }
+    if content > used { content - used } else { 1 }
 }
 
-priv fn kind_label(kind: harpeek.analysis.IssueKind) -> str {
-    match kind {
-        .Failed => "Failed",
-        .Slow => "Slow",
-        .Repeated => "Repeated GET",
-        .Oversized => "Oversized",
-        .Uncompressed => "Uncompressed",
-        .Revalidated => "Revalidated",
-        .CacheUnrecorded => "Cache data",
-    }
-}
-
-priv fn severity_tone(severity: harpeek.analysis.Severity) -> Tone {
-    match severity {
-        .Error => .Danger,
-        .Warning => .Warn,
-        .Note => .Quiet,
+priv fn impact_tone(impact: harpeek.analysis.Impact) -> Tone {
+    match impact {
+        .High => .Danger,
+        .Medium => .Warn,
+        .Low => .Quiet,
     }
 }
 
-/// Issues of the same kind as issues[i]: the label column shows the kind
-/// and this count on the first row of each group only.
-priv fn group_count(issues: Vec<harpeek.analysis.Issue>, i: u64) -> u64 {
-    let n: u64 = 0
-
-    for issue in issues {
-        if issue.kind == issues[i].kind {
-            n += 1
-        }
-    }
-
-    n
-}
-
-priv fn starts_group(issues: Vec<harpeek.analysis.Issue>, i: u64) -> bool {
-    i == 0 || issues[i - 1].kind != issues[i].kind
-}
-
-/// The short finding in the right-hand column.
-priv fn finding_text(issue: harpeek.analysis.Issue, r: Option<harpeek.analysis.RequestInfo>) -> str {
-    let .Some(req) = r else {
-        return ""
-    }
-
-    match issue.kind {
-        .Failed => if !req.detail.error.is_empty() {
-            "network error"
-        } else if req.status == 0 {
-            "no response"
-        } else {
-            "HTTP ${req.status}"
-        },
-        .Slow => optional_ms(req.duration_ms),
-        .Repeated => "${issue.entries.len()} requests",
-        .Oversized => optional_bytes(req.decoded_bytes),
-        .Uncompressed => optional_bytes(req.detail.response_body_bytes),
-        .Revalidated => "304",
-        .CacheUnrecorded => "",
-    }
-}
-
-/// What the selected finding means and what to look at.
-priv fn explanation(issue: harpeek.analysis.Issue, r: Option<harpeek.analysis.RequestInfo>, options: harpeek.analysis.Options) -> str {
-    let .Some(req) = r else {
-        return "This capture does not record cache use, so cache findings are unavailable. Export it from Chrome DevTools to get them."
-    }
-
-    let n = "#${req.entry_number}"
-
-    match issue.kind {
-        .Failed => if !req.detail.error.is_empty() {
-            "$n failed with ${req.detail.error} before a response arrived."
-        } else if req.status == 0 {
-            "$n has no response recorded: it was blocked, cancelled or never finished."
-        } else if req.status >= 500 {
-            "$n got HTTP ${req.status}, a server error: check the server for this request."
-        } else {
-            "$n got HTTP ${req.status}, a client error: check the URL, authentication or request data."
-        },
-        .Slow => "$n took ${optional_ms(req.duration_ms)} (slow from ${harpeek.fmt.ms(options.slow_request_ms)}). Wait (TTFB) is server time; Receive is transfer time.",
-        .Repeated => "The same URL was requested ${issue.entries.len()} times: ${entry_list(issue.entries)}. Cache it or request it once.",
-        .Oversized => "$n is ${optional_bytes(req.decoded_bytes)} decoded (oversized from ${harpeek.fmt.bytes(options.oversized_bytes)}). Compress, resize, split or lazy-load it.",
-        .Uncompressed => "$n sent ${optional_bytes(req.detail.response_body_bytes)} of text without Content-Encoding. Enable Brotli or gzip on the server.",
-        .Revalidated => "$n was a 304: a round trip only to confirm a cached copy. A longer max-age can avoid it.",
-        .CacheUnrecorded => "",
-    }
-}
-
-priv fn entry_list(entries: Vec<u64>) -> str {
-    let out = ""
-
-    for i in 0..entries.len() {
-        if i > 0 {
-            out.push(", ")
-        }
-
-        out.push("#${entries[i]}")
-    }
-
-    out
-}
-
-priv fn request_of(s: State, issue: harpeek.analysis.Issue) -> Option<harpeek.analysis.RequestInfo> {
-    if issue.request is .Some(i) {
-        if i < s.report.requests.len() {
-            return .Some(s.report.requests[i].clone())
-        }
-    }
-
-    .None
-}
-
-priv fn issue_line(s: State, i: u64) -> Line {
-    let issue = s.issues[i]
-    let r = request_of(s, issue)
-    let tone = severity_tone(issue.kind.severity())
-    let label = if starts_group(s.issues, i) { "${kind_label(issue.kind)} (${group_count(s.issues, i)})" } else { "" }
-    let line = Line {
-        spans: [Span { text: label, tone, width: ISSUE_KIND + 1 }],
-    }
-
-    if r is .Some(req) {
-        line.spans.push(Span { text: "#${req.entry_number}", width: ISSUE_NUMBER + 1 })
-        line.spans.push(Span { text: req.method.clone(), untrusted: true, width: ISSUE_METHOD + 1 })
-        line.spans.push(Span { text: req.path.clone(), untrusted: true, fill: true })
+/// Time at stake, else bytes, else nothing.
+priv fn cost_text(f: harpeek.analysis.Finding) -> str {
+    if f.cost_ms > 0.0 {
+        harpeek.fmt.short_ms(f.cost_ms)
+    } else if f.cost_bytes > 0 {
+        harpeek.fmt.short_bytes(f.cost_bytes)
     } else {
-        line.spans.push(Span { text: "", width: ISSUE_NUMBER + ISSUE_METHOD + 2 })
-        line.spans.push(Span { text: "cache use not recorded", tone: .Quiet, fill: true })
+        ""
     }
-
-    line.spans.push(Span { text: " ", width: 1 })
-    line.spans.push(Span { text: harpeek.fmt.pad_left(finding_text(issue, r), ISSUE_FINDING.to_u64()), tone, width: ISSUE_FINDING })
-    line
 }
 
-priv fn issues_header() -> Line {
+priv fn count_text(f: harpeek.analysis.Finding) -> str {
+    let n = f.requests.len()
+
+    if n == 0 {
+        "capture"
+    } else if n == 1 {
+        "1 request"
+    } else {
+        "$n requests"
+    }
+}
+
+priv fn finding_line(f: harpeek.analysis.Finding) -> Line {
+    let tone = impact_tone(f.impact)
+
     Line {
         spans: [
-            Span { text: "Issue", tone: .Quiet, width: ISSUE_KIND + 1 },
-            Span { text: "#", tone: .Quiet, width: ISSUE_NUMBER + 1 },
-            Span { text: "Method", tone: .Quiet, width: ISSUE_METHOD + 1 },
-            Span { text: "Path", tone: .Quiet, fill: true },
+            Span { text: f.impact.label(), tone, width: FINDING_IMPACT },
+            Span { text: f.title.clone(), fill: true },
             Span { text: " ", width: 1 },
-            Span { text: harpeek.fmt.pad_left("Finding", ISSUE_FINDING.to_u64()), tone: .Quiet, width: ISSUE_FINDING },
+            Span { text: harpeek.fmt.pad_left(count_text(f), FINDING_COUNT.to_u64()), tone: .Quiet, width: FINDING_COUNT },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left(cost_text(f), FINDING_COST.to_u64()), width: FINDING_COST },
         ],
     }
 }
 
+priv fn findings_header() -> Line {
+    Line {
+        spans: [
+            Span { text: "Impact", tone: .Quiet, width: FINDING_IMPACT },
+            Span { text: "Finding", tone: .Quiet, fill: true },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left("Requests", FINDING_COUNT.to_u64()), tone: .Quiet, width: FINDING_COUNT },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left("At stake", FINDING_COST.to_u64()), tone: .Quiet, width: FINDING_COST },
+        ],
+    }
+}
+
+/// One evidence request: a marker when chosen, number, method, path and
+/// duration.
+priv fn evidence_line(r: harpeek.analysis.RequestInfo, chosen: bool) -> Line {
+    Line {
+        spans: [
+            Span { text: if chosen { "›" } else { "" }, tone: .Heading, width: 2 },
+            Span { text: "#${r.entry_number}", tone: if chosen { .Heading } else { .Text }, width: ISSUE_NUMBER + 1 },
+            Span { text: r.method.clone(), untrusted: true, width: ISSUE_METHOD + 1 },
+            Span { text: r.path.clone(), untrusted: true, fill: true },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left(optional_ms(r.duration_ms), 10), tone: .Quiet, width: 10 },
+        ],
+    }
+}
+
+priv const ISSUE_NUMBER: u16 = 5
+priv const ISSUE_METHOD: u16 = 7
+
+/// The first evidence row shown, keeping `chosen` in view.
+priv fn evidence_window(chosen: u64, count: u64) -> u64 {
+    let rows = EVIDENCE_ROWS.to_u64()
+
+    if count <= rows || chosen < rows {
+        0
+    } else {
+        std.num.min(chosen + 1 - rows, count - rows)
+    }
+}
+
+priv fn finding_panel(s: State, f: harpeek.analysis.Finding, mut v: tui.View<Msg>) {
+    let n = f.requests.len()
+    let chosen = std.num.min(s.evidence, if n > 0 { n - 1 } else { 0 })
+    let title = if n > 1 {
+        "${f.impact.label()} impact · ${f.title} · request ${chosen + 1} of $n"
+    } else {
+        "${f.impact.label()} impact · ${f.title}"
+    }
+    let quiet = v.theme().quiet
+
+    tui.kit.panel(mut v, "finding", title, .{ width: .Fill, height: .fixed(FINDING_PANEL_ROWS) }) { mut v =>
+        v.text(f.description, width: .Fill, height: .fixed(2), wrap: true)
+        v.text("Recommendation: ${f.recommendation}", width: .Fill, height: .fixed(2), wrap: true)
+
+        if n == 0 {
+            v.text("About the whole capture: no request to open.", foreground: quiet.foreground, attributes: quiet.attributes)
+            return
+        }
+
+        let first = evidence_window(chosen, n)
+
+        for k in first..std.num.min(first + EVIDENCE_ROWS.to_u64(), n) {
+            let index = f.requests[k]
+
+            if index < s.report.requests.len() {
+                draw_line(evidence_line(s.report.requests[index], k == chosen), mut v)
+            }
+        }
+    }
+}
+
 priv fn issues_view(s: State, mut v: tui.View<Msg>) {
-    let n = s.issues.len()
+    let n = s.findings.len()
 
     if n == 0 {
-        v.text(if s.report.requests.is_empty() { "No requests in this capture." } else { "No issues found." })
+        v.text(if s.report.requests.is_empty() { "No requests in this capture." } else { "No findings: nothing stood out in this capture." })
         return
     }
 
-    let rows = issue_rows(v.height())
-    let st = s.issues_table
+    let rows = finding_rows(v.height())
+    let st = s.findings_table
 
     st.clamp(n, rows)
 
@@ -185,45 +159,70 @@ priv fn issues_view(s: State, mut v: tui.View<Msg>) {
     let selected_bg = v.theme().selected
 
     v.col(width: .Fill, height: .Fill) { mut v =>
-        draw_line(issues_header(), mut v)
+        draw_line(findings_header(), mut v)
 
         for i in first..end {
-            let line = issue_line(s, i)
+            let line = finding_line(s.findings[i])
             let background = if i == st.selected { selected_bg } else { tui.Color {} }
 
             v.indexed(i) { mut v =>
-                v.row_keyed("issue", width: .Fill, height: .fixed(1), background: background) { mut v =>
+                v.row_keyed("finding", width: .Fill, height: .fixed(1), background: background) { mut v =>
                     draw_spans(line, mut v)
                 }
-                v.on_click(.SelectIssue { index: i })
+                v.on_click(.SelectFinding { index: i })
             }
         }
     }
 
-    let issue = s.issues[st.selected]
-
-    v.text(explanation(issue, request_of(s, issue), s.report.options), width: .Fill, height: .fixed(EXPLANATION_ROWS), wrap: true)
+    finding_panel(s, s.findings[st.selected], mut v)
 }
 
-/// List keys move the selection; Enter opens the issue's request in
-/// Requests with the details pane showing.
+/// ↑/↓ and the other list keys pick a finding; ←/→ (h/l) pick an evidence
+/// request; Enter opens that request in Requests with the pane showing.
 priv fn issues_key(mut s: State, ev: terminal.Event) -> tui.Action {
-    let n = s.issues.len()
+    let n = s.findings.len()
 
     if n == 0 {
         return .None
     }
 
+    let evidence = s.findings[s.findings_table.selected].requests.len()
+
     if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
-        let .Some(index) = s.issues[s.issues_table.selected].request else {
+        if evidence == 0 {
             return .None
         }
+
+        let index = s.findings[s.findings_table.selected].requests[std.num.min(s.evidence, evidence - 1)]
 
         open_in_requests(mut s, index)
         return .Redraw
     }
 
-    if s.issues_table.handle_key(ev, n, issue_rows(s.screen_rows)) {
+    let right = tui.matches_chord(tui.chord(terminal.KEY_RIGHT, 0), ev) || tui.matches_chord(tui.chord('l', 0), ev)
+    let left = tui.matches_chord(tui.chord(terminal.KEY_LEFT, 0), ev) || tui.matches_chord(tui.chord('h', 0), ev)
+
+    if right || left {
+        let current = std.num.min(s.evidence, if evidence > 0 { evidence - 1 } else { 0 })
+        let next = if right {
+            if current + 1 < evidence { current + 1 } else { current }
+        } else if current > 0 {
+            current - 1
+        } else {
+            0
+        }
+
+        s.evidence = next
+        return if next != current { .Redraw } else { .None }
+    }
+
+    let before = s.findings_table.selected
+
+    if s.findings_table.handle_key(ev, n, finding_rows(s.screen_rows)) {
+        if s.findings_table.selected != before {
+            s.evidence = 0
+        }
+
         .Redraw
     } else {
         .None

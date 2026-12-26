@@ -1,0 +1,747 @@
+namespace harpeek.analysis
+
+// Findings: heuristics over the per-request data that name a likely
+// problem, its impact, and what to do about it. A HAR records what
+// happened, not why, so the wording says "appear to" and "potential".
+// See PLAN.md "Findings" for every rule and threshold.
+
+/// API requests that start within this long after the previous one ends
+/// count as sequential.
+pub const CHAIN_GAP_MS: f64 = 100.0
+/// Clock rounding allowed when one request starts as another ends.
+pub const CHAIN_TOLERANCE_MS: f64 = 5.0
+pub const CHAIN_MIN_REQUESTS: u64 = 3
+pub const CHAIN_HIGH_MS: f64 = 500.0
+pub const CHAIN_MEDIUM_MS: f64 = 200.0
+
+/// Repeats this close together count as redundant even when only two.
+pub const BURST_WINDOW_MS: f64 = 1000.0
+
+pub const UNCOMPRESSED_MEDIUM_BYTES: u64 = 102400
+pub const UNCOMPRESSED_HIGH_BYTES: u64 = 512000
+
+pub const DOCUMENT_TTFB_MEDIUM_MS: f64 = 400.0
+pub const DOCUMENT_TTFB_HIGH_MS: f64 = 800.0
+pub const API_TTFB_SLOW_MS: f64 = 1000.0
+
+pub const SETUP_LOW_MS: f64 = 100.0
+pub const SETUP_MEDIUM_MS: f64 = 300.0
+
+pub const REVALIDATED_MEDIUM_COUNT: u64 = 5
+pub const REVALIDATED_MEDIUM_MS: f64 = 300.0
+
+/// Oversized resources this many times the threshold are high impact.
+pub const OVERSIZED_HIGH_FACTOR: u64 = 4
+
+@derive(Copy, Eq)
+pub enum Impact {
+    High,
+    Medium,
+    Low,
+}
+
+pub fn Impact.label(impact: Impact) -> str {
+    match impact {
+        .High => "High",
+        .Medium => "Medium",
+        .Low => "Low",
+    }
+}
+
+priv fn Impact.rank(impact: Impact) -> u64 {
+    match impact {
+        .High => 0,
+        .Medium => 1,
+        .Low => 2,
+    }
+}
+
+@derive(Copy, Eq)
+pub enum FindingKind {
+    ApiWaterfall,
+    Redundant,
+    RepeatedCached,
+    Uncompressed,
+    SlowDocument,
+    SlowApi,
+    ConnectionSetup,
+    Revalidated,
+    LargeResource,
+    Failed,
+    Slow,
+    CacheUnrecorded,
+}
+
+pub struct Finding {
+    pub kind: FindingKind,
+    pub impact: Impact,
+    pub title: str,
+    /// One sentence with the numbers behind the finding.
+    pub description: str,
+    pub recommendation: str,
+    /// Indices into Report.requests, as evidence; the first is the one to
+    /// open. Empty for capture-level findings.
+    pub requests: Vec<u64> = [],
+    /// Time and bytes at stake, for ranking within an impact.
+    pub cost_ms: f64 = 0.0,
+    pub cost_bytes: u64 = 0,
+}
+
+/// Entry numbers of the evidence (entry numbers are indices + 1).
+pub fn Finding.entries(f: Finding) -> Vec<u64> {
+    [i + 1 for i in f.requests]
+}
+
+/// Every finding, highest impact first; within an impact, most time at
+/// stake, then most bytes, then earliest request.
+pub fn Finding.all(report: Report) -> Vec<Finding> {
+    let r = report.requests
+    let found: Vec<Finding> = []
+
+    api_waterfalls(mut found, r)
+    redundant(mut found, r)
+    uncompressed(mut found, r)
+    slow_server(mut found, r)
+    connection_setup(mut found, r)
+    revalidated(mut found, r)
+    large_resources(mut found, r, report.options)
+    failures(mut found, r)
+    slow_requests(mut found, r, report.options, covered_by_server(found))
+
+    if !report.cache.recorded && r.len() > 0 {
+        found.push(Finding {
+            kind: .CacheUnrecorded,
+            impact: .Low,
+            title: "Cache data unavailable",
+            description: "This capture does not record whether requests used the browser cache, so cache findings are unavailable.",
+            recommendation: "Export the capture from Chrome DevTools to include cache data.",
+        })
+    }
+
+    found.sort_by { a, b =>
+        if a.impact.rank() != b.impact.rank() {
+            a.impact.rank().cmp(b.impact.rank())
+        } else if a.cost_ms != b.cost_ms {
+            if a.cost_ms > b.cost_ms { .Less } else { .Greater }
+        } else if a.cost_bytes != b.cost_bytes {
+            b.cost_bytes.cmp(a.cost_bytes)
+        } else {
+            first_request(a).cmp(first_request(b))
+        }
+    }
+
+    found
+}
+
+priv fn first_request(f: Finding) -> u64 {
+    if f.requests.len() > 0 { f.requests[0] } else { 18446744073709551615 }
+}
+
+// API waterfalls ------------------------------------------------------------
+
+/// Chrome's xhr/fetch type; without it, a JSON response.
+priv fn is_api(r: RequestInfo) -> bool {
+    let t = r.detail.resource_type
+
+    if !t.is_empty() {
+        return t == "xhr" || t == "fetch"
+    }
+
+    r.kind == "JSON"
+}
+
+priv fn served_from_cache(o: Origin) -> bool {
+    o is .MemoryCache || o is .DiskCache
+}
+
+priv fn end_ms(r: RequestInfo) -> f64 {
+    (r.start_ms ?? 0.0) + (r.duration_ms ?? 0.0)
+}
+
+/// Chains of API requests where each starts within CHAIN_GAP_MS after the
+/// previous one ends. Built greedily in start order, taking the earliest
+/// next start; a request joins at most one chain.
+priv fn api_waterfalls(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
+    let candidates: Vec<u64> = []
+
+    for i in 0..r.len() {
+        if is_api(r[i]) && r[i].start_ms.is_some() && r[i].duration_ms.is_some() && !served_from_cache(r[i].origin) {
+            candidates.push(i)
+        }
+    }
+
+    candidates.sort_by { a, b =>
+        let sa = r[a].start_ms ?? 0.0
+        let sb = r[b].start_ms ?? 0.0
+
+        if sa < sb { .Less } else if sa > sb { .Greater } else { a.cmp(b) }
+    }
+
+    let used: Vec<bool> = [false for _ in 0..candidates.len()]
+
+    for c in 0..candidates.len() {
+        if used[c] {
+            continue
+        }
+
+        let chain: Vec<u64> = [c]
+        let end = end_ms(r[candidates[c]])
+        let extending = true
+
+        while extending {
+            extending = false
+
+            let best: Option<u64> = .None
+
+            for k in 0..candidates.len() {
+                let start = r[candidates[k]].start_ms ?? 0.0
+
+                if !used[k] && !chain.contains(k) && start >= end - CHAIN_TOLERANCE_MS && start <= end + CHAIN_GAP_MS {
+                    if best is .Some(b) {
+                        if start < (r[candidates[b]].start_ms ?? 0.0) {
+                            best = .Some(k)
+                        }
+                    } else {
+                        best = .Some(k)
+                    }
+                }
+            }
+
+            if best is .Some(k) {
+                chain.push(k)
+                end = end_ms(r[candidates[k]])
+                extending = true
+            }
+        }
+
+        if chain.len() < CHAIN_MIN_REQUESTS {
+            continue
+        }
+
+        for k in chain {
+            used[k] = true
+        }
+
+        let requests = [candidates[k] for k in chain]
+        let span = end - (r[requests[0]].start_ms ?? 0.0)
+        let impact: Impact = if span >= CHAIN_HIGH_MS { .High } else if span >= CHAIN_MEDIUM_MS { .Medium } else { .Low }
+
+        found.push(Finding {
+            kind: .ApiWaterfall,
+            impact,
+            title: "Potential API waterfall",
+            description: "${capitalized(count_words(requests.len()))} API requests appear to execute sequentially, consuming ${harpeek.fmt.short_ms(span)} collectively.",
+            recommendation: "Investigate whether these requests can execute concurrently.",
+            requests,
+            cost_ms: span,
+        })
+    }
+}
+
+// Repeated requests ---------------------------------------------------------
+
+/// One finding per URL requested with GET more than once. Repeats that
+/// used the network are redundant; repeats served from the browser cache
+/// are noted at low impact.
+priv fn redundant(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
+    for i in 0..r.len() {
+        let same = r[i].detail.same_url
+
+        // Report each group once, from its first GET.
+        if same.is_empty() || same[0] < r[i].entry_number {
+            continue
+        }
+
+        let requests: Vec<u64> = [i]
+
+        for n in same {
+            requests.push(n - 1)
+        }
+
+        let network: u64 = 0
+        let cost: f64 = 0.0
+        let bytes: u64 = 0
+        let first_start: Option<f64> = .None
+        let last_start: Option<f64> = .None
+
+        for k in 0..requests.len() {
+            let q = r[requests[k]]
+
+            if !served_from_cache(q.origin) {
+                network += 1
+
+                if k > 0 {
+                    cost += q.duration_ms ?? 0.0
+                    bytes += q.transferred_bytes ?? 0
+                }
+            }
+
+            if q.start_ms is .Some(s) {
+                first_start = .Some(std.num.min(first_start ?? s, s))
+                last_start = .Some(std.num.max(last_start ?? s, s))
+            }
+        }
+
+        let n = requests.len()
+        let times = times_words(n)
+        let window: Option<f64> = if first_start is .Some(a) { if last_start is .Some(b) { .Some(b - a) } else { .None } } else { .None }
+        let within = if window is .Some(w) { " within ${harpeek.fmt.short_ms(w)}" } else { "" }
+
+        if network >= 2 {
+            let burst = (window ?? BURST_WINDOW_MS + 1.0) <= BURST_WINDOW_MS
+
+            found.push(Finding {
+                kind: .Redundant,
+                impact: if network >= 3 || burst { .Medium } else { .Low },
+                title: "Redundant network activity",
+                description: "The same GET endpoint was requested $times$within.",
+                recommendation: "Investigate request deduplication or shared client-side state.",
+                requests,
+                cost_ms: cost,
+                cost_bytes: bytes,
+            })
+        } else {
+            found.push(Finding {
+                kind: .RepeatedCached,
+                impact: .Low,
+                title: "Repeated requests served from cache",
+                description: "The same GET endpoint was requested $times$within; the repeats came from the browser cache.",
+                recommendation: "Usually cheap, but check whether every request is needed.",
+                requests,
+            })
+        }
+    }
+}
+
+// Compression ---------------------------------------------------------------
+
+priv fn uncompressed(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
+    let small: Vec<u64> = []
+    let small_bytes: u64 = 0
+
+    for i in 0..r.len() {
+        if !r[i].detail.uncompressed_text {
+            continue
+        }
+
+        let body = r[i].detail.response_body_bytes ?? 0
+
+        if body >= UNCOMPRESSED_MEDIUM_BYTES {
+            found.push(Finding {
+                kind: .Uncompressed,
+                impact: if body >= UNCOMPRESSED_HIGH_BYTES { .High } else { .Medium },
+                title: "Large uncompressed resource",
+                description: "${capitalized(a_or_an(harpeek.fmt.short_bytes(body)))} ${harpeek.fmt.short_bytes(body)} ${resource_noun(r[i].kind)} was transferred without observed compression.",
+                recommendation: "Review Brotli or gzip configuration.",
+                requests: [i],
+                cost_bytes: body,
+            })
+        } else {
+            small.push(i)
+            small_bytes += body
+        }
+    }
+
+    if small.is_empty() {
+        return
+    }
+
+    let what = if small.len() == 1 {
+        "${a_or_an(harpeek.fmt.short_bytes(small_bytes))} ${harpeek.fmt.short_bytes(small_bytes)} ${resource_noun(r[small[0]].kind)} was"
+    } else {
+        "${capitalized(count_words(small.len()))} text resources totalling ${harpeek.fmt.short_bytes(small_bytes)} were"
+    }
+
+    found.push(Finding {
+        kind: .Uncompressed,
+        impact: .Low,
+        title: "Uncompressed text",
+        description: "${capitalized(what)} transferred without observed compression.",
+        recommendation: "Review Brotli or gzip configuration.",
+        requests: small,
+        cost_bytes: small_bytes,
+    })
+}
+
+// Server response time ------------------------------------------------------
+
+priv fn slow_server(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
+    for i in 0..r.len() {
+        let t = r[i].detail.resource_type
+        let is_document = t == "document" || (t.is_empty() && r[i].kind == "HTML")
+
+        if !is_document || served_from_cache(r[i].origin) {
+            continue
+        }
+
+        let wait = r[i].timings.wait
+
+        if wait >= DOCUMENT_TTFB_MEDIUM_MS {
+            found.push(Finding {
+                kind: .SlowDocument,
+                impact: if wait >= DOCUMENT_TTFB_HIGH_MS { .High } else { .Medium },
+                title: "Slow server response",
+                description: "The main document waited ${harpeek.fmt.short_ms(wait)} for its first byte (TTFB).",
+                recommendation: "Check server processing, caching and redirects for the main document; everything else waits on it.",
+                requests: [i],
+                cost_ms: wait,
+            })
+        }
+
+        // Only the first document is the main one.
+        break
+    }
+
+    let slow: Vec<u64> = []
+    let total: f64 = 0.0
+    let slowest: f64 = 0.0
+
+    for i in 0..r.len() {
+        if is_api(r[i]) && r[i].timings.wait >= API_TTFB_SLOW_MS {
+            slow.push(i)
+            total += r[i].timings.wait
+            slowest = std.num.max(slowest, r[i].timings.wait)
+        }
+    }
+
+    if slow.is_empty() {
+        return
+    }
+
+    let description = if slow.len() == 1 {
+        "An API request waited ${harpeek.fmt.short_ms(slowest)} for the server's first byte."
+    } else {
+        "${capitalized(count_words(slow.len()))} API requests waited over ${harpeek.fmt.short_ms(API_TTFB_SLOW_MS)} for the server; the slowest waited ${harpeek.fmt.short_ms(slowest)}."
+    }
+
+    found.push(Finding {
+        kind: .SlowApi,
+        impact: .Medium,
+        title: "Slow API responses",
+        description,
+        recommendation: "Profile these endpoints on the server, or cache their responses.",
+        requests: slow,
+        cost_ms: total,
+    })
+}
+
+// Connections ---------------------------------------------------------------
+
+priv fn connection_setup(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
+    let opened: Vec<u64> = []
+    let total: f64 = 0.0
+
+    for i in 0..r.len() {
+        let t = r[i].timings
+
+        if t.connect >= 0.0 {
+            opened.push(i)
+            total += t.connect + std.num.max(t.dns, 0.0)
+        }
+    }
+
+    if total < SETUP_LOW_MS {
+        return
+    }
+
+    let what = if opened.len() == 1 { "One new connection" } else { "${capitalized(count_words(opened.len()))} new connections" }
+
+    found.push(Finding {
+        kind: .ConnectionSetup,
+        impact: if total >= SETUP_MEDIUM_MS { .Medium } else { .Low },
+        title: "Connection setup cost",
+        description: "$what spent ${harpeek.fmt.short_ms(total)} combined on DNS, TCP and TLS setup.",
+        recommendation: "Reduce the number of origins, reuse connections, or preconnect to critical origins.",
+        requests: opened,
+        cost_ms: total,
+    })
+}
+
+// Caching -------------------------------------------------------------------
+
+priv fn revalidated(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
+    let hits: Vec<u64> = []
+    let total: f64 = 0.0
+
+    for i in 0..r.len() {
+        if r[i].origin is .Revalidated {
+            hits.push(i)
+            total += r[i].duration_ms ?? 0.0
+        }
+    }
+
+    if hits.is_empty() {
+        return
+    }
+
+    let what = if hits.len() == 1 { "One request was" } else { "${capitalized(count_words(hits.len()))} requests were" }
+
+    found.push(Finding {
+        kind: .Revalidated,
+        impact: if hits.len() >= REVALIDATED_MEDIUM_COUNT || total >= REVALIDATED_MEDIUM_MS { .Medium } else { .Low },
+        title: "Revalidated requests",
+        description: "$what revalidated with the server (304), adding ${harpeek.fmt.short_ms(total)} of round trips.",
+        recommendation: "Give versioned assets a long max-age (and immutable) so browsers skip the round trip.",
+        requests: hits,
+        cost_ms: total,
+    })
+}
+
+// Size ----------------------------------------------------------------------
+
+/// Each oversized resource once per URL: a repeated one is reported from
+/// its first request, with the repeat count.
+priv fn large_resources(mut found: Vec<Finding>, r: Vec<RequestInfo>, options: Options) {
+    for i in 0..r.len() {
+        let d = r[i].detail
+
+        if !d.oversized {
+            continue
+        }
+
+        if d.same_url.len() > 0 && d.same_url[0] < r[i].entry_number {
+            continue
+        }
+
+        let size = r[i].decoded_bytes ?? 0
+        let kind = r[i].kind
+        let repeats = if d.same_url.len() > 0 { " It was requested ${times_words(d.same_url.len() + 1)}." } else { "" }
+        let requests: Vec<u64> = [i]
+
+        for n in d.same_url {
+            requests.push(n - 1)
+        }
+
+        found.push(Finding {
+            kind: .LargeResource,
+            impact: if size >= options.oversized_bytes * OVERSIZED_HIGH_FACTOR { .High } else { .Medium },
+            title: if kind == "Images" { "Large image" } else if kind == "JavaScript" { "Large JavaScript bundle" } else { "Large resource" },
+            description: "${capitalized(a_or_an(resource_noun(kind)))} ${resource_noun(kind)} decodes to ${harpeek.fmt.short_bytes(size)}.$repeats",
+            recommendation: if kind == "Images" {
+                "Resize and compress it, or serve AVIF or WebP."
+            } else if kind == "JavaScript" {
+                "Split the bundle or defer code that is not needed up front."
+            } else if kind == "CSS" {
+                "Remove unused rules, or inline critical CSS and load the rest later."
+            } else {
+                "Check whether all of it is needed up front."
+            },
+            requests,
+            cost_bytes: size,
+        })
+    }
+}
+
+// Failures and slow requests ------------------------------------------------
+
+priv fn failures(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
+    let failed: Vec<u64> = []
+    let none: u64 = 0
+    let client: u64 = 0
+    let server: u64 = 0
+    let document_failed = false
+
+    for i in 0..r.len() {
+        let q = r[i]
+
+        if q.status == 0 || !q.detail.error.is_empty() {
+            none += 1
+        } else if q.status >= 500 {
+            server += 1
+        } else if q.status >= 400 {
+            client += 1
+        } else {
+            continue
+        }
+
+        failed.push(i)
+
+        if q.detail.resource_type == "document" || (q.detail.resource_type.is_empty() && q.kind == "HTML") {
+            document_failed = true
+        }
+    }
+
+    if failed.is_empty() {
+        return
+    }
+
+    let parts: Vec<str> = []
+
+    if none > 0 {
+        parts.push("${count_words(none)} without a response")
+    }
+
+    if server > 0 {
+        parts.push("${count_words(server)} with HTTP 5xx")
+    }
+
+    if client > 0 {
+        parts.push("${count_words(client)} with HTTP 4xx")
+    }
+
+    let description = if failed.len() == 1 {
+        let q = r[failed[0]]
+
+        if none > 0 {
+            "One request failed without a response."
+        } else {
+            "One request failed with HTTP ${q.status}."
+        }
+    } else {
+        "${capitalized(count_words(failed.len()))} requests failed: ${join_list(parts)}."
+    }
+
+    found.push(Finding {
+        kind: .Failed,
+        impact: if server > 0 || document_failed { .High } else { .Medium },
+        title: "Failed requests",
+        description,
+        recommendation: "Check the failing endpoints; failed requests waste time and can break features.",
+        requests: failed,
+    })
+}
+
+/// Requests a slow-server finding already explains.
+priv fn covered_by_server(found: Vec<Finding>) -> Vec<u64> {
+    let covered: Vec<u64> = []
+
+    for f in found {
+        if f.kind == .SlowDocument || f.kind == .SlowApi {
+            for i in f.requests {
+                covered.push(i)
+            }
+        }
+    }
+
+    covered
+}
+
+/// Slow requests not already explained by a slow-server finding.
+priv fn slow_requests(mut found: Vec<Finding>, r: Vec<RequestInfo>, options: Options, covered: Vec<u64>) {
+    let slow: Vec<u64> = []
+    let slowest: f64 = 0.0
+
+    for i in 0..r.len() {
+        if r[i].detail.slow && !covered.contains(i) {
+            slow.push(i)
+            slowest = std.num.max(slowest, r[i].duration_ms ?? 0.0)
+        }
+    }
+
+    if slow.is_empty() {
+        return
+    }
+
+    slow.sort_by { a, b =>
+        let da = r[a].duration_ms ?? 0.0
+        let db = r[b].duration_ms ?? 0.0
+
+        if da > db { .Less } else if da < db { .Greater } else { a.cmp(b) }
+    }
+
+    let threshold = harpeek.fmt.short_ms(options.slow_request_ms)
+    let description = if slow.len() == 1 {
+        "One request took ${harpeek.fmt.short_ms(slowest)} ($threshold or more counts as slow)."
+    } else {
+        "${capitalized(count_words(slow.len()))} requests took $threshold or longer; the slowest took ${harpeek.fmt.short_ms(slowest)}."
+    }
+
+    found.push(Finding {
+        kind: .Slow,
+        impact: if slowest >= options.slow_request_ms * 2.0 { .Medium } else { .Low },
+        title: "Slow requests",
+        description,
+        recommendation: "Open each one to see whether server wait (TTFB) or download time dominates.",
+        requests: slow,
+        cost_ms: slowest,
+    })
+}
+
+// Wording -------------------------------------------------------------------
+
+/// "once", "twice", then "three times".
+pub fn times_words(n: u64) -> str {
+    if n == 1 {
+        "once"
+    } else if n == 2 {
+        "twice"
+    } else {
+        "${count_words(n)} times"
+    }
+}
+
+/// "three" for 3; numbers above ten stay digits.
+pub fn count_words(n: u64) -> str {
+    let words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+
+    if n < words.len() {
+        words[n].clone()
+    } else {
+        "$n"
+    }
+}
+
+pub fn capitalized(text: str) -> str {
+    let bytes: [u8] = text
+
+    if bytes.len() == 0 || bytes[0] < 'a' || bytes[0] > 'z' {
+        return text.clone()
+    }
+
+    let out = ""
+
+    out.push_byte((bytes[0] - 32) & 127)
+    out.push(text[1..text.len()].clone())
+    out
+}
+
+/// "an" before a vowel sound as spoken: "an 8 KiB", "an HTML", "a 420 KiB".
+priv fn a_or_an(next: str) -> str {
+    let bytes: [u8] = next
+
+    if bytes.len() == 0 {
+        return "a"
+    }
+
+    let b = bytes[0]
+    let vowel = b == 'a' || b == 'e' || b == 'i' || b == 'o' || b == 'u' || b == 'A' || b == 'E' || b == 'I' || b == 'O' || b == 'U'
+    // Spoken with a leading vowel: 8, 11, 18, 80..89, 800.. ("eight", "eleven").
+    let eight = b == '8' || next.starts_with("11 ") || next.starts_with("18 ") || next.starts_with("11.") || next.starts_with("18.")
+    let initialism = next.starts_with("HTML") || next.starts_with("SVG")
+
+    if vowel || eight || initialism { "an" } else { "a" }
+}
+
+/// What a resource type is called in a sentence.
+priv fn resource_noun(kind: str) -> str {
+    if kind == "HTML" {
+        "HTML document"
+    } else if kind == "JSON" {
+        "JSON response"
+    } else if kind == "Images" {
+        "image"
+    } else if kind == "Fonts" {
+        "font"
+    } else if kind == "Media" {
+        "media file"
+    } else if kind == "JavaScript" || kind == "CSS" {
+        "$kind resource"
+    } else {
+        "resource"
+    }
+}
+
+/// "a", "a and b", "a, b and c".
+priv fn join_list(parts: Vec<str>) -> str {
+    let out = ""
+
+    for i in 0..parts.len() {
+        if i > 0 {
+            out.push(if i + 1 == parts.len() { " and " } else { ", " })
+        }
+
+        out.push(parts[i])
+    }
+
+    out
+}

@@ -82,6 +82,10 @@ Reports on one capture:
   revalidated (304) or network
 - pages with their onContentLoad and onLoad times, the request window, and
   timing phases (blocked, DNS, connect, send, wait, receive)
+- findings ranked by impact, each with a recommendation and the requests
+  involved: potential API waterfalls, redundant requests, uncompressed or
+  large resources, slow server responses, connection setup, revalidations
+  and failures
 
 ```text
 Slowest requests
@@ -120,15 +124,16 @@ Opens a full-screen inspector in the terminal:
 - **Waterfall:** every request as a bar on one time axis, colored by phase,
   with DCL and Load lines for the page. It shares the selection with
   Requests, and Enter opens the selected request there.
-- **Issues:** every finding in one list, grouped by kind: failed, slow,
-  repeated, oversized, uncompressed and revalidated requests, plus a note
-  when the capture has no cache data. A line explains the selected finding,
-  and Enter opens its request in Requests.
+- **Issues:** the findings ranked by impact, with how many requests each
+  involves and the time or bytes at stake. A panel shows the selected
+  finding's description and recommendation and lists its requests; ←/→
+  pick one and Enter opens it in Requests.
 
 | Key | Action |
 | --- | --- |
 | Tab / Shift+Tab, 1-4 | Switch views |
 | ↑/↓, j/k, Home/End, g/G | Move the selection |
+| ←/→, h/l | In Issues, pick a request of the selected finding |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
 | Esc / q | Close the details pane on narrow terminals, otherwise quit |

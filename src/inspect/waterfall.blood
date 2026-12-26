@@ -287,18 +287,7 @@ priv fn pad_to(mut out: str, width: u64) {
 
 /// Short axis times: whole milliseconds below a second, else seconds.
 priv fn time_label(ms: f64) -> str {
-    if ms < 1000.0 {
-        return "${(ms + 0.5).to_u64()} ms"
-    }
-
-    let hundredths = (ms / 10.0 + 0.5).to_u64()
-    let fraction = hundredths % 100
-
-    if fraction < 10 {
-        "${hundredths / 100}.0$fraction s"
-    } else {
-        "${hundredths / 100}.$fraction s"
-    }
+    harpeek.fmt.short_ms(ms)
 }
 
 /// Phase colors, then the page event lines (DCL is onContentLoad, as in
