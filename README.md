@@ -115,9 +115,10 @@ every push to `main` and on every pull request.
 The documentation site lives in [`docs/`](docs) (Astro and Starlight);
 its examples, CLI output and screenshots are generated from the binary.
 [`PLAN.md`](PLAN.md) holds the product scope, architecture, metric
-definitions and roadmap. Commit messages and pull request titles follow
-[Conventional Commits](https://www.conventionalcommits.org) (a check
-enforces the title, since pull requests are squash-merged with it).
+definitions and roadmap. See [`CONTRIBUTING.md`](CONTRIBUTING.md) before
+opening a pull request: it covers the checks, the privacy rules every
+change keeps, and the Conventional Commits titles that releases are built
+from.
 
 ## License
 

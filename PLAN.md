@@ -1235,7 +1235,8 @@ Harpeek's dependencies. Until then this is an idea, not a commitment.
    its body as the message. CodeRabbit reviews pull requests with the
    rules in `.coderabbit.yaml` (privacy invariants, generated docs,
    Blood is not Rust); generated snippets, screenshots and lock files are
-   left out of reviews.
+   left out of reviews. `CONTRIBUTING.md` explains all this to outside
+   contributors, with the privacy rules and "never attach a real HAR".
 
 ### Engineering conventions
 
