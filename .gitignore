@@ -8,3 +8,4 @@
 *.obj
 /harpeek
 *.har
+*.private.md
