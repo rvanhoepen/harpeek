@@ -12,6 +12,7 @@ pub fn run(move state: State) -> i32 needs {
     let config = tui.RunConfig { title: "harpeek" }
     let caps = terminal.caps_from_env()
     let rt = tui.Runtime.new<Msg>(80, 24, ui.tokens.Theme.Dark, caps, config)
+    avoid_scroll_bugs(mut rt, caps)
     let wake = terminal.WakeChannel.open()
     defer terminal.WakeChannel.close(move wake)
     let inbox = std.sync.Channel.new<Msg>(16)
@@ -47,6 +48,7 @@ pub fn run_compare(move state: CompareState) -> i32 needs {
     let config = tui.RunConfig { title: "harpeek compare" }
     let caps = terminal.caps_from_env()
     let rt = tui.Runtime.new<Msg>(80, 24, ui.tokens.Theme.Dark, caps, config)
+    avoid_scroll_bugs(mut rt, caps)
     let wake = terminal.WakeChannel.open()
     defer terminal.WakeChannel.close(move wake)
     let inbox = std.sync.Channel.new<Msg>(16)
@@ -87,6 +89,7 @@ pub fn run_launcher(mut state: LaunchState) -> i32 needs {
     let config = tui.RunConfig { title: "harpeek" }
     let caps = terminal.caps_from_env()
     let rt = tui.Runtime.new<Msg>(80, 24, ui.tokens.Theme.Dark, caps, config)
+    avoid_scroll_bugs(mut rt, caps)
     let wake = terminal.WakeChannel.open()
     defer terminal.WakeChannel.close(move wake)
     let inbox = std.sync.Channel.new<Msg>(16)
@@ -103,4 +106,14 @@ pub fn run_launcher(mut state: LaunchState) -> i32 needs {
         { mut s, move msg => launcher_update(mut s, msg) },
         { mut s, ev, _ => launcher_key(mut s, ev) },
     )
+}
+
+/// Zellij (0.43) mishandles a scrolled band of rows (DECSTBM with SD):
+/// switching between views of the same shape, such as Issues and
+/// Exposure, left the old panel on screen. Under it, changed rows are
+/// redrawn instead of scrolled.
+priv fn avoid_scroll_bugs(mut rt: tui.Runtime<Msg>, caps: terminal.Caps) {
+    if caps.mux == .Zellij {
+        rt.enc.hard_scroll = false
+    }
 }

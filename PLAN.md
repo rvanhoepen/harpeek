@@ -848,6 +848,10 @@ Rules:
 - Views are pure `draw(state, view)` functions over `analysis` types, with
   key handling as pure `State` updates, tested headless with
   `tui.TestApp`. Only the run loop touches the terminal.
+- Under Zellij, the run loop turns off the encoder's hard scrolling
+  (`avoid_scroll_bugs` in `inspect/run.blood`): Zellij 0.43 mishandles a
+  scrolled band of rows, which left the Issues panel on screen after
+  switching to Exposure. Changed rows are redrawn instead.
 - Rows are never focusable: Tab always switches views. Lists keep their own
   selection (`tui.kit.TableState`) and answer ↑/↓, j/k, PgUp/PgDn, Home/End
   and g/G; a click selects a row.

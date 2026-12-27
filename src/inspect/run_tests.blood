@@ -1,0 +1,17 @@
+namespace harpeek.inspect
+
+test "redraws instead of scrolling rows under Zellij" {
+    let zellij = terminal.caps_for("xterm-256color", "", Option.None, Option.None)
+
+    zellij.mux = .Zellij
+    let rt = tui.Runtime.new<Msg>(80, 24, ui.tokens.Theme.Dark, zellij, tui.RunConfig {})
+
+    avoid_scroll_bugs(mut rt, zellij)
+    assert !rt.enc.hard_scroll
+
+    let plain = terminal.caps_for("xterm-256color", "", Option.None, Option.None)
+    let other = tui.Runtime.new<Msg>(80, 24, ui.tokens.Theme.Dark, plain, tui.RunConfig {})
+
+    avoid_scroll_bugs(mut other, plain)
+    assert other.enc.hard_scroll
+}
