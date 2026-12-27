@@ -77,16 +77,14 @@ pub fn TransferStats.from_capture(capture: harpeek.har.Capture, options: Options
         let transferred = transferred_size(response)
 
         if transferred is .Some(bytes) {
-            transferred_bytes += bytes
+            transferred_bytes = add_bytes(transferred_bytes, bytes)
         } else {
             unknown_transfer += 1
         }
 
         if response.content is .Some(content) {
-            if content.size >= 0 {
-                let size = content.size.to_u64()
-
-                decoded_bytes += size
+            if harpeek.har.size_of(content.size) is .Some(size) {
+                decoded_bytes = add_bytes(decoded_bytes, size)
                 unknown_decoded -= 1
 
                 if size >= options.oversized_bytes {
@@ -96,7 +94,7 @@ pub fn TransferStats.from_capture(capture: harpeek.har.Capture, options: Options
                 let kind = resource_type(content.mime_type)
                 let previous = totals.lookup(kind) ?? 0
 
-                totals.insert(kind.clone(), previous + size)
+                totals.insert(kind.clone(), add_bytes(previous, size))
 
                 if size > 0 {
                     resources.push(LargeResource {
@@ -141,13 +139,23 @@ pub fn TransferStats.from_capture(capture: harpeek.har.Capture, options: Options
 }
 
 /// Prefers the browser's _transferSize, then headers + body when both are
-/// known; None otherwise.
+/// known; None otherwise. Sizes outside 0..=MAX_SIZE_BYTES are unknown.
 priv fn transferred_size(response: harpeek.har.Response) -> Option<u64> {
-    if response.transfer_size >= 0 {
-        .Some(response.transfer_size.to_u64())
-    } else if response.body_size >= 0 && response.headers_size >= 0 {
-        .Some(response.body_size.to_u64() + response.headers_size.to_u64())
-    } else {
-        .None
+    if harpeek.har.size_of(response.transfer_size) is .Some(bytes) {
+        return .Some(bytes)
     }
+
+    if harpeek.har.size_of(response.body_size) is .Some(body) {
+        if harpeek.har.size_of(response.headers_size) is .Some(headers) {
+            return .Some(body + headers)
+        }
+    }
+
+    .None
+}
+
+/// Adds byte counts, stopping at the largest u64 instead of overflowing:
+/// a hostile capture can claim millions of maximal sizes.
+pub fn add_bytes(a: u64, b: u64) -> u64 {
+    if a > std.u64.MAX - b { std.u64.MAX } else { a + b }
 }

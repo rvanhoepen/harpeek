@@ -569,3 +569,10 @@ test "says how endpoints were matched" {
     assert js_compare().contains("\"endpoint_matching\": \"method_origin_path\"")
     assert json_comparison(harpeek.analysis.compare(b, a), harpeek.analysis.FindingDiff.all(b, a), "b.har", "a.har", true).contains("\"endpoint_matching\": \"method_path\"")
 }
+
+test "keeps huge numbers and writes non-finite ones as null" {
+    assert rounded(1.23456) == 1.235
+    assert rounded(1.7e308) == 1.7e308
+    assert std.json.encode(JsonSlow { entry: 1, status: 200, duration_ms: rounded(1.7e308) }).contains("\"duration_ms\":1.7e+308")
+    assert std.json.encode(JsonSlow { entry: 1, status: 200, duration_ms: rounded(1.7e308 * 10.0) }).contains("\"duration_ms\":null")
+}

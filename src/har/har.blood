@@ -161,6 +161,21 @@ pub struct Content {
     pub mime_type: str = "",
 }
 
+/// The largest size Harpeek believes for one request or response: 1 TiB.
+/// No browser records a bigger one, and the bound keeps byte totals far
+/// from overflowing.
+pub const MAX_SIZE_BYTES: i64 = 1099511627776
+
+/// A size field as known bytes: None for -1 (unknown, as HAR writes it),
+/// any other negative, or anything above MAX_SIZE_BYTES.
+pub fn size_of(value: i64) -> Option<u64> {
+    if value >= 0 && value <= MAX_SIZE_BYTES {
+        .Some(value.to_u64())
+    } else {
+        .None
+    }
+}
+
 pub fn parse(source: str) -> Capture fails { std.json.Bad } {
     std.json.decode<Capture>(source)?
 }

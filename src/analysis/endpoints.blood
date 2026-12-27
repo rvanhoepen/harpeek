@@ -362,12 +362,12 @@ priv fn add_types(mut out: Vec<TypeDiff>, requests: Vec<RequestInfo>, is_before:
 
         if is_before {
             out[slot].before_count += 1
-            out[slot].before_transferred += transferred
-            out[slot].before_decoded += decoded
+            out[slot].before_transferred = add_bytes(out[slot].before_transferred, transferred)
+            out[slot].before_decoded = add_bytes(out[slot].before_decoded, decoded)
         } else {
             out[slot].after_count += 1
-            out[slot].after_transferred += transferred
-            out[slot].after_decoded += decoded
+            out[slot].after_transferred = add_bytes(out[slot].after_transferred, transferred)
+            out[slot].after_decoded = add_bytes(out[slot].after_decoded, decoded)
         }
     }
 }

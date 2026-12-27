@@ -100,10 +100,10 @@ priv fn resource_lines(s: CompareState) -> Vec<Line> {
         lines.push(type_line(t.kind, t, .Text))
         total.before_count += t.before_count
         total.after_count += t.after_count
-        total.before_transferred += t.before_transferred
-        total.after_transferred += t.after_transferred
-        total.before_decoded += t.before_decoded
-        total.after_decoded += t.after_decoded
+        total.before_transferred = harpeek.analysis.add_bytes(total.before_transferred, t.before_transferred)
+        total.after_transferred = harpeek.analysis.add_bytes(total.after_transferred, t.after_transferred)
+        total.before_decoded = harpeek.analysis.add_bytes(total.before_decoded, t.before_decoded)
+        total.after_decoded = harpeek.analysis.add_bytes(total.after_decoded, t.after_decoded)
     }
 
     lines.push(type_line(total.kind, total, .Heading))

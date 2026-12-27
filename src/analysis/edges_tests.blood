@@ -1,0 +1,147 @@
+namespace harpeek.analysis
+
+// Edge cases: sentinels, overflow, non-finite numbers, small samples and
+// odd statuses. A hostile or broken capture must give a report, not a trap.
+
+priv fn sized(transfer: i64, content: i64) -> harpeek.har.Entry {
+    with_response(harpeek.har.Response {
+        status: 200,
+        transfer_size: transfer,
+        body_size: transfer,
+        headers_size: transfer,
+        content: .Some(harpeek.har.Content { size: content, mime_type: "text/html" }),
+    })
+}
+
+priv fn latency_of(move entries: Vec<harpeek.har.Entry>) -> LatencyStats {
+    Stats.from_capture(capture(move entries)).latency ?? LatencyStats { min: -1.0, max: -1.0, mean: -1.0, median: -1.0, p95: -1.0 }
+}
+
+test "treats impossible sizes as unknown" {
+    assert harpeek.har.size_of(-1) == .None
+    assert harpeek.har.size_of(-5) == .None
+    assert harpeek.har.size_of(std.i64.MIN) == .None
+    assert harpeek.har.size_of(0) == .Some(0)
+    assert harpeek.har.size_of(harpeek.har.MAX_SIZE_BYTES) == .Some(1099511627776)
+    assert harpeek.har.size_of(harpeek.har.MAX_SIZE_BYTES + 1) == .None
+    assert harpeek.har.size_of(std.i64.MAX) == .None
+}
+
+test "byte totals stop at the largest u64 instead of overflowing" {
+    assert add_bytes(1, 2) == 3
+    assert add_bytes(std.u64.MAX - 1, 1) == std.u64.MAX
+    assert add_bytes(std.u64.MAX, std.u64.MAX) == std.u64.MAX
+    assert add_bytes(0, std.u64.MAX) == std.u64.MAX
+}
+
+test "a capture of maximal sizes gives a report" {
+    let entries: Vec<harpeek.har.Entry> = [sized(std.i64.MAX, std.i64.MAX), sized(std.i64.MAX, std.i64.MAX), sized(std.i64.MIN, std.i64.MIN)]
+    let report = Report.from_capture(capture(move entries), .{})
+
+    assert report.transfer.unknown_transfer == 3
+    assert report.transfer.unknown_decoded == 3
+    assert report.transfer.transferred_bytes == 0
+    assert report.transfer.known_total() == .None
+    assert report.requests[0].transferred_bytes == .None
+    assert report.requests[0].decoded_bytes == .None
+}
+
+test "sizes up to the bound still add up" {
+    let tib = harpeek.har.MAX_SIZE_BYTES
+    let report = Report.from_capture(capture([sized(tib, tib), sized(tib, tib), sized(-1, tib)]), .{})
+
+    assert report.transfer.transferred_bytes == 2 * 1099511627776
+    assert report.transfer.unknown_transfer == 1
+    assert report.transfer.decoded_bytes == 3 * 1099511627776
+    assert report.transfer.oversized_resources == 3
+}
+
+test "headers plus body stand in for a missing transfer size" {
+    let entry = with_response(harpeek.har.Response { status: 200, body_size: 300, headers_size: 200 })
+    let half_known = with_response(harpeek.har.Response { status: 200, body_size: 300, headers_size: -1 })
+    let report = Report.from_capture(capture([entry, half_known]), .{})
+
+    assert report.requests[0].transferred_bytes == .Some(500)
+    assert report.requests[1].transferred_bytes == .None
+}
+
+test "percentiles with one, two and twenty requests" {
+    let one = latency_of([get(7.0, 200)])
+
+    assert one.min == 7.0 && one.max == 7.0 && one.mean == 7.0 && one.median == 7.0 && one.p95 == 7.0
+
+    let two = latency_of([get(3.0, 200), get(1.0, 200)])
+
+    assert two.min == 1.0
+    assert two.median == 2.0
+    assert two.mean == 2.0
+    // Nearest rank: ceil(0.95 * 2) = the 2nd value.
+    assert two.p95 == 3.0
+
+    let twenty: Vec<harpeek.har.Entry> = []
+
+    // 20 down to 1, so the order in the file doesn't matter.
+    for i in 0..20 {
+        twenty.push(get((20 - i).to_f64(), 200))
+    }
+
+    let t = latency_of(move twenty)
+
+    assert t.min == 1.0
+    assert t.max == 20.0
+    assert t.median == 10.5
+    assert t.mean == 10.5
+    // ceil(0.95 * 20) = the 19th value.
+    assert t.p95 == 19.0
+
+    let twenty_one: Vec<harpeek.har.Entry> = []
+
+    for i in 1..22 {
+        twenty_one.push(get(i.to_f64(), 200))
+    }
+
+    // ceil(0.95 * 21) = the 20th value.
+    assert latency_of(move twenty_one).p95 == 20.0
+}
+
+test "huge durations give a report with an unavailable mean" {
+    let stats = latency_of([get(1.7e308, 200), get(1.7e308, 200), get(5.0, 200)])
+
+    assert stats.min == 5.0
+    assert stats.max == 1.7e308
+    assert !std.f64.is_finite(stats.mean)
+    assert harpeek.fmt.ms(stats.mean) == "N/A"
+}
+
+test "status 0 and errors fail, 304 does not" {
+    let stats = Stats.from_capture(capture([get(1.0, 0), get(1.0, 304), get(1.0, 399), get(1.0, 400), get(1.0, 999)]))
+
+    assert stats.total_requests == 5
+    assert stats.failed_requests == 3
+
+    let d = Diagnostics.from_capture(capture([get(1.0, 0), get(1.0, 304), get(1.0, 404), get(1.0, 503)]), .{})
+
+    assert d.no_response == 1
+    assert d.client_errors == 1
+    assert d.server_errors == 1
+}
+
+test "URLs that differ only by query are one endpoint but not repeats" {
+    let entries: Vec<harpeek.har.Entry> = [
+        request(10.0, "GET", "https://example.com/search?q=a", 200),
+        request(20.0, "GET", "https://example.com/search?q=b", 200),
+        request(30.0, "GET", "https://example.com/search?q=a", 200),
+    ]
+    let report = Report.from_capture(capture(move entries), .{})
+
+    // Only the exact same URL counts as repeated.
+    assert report.diagnostics.repeated_urls == 1
+    assert report.diagnostics.repeated_gets == 1
+    assert [r.entry_numbers.clone() for r in report.diagnostics.repeated] == [[1, 3]]
+
+    // Endpoints ignore the query, so all three are one.
+    let diffs = EndpointDiff.all(report, report)
+
+    assert diffs.len() == 1
+    assert diffs[0].before.requests.len() == 3
+}

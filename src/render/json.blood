@@ -600,7 +600,11 @@ priv fn warning_text(w: str) -> str {
 /// Milliseconds and percentages to 3 decimals, dropping float noise such
 /// as 0.30000000000000004.
 priv fn rounded(x: f64) -> f64 {
-    std.f64.round(x * 1000.0) / 1000.0
+    let scaled = x * 1000.0
+
+    // A value too big to scale has no decimals to drop; scaling it would
+    // overflow to infinity, which encodes as null.
+    if std.f64.is_finite(scaled) { std.f64.round(scaled) / 1000.0 } else { x }
 }
 
 priv fn rounded_opt(x: Option<f64>) -> Option<f64> {

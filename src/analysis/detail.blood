@@ -140,7 +140,7 @@ pub fn RequestDetail.of(
     let mime = media_type(entry)
     let kind = resource_type(mime)
     let encoding = header_text(harpeek.har.header(headers, "content-encoding") ?? "")
-    let body = non_negative(response.body_size)
+    let body = harpeek.har.size_of(response.body_size)
     let decoded = decoded_size(entry)
 
     let same_url: Vec<u64> = []
@@ -169,7 +169,7 @@ pub fn RequestDetail.of(
         connection_shared,
         request_header_bytes: non_negative_value(entry.request.headers_size),
         request_body_bytes: non_negative_value(entry.request.body_size),
-        response_header_bytes: non_negative(response.headers_size),
+        response_header_bytes: harpeek.har.size_of(response.headers_size),
         response_body_bytes: body,
         encoding: encoding.clone(),
         uncompressed_text: o is .Network && encoding.is_empty() && is_text_kind(kind) &&
@@ -351,17 +351,9 @@ priv fn is_text_kind(kind: str) -> bool {
     kind == "HTML" || kind == "CSS" || kind == "JavaScript" || kind == "JSON"
 }
 
-priv fn non_negative(value: i64) -> Option<u64> {
-    if value >= 0 {
-        .Some(value.to_u64())
-    } else {
-        .None
-    }
-}
-
 priv fn non_negative_value(value: Option<std.json.Value>) -> Option<u64> {
     if harpeek.har.integer_of(value) is .Some(n) {
-        non_negative(n)
+        harpeek.har.size_of(n)
     } else {
         .None
     }

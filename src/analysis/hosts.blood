@@ -39,7 +39,7 @@ pub fn HostStats.all(requests: Vec<RequestInfo>) -> Vec<HostStats> {
         }
 
         if r.transferred_bytes is .Some(b) {
-            out[slot].transferred_bytes += b
+            out[slot].transferred_bytes = add_bytes(out[slot].transferred_bytes, b)
         }
 
         if r.duration_ms is .Some(ms) {

@@ -343,7 +343,7 @@ priv fn redundant(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
 
                 if k > 0 {
                     cost += q.duration_ms ?? 0.0
-                    bytes += q.transferred_bytes ?? 0
+                    bytes = add_bytes(bytes, q.transferred_bytes ?? 0)
                 }
             }
 
@@ -431,7 +431,7 @@ priv fn uncompressed(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
             })
         } else {
             small.push(i)
-            small_bytes += body
+            small_bytes = add_bytes(small_bytes, body)
         }
     }
 

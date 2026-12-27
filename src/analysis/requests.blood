@@ -117,9 +117,7 @@ priv fn offset_ms(start: Option<i64>, first: Option<i64>) -> Option<f64> {
 
 priv fn decoded_size(entry: harpeek.har.Entry) -> Option<u64> {
     if entry.response.content is .Some(content) {
-        if content.size >= 0 {
-            return .Some(content.size.to_u64())
-        }
+        return harpeek.har.size_of(content.size)
     }
 
     .None

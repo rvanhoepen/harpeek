@@ -40,6 +40,8 @@ changes with it. Harpeek never shows a missing value as zero; it says
 - **Transferred** bytes are Chrome's `_transferSize`, else `headersSize +
   bodySize` when both are known. Requests with neither count as unknown.
 - **Decoded** content is `content.size`, the size after decompression.
+- A size counts only from 0 to 1 TiB: HAR's `-1` and impossible values
+  are unknown.
 - If either capture in a comparison has an unknown transfer size, the
   transferred total is `N/A` rather than a partial number.
 
