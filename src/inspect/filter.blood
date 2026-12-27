@@ -308,7 +308,9 @@ priv fn compare_filters(tab: CompareTab) -> bool {
 }
 
 priv fn compare_body_rows(s: CompareState, screen_rows: u16) -> u16 {
-    let bar = if compare_filters(s.tab) { filter_bar_rows(s.filter) } else { 0 }
+    let filter = if compare_filters(s.tab) { filter_bar_rows(s.filter) } else { 0 }
+    // A notice takes the same row, in place of the filter bar.
+    let bar = if !s.notice.is_empty() { 1 } else { filter }
 
     if screen_rows > bar { screen_rows - bar } else { screen_rows }
 }

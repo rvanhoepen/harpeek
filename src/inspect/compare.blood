@@ -62,6 +62,9 @@ pub struct CompareState {
     pub issues_table: tui.kit.TableState = tui.kit.TableState {},
     /// Narrows Endpoints and Resources.
     pub filter: Filter = Filter {},
+    /// One line above the footer until the next key, such as the export
+    /// notice.
+    pub notice: str = "",
     pub screen_rows: u16 = 24,
     pub screen_cols: u16 = 80,
     pub ascii_glyphs: bool = false,
@@ -122,6 +125,11 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
         return .Redraw
     }
 
+    // Any key dismisses a notice.
+    let had_notice = !s.notice.is_empty()
+
+    s.notice = ""
+
     let filters = compare_filters(s.tab)
 
     if filters && s.filter.editing {
@@ -138,6 +146,15 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
 
     if filters && !s.filter.editing && pressed(ev, '/', 0) {
         s.filter.editing = true
+        return .Redraw
+    }
+
+    if pressed(ev, 'e', 0) {
+        s.notice = EXPORT_NOTICE
+        return .Redraw
+    }
+
+    if had_notice && pressed(ev, terminal.KEY_ESCAPE, 0) {
         return .Redraw
     }
 
@@ -238,6 +255,9 @@ priv fn scroll_by_key(ev: terminal.Event, scroll: u64, max: u64, window: u64) ->
     .Some(next)
 }
 
+/// Shown for `e` until Markdown and JSON export exist (roadmap 2 and 3).
+pub const EXPORT_NOTICE: str = "Export is not available yet: Markdown and JSON export come next on the roadmap."
+
 /// The whole compare screen: header, file line, tabs, view and key hints.
 pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
     v.col(width: .Fill, height: .Fill) { mut v =>
@@ -256,7 +276,9 @@ pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
         }
 
         if compare_body_rows(s, v.height()) < v.height() {
-            let line = if s.tab == .Endpoints {
+            let line = if !s.notice.is_empty() {
+                toned(s.notice, .Warn)
+            } else if s.tab == .Endpoints {
                 filter_line(s.filter, shown_endpoints(s).len(), s.endpoints.len(), "endpoints")
             } else {
                 filter_line(s.filter, shown_types(s).len(), s.types.len(), "types")
@@ -309,6 +331,7 @@ priv fn compare_hints(s: CompareState, cols: u16, rows: u16) -> Vec<tui.kit.KeyH
         hints.push(tui.kit.KeyHint { key: "/", label: "filter" })
     }
 
+    hints.push(tui.kit.KeyHint { key: "e", label: "export" })
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })
     hints
 }

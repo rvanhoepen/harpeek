@@ -496,6 +496,8 @@ Mark items done here when they land.
 - Inspector step 7: the compare Endpoints, Resources, Waterfall and Issues
   views (see "Interactive compare" in section 4)
 - Inspector step 8: filters (see "Filter" in section 4)
+- Inspector step 9: the compare's `e` key, a notice until export exists.
+  The interactive inspector milestone is complete.
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -525,7 +527,7 @@ milestone by default.
 - Recognize other exporters (Firefox, HAR libraries) only after checking
   their source for equivalent fields.
 
-### 1. Interactive inspector (next)
+### 1. Interactive inspector (done)
 
 A full-screen terminal UI over the same analysis, built on Blood's `tui`
 package. Text output stays the default; the inspector is opt-in and never
@@ -645,11 +647,13 @@ Steps, each a separate commit:
 8. **Filter.** *(done)* `/` filters Requests and Waterfall in the
    inspector, and Endpoints and Resources in the compare (see "Filter" in
    section 4).
-9. **Export key.** `e` in compare is listed in the footer; until Markdown and
-   JSON export exist it shows a notice saying so. The Markdown milestone
+9. **Export key.** *(done)* `e` in compare is listed in the footer on every
+   view; until Markdown and JSON export exist it shows a one-line notice
+   above the footer, which the next key dismisses (Esc dismisses it without
+   quitting; while typing a filter, `e` is text). The Markdown milestone
    wires it to a real export.
 
-### 2. Markdown export
+### 2. Markdown export (next)
 
 - `--format markdown` for both commands, comparison first, suitable for
   pasting into a PR: a heading, an aligned table, signed deltas, cache context

@@ -147,6 +147,7 @@ Opens a full-screen inspector in the terminal:
 | ↑/↓, j/k, Home/End, g/G | Move the selection |
 | ←/→, h/l | In Issues, pick a request of the selected finding |
 | / | Filter Requests and Waterfall (or Endpoints and Resources in the compare): words like `js`, `post`, `4xx`, `404`, `failed`, `-png`; Enter keeps it, Esc clears it |
+| e | In the compare, export (for now a notice: Markdown and JSON export come next) |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
 | Esc / q | Close the details pane on narrow terminals; Esc also clears a filter; otherwise quit |
