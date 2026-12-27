@@ -26,9 +26,19 @@ in the repository root and regenerate:
 npm run snippets
 ```
 
-CI (`.github/workflows/docs.yml`) fails when a snippet no longer matches
-(`npm run snippets:check`), then runs `astro check` and the build, which
-validates every internal link.
+Screenshots work the same way. `scripts/screens.mjs` runs the inspector
+and the interactive compare on `examples/` in a private tmux server
+(120×34, its own socket, no user config), presses keys, captures each
+screen with its colors and writes `src/assets/screens/*.svg` as text:
+
+```sh
+npm run screens                    # all of them
+npm run screens inspect-requests   # one scene
+```
+
+CI (`.github/workflows/docs.yml`) fails when a snippet or a screenshot no
+longer matches (`npm run snippets:check`, `npm run screens:check`), then
+runs `astro check` and the build, which validates every internal link.
 
 ## Deploying
 

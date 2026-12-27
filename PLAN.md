@@ -1024,8 +1024,8 @@ repository so docs change in the same commit as the behavior they describe.
 Status: the site, its content, the examples, generated snippets, the docs
 workflow and the Cloudflare config are in. Not yet: deploying (needs the
 Cloudflare account, an API token in repository secrets, and the domain,
-which also sets Astro's `site` for the sitemap), screenshots of the
-inspector, and shrinking the README to an overview with links.
+which also sets Astro's `site` for the sitemap), and shrinking the README
+to an overview with links.
 
 As built:
 - Astro 7 with Starlight 0.43, Node 26 (`docs/.nvmrc`),
@@ -1044,8 +1044,19 @@ As built:
   harpeek …` line; JSON excerpts are sliced from the binary's own text);
   `--check` fails on stale or unknown snippets. Pages show them with
   `<Output name="…" />` (`src/components/Output.astro`).
+- `docs/scripts/screens.mjs` takes the screenshots: each scene runs the
+  binary on the examples in a private tmux server (own socket, `-f
+  /dev/null`, 120×34, truecolor), sends keys, waits until the screen shows
+  the expected text and stops changing, and converts `capture-pane -e -N`
+  (attributes carry across lines) into SVG text in
+  `docs/src/assets/screens/`: background runs as rects, text runs split at
+  double spaces and pinned to their columns with `textLength`, and `█`,
+  `─`, `│` drawn as shapes so bars and borders have no seams. `--check`
+  compares like the snippets. Scenes: the inspector's five views (Exposure
+  on `leaky.har`) and the compare's Overview, Endpoints and Issues.
 - `.github/workflows/docs.yml` runs on `docs/**`, `src/**` and the Blood
-  package files: build harpeek, `npm ci`, `snippets:check`, `astro check`,
+  package files: build harpeek, `npm ci`, `snippets:check`,
+  `screens:check` (installs tmux if the runner lacks it), `astro check`,
   `astro build` (link validation) and `wrangler deploy --dry-run`.
 - Pages: landing (splash), Getting started, Capturing comparable HARs;
   guides for analyze, compare, scan, the inspector, the interactive compare

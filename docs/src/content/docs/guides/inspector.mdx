@@ -20,11 +20,15 @@ the footer lists the most useful ones.
 The headline numbers from `analyze`: requests, latency, transfer, cache
 origins and pages.
 
+![The inspector's Overview: requests, latency, transfer and cache panels for before.har](../../../assets/screens/inspect-overview.svg)
+
 ## Requests
 
 Every request with its entry number, method, path, status, type, origin,
 sizes and duration. Paths are redacted: the host, query string and ID-like
 segments are removed (`/api/products/:id/reviews`).
+
+![The Requests view: the request list beside the selected request's details, with its timing phases](../../../assets/screens/inspect-requests.svg)
 
 On terminals of 100 columns or more a details pane sits beside the list;
 on narrower ones Enter opens it. The pane shows:
@@ -50,6 +54,8 @@ Every request as a bar on one time axis, colored by phase, with lines for
 the page's DOMContentLoaded and Load events. It shares the selection,
 filter and sort with Requests, and Enter opens the selected request there.
 
+![The Waterfall view: each request as a bar colored by timing phase, with DCL and Load lines](../../../assets/screens/inspect-waterfall.svg)
+
 ## Issues
 
 The [findings](/reference/findings/), ranked by impact, with how many
@@ -58,6 +64,8 @@ shows the selected finding's confidence, explanation, potential impact and
 recommendation, and lists its requests: ←/→ pick one and Enter opens it in
 Requests.
 
+![The Issues view: findings ranked by impact, and a panel explaining the selected API waterfall](../../../assets/screens/inspect-issues.svg)
+
 ## Exposure
 
 What the capture would leak if shared, as [`harpeek
@@ -65,6 +73,8 @@ scan`](/guides/scanning/) reports it: the verdict, then each exposure by
 severity with where it sits and its field name. The panel says what it
 means and what to do, and lists its requests; ←/→ pick one and Enter opens
 it in Requests.
+
+![The Exposure view for leaky.har: credentials, session cookies and email addresses by severity, values masked](../../../assets/screens/inspect-exposure.svg)
 
 ## Hosts and values stay hidden
 

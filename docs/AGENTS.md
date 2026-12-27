@@ -6,8 +6,11 @@
 - CLI output is generated: add a snippet to `scripts/snippets.mjs`, run
   `npm run snippets` with a fresh `../harpeek` build, and show it with
   `<Output name="…" />`. Never paste output by hand.
-- Run `npm run snippets:check`, `npm run check` and `npm run build` after
-  edits.
+- Screenshots are generated too: add a scene to `scripts/screens.mjs` and
+  run `npm run screens` (needs tmux). Never add a screenshot of a real
+  capture.
+- Run `npm run snippets:check`, `npm run screens:check`, `npm run check`
+  and `npm run build` after edits.
 
 ## Development
 

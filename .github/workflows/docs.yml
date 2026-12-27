@@ -59,6 +59,11 @@ jobs:
       - name: Snippets match the binary
         run: npm run snippets:check
 
+      - name: Screenshots match the binary
+        run: |
+          command -v tmux >/dev/null || (sudo apt-get update && sudo apt-get install -y tmux)
+          npm run screens:check
+
       - name: astro check
         run: npm run check
 

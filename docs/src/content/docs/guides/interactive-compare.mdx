@@ -20,6 +20,8 @@ beside the cache mix. On smaller terminals the sections stack and ↑/↓,
 PgUp/PgDn and Home/End scroll them. When the cache mix differs, the
 verdict says so in the warning color.
 
+![The interactive compare's Overview: the verdict and what moved above the metrics and cache mix](../../../assets/screens/compare-overview.svg)
+
 ## Endpoints
 
 Every endpoint, matched across the captures by method, origin and
@@ -30,6 +32,8 @@ requests on each side and how many requests the median rests on.
 
 A change marked `~` comes from fewer than 3 timed requests on a side, so
 one slow or cached request could explain it.
+
+![The Endpoints view: endpoints matched across both captures with request counts and median changes](../../../assets/screens/compare-endpoints.svg)
 
 ## Waterfall
 
@@ -45,6 +49,8 @@ largest resources and how they changed.
 
 Findings marked new, persisting or resolved, with what was at stake on
 each side, and a panel with both descriptions and the recommendation.
+
+![The compare's Issues view: findings resolved by the after capture](../../../assets/screens/compare-issues.svg)
 
 ## Exporting
 

@@ -14,6 +14,8 @@
     "examples": "node scripts/make-examples.mjs",
     "snippets": "node scripts/snippets.mjs",
     "snippets:check": "node scripts/snippets.mjs --check",
+    "screens": "node scripts/screens.mjs",
+    "screens:check": "node scripts/screens.mjs --check",
     "astro": "astro"
   },
   "dependencies": {
