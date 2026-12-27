@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Build Harpeek from source and run it on a sample capture.
+description: Download Harpeek or build it from source, and run it on a sample capture.
 ---
 
 import { Steps } from '@astrojs/starlight/components';
@@ -10,11 +10,48 @@ Harpeek is a single binary. It reads HAR files, the network exports from
 browser developer tools, and runs entirely on your machine.
 
 :::caution[Early work]
-Harpeek is in active development. Expect commands and output to change
-before v0.1.0.
+Harpeek is young. Expect commands and output to change between 0.x
+releases; the [changelog](https://github.com/rvanhoepen/harpeek/blob/main/CHANGELOG.md)
+lists what changed.
 :::
 
-## Install
+## Download
+
+Each [release](https://github.com/rvanhoepen/harpeek/releases) has a
+binary for Linux on x86-64, which needs glibc 2.34 or newer (Ubuntu
+22.04, Debian 12, Fedora 35, RHEL 9 or later). On other systems, build it
+from source as below.
+
+<Steps>
+
+1. Download the binary and its checksum, and check it:
+
+   ```sh
+   curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/harpeek-linux-x86_64.tar.gz
+   curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/SHA256SUMS
+   sha256sum -c SHA256SUMS
+   ```
+
+2. Unpack it and put `harpeek` on your `PATH`:
+
+   ```sh
+   tar -xzf harpeek-linux-x86_64.tar.gz
+   install harpeek-linux-x86_64/harpeek ~/.local/bin/
+   harpeek --version
+   ```
+
+</Steps>
+
+GitHub Actions builds each release from the tagged source and signs a
+[build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations).
+With the [GitHub CLI](https://cli.github.com), check that your download
+came from that build:
+
+```sh
+gh attestation verify harpeek-linux-x86_64.tar.gz --repo rvanhoepen/harpeek
+```
+
+## Build from source
 
 Harpeek builds from source with the [Blood](https://github.com/anomalyco/blood)
 compiler and Clang 16 or newer. The compiler version is pinned in

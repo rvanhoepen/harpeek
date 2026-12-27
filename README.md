@@ -49,8 +49,8 @@ stdin.
   <img src="docs/src/assets/screens/inspect-requests.svg" alt="harpeek inspect: the request list beside one request's details, timing phases and sizes">
 </p>
 
-It is written in [Blood](https://github.com/anomalyco/blood) and is early
-work: expect changes before v0.1.0.
+It is written in [Blood](https://github.com/anomalyco/blood) and is young:
+expect changes between 0.x releases (see the [changelog](CHANGELOG.md)).
 
 ## Private by default
 
@@ -64,7 +64,21 @@ ask. The inspector shows redacted paths (`/api/users/:id/orders`), and
 
 ## Install
 
-Harpeek builds from source with the Blood compiler and Clang 16 or newer.
+Each [release](https://github.com/rvanhoepen/harpeek/releases) has a
+binary for Linux on x86-64 (glibc 2.34 or newer), with a checksum and a
+build provenance attestation:
+
+```sh
+curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/harpeek-linux-x86_64.tar.gz
+curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS
+tar -xzf harpeek-linux-x86_64.tar.gz
+install harpeek-linux-x86_64/harpeek ~/.local/bin/
+```
+
+[Getting started](https://harpeek.dev/start/getting-started/) also shows
+how to verify the attestation. On other systems, build from source.
+Harpeek builds with the Blood compiler and Clang 16 or newer.
 The compiler version is pinned in `package.blood`; `blood` switches to it
 automatically and offers to download it if needed:
 

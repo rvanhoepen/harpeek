@@ -42,3 +42,11 @@ jobs:
 
       - name: blood build
         run: blood build harpeek.main -o harpeek && ./harpeek --help
+
+      # release-please bumps both; a hand edit to one would ship a binary
+      # that reports the wrong version.
+      - name: Version matches package.blood
+        run: |
+          expected=$(sed -n 's/^ *version: "\([^"]*\)".*/\1/p' package.blood)
+          test -n "$expected"
+          test "$(./harpeek --version)" = "harpeek $expected"

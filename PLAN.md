@@ -66,6 +66,7 @@ before and after a change.
 ```sh
 harpeek
 harpeek --help
+harpeek --version            # also -V: "harpeek X.Y.Z"
 harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-hosts] [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> [--color | --format text|markdown|json] [--include-hosts] [--ignore-origin]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
@@ -1160,7 +1161,11 @@ Rules:
   the inspector and compare views were driven through every tab on a
   hostile capture)*.
 - Benchmarks on synthetic captures only. Publish numbers only with method,
-  hardware, input size, Blood version and commands.
+  hardware, input size, Blood version and commands. A first measurement
+  (60,000 requests, 56 MB) found `api_waterfalls` comparing every pair of
+  candidates: 18 s for `analyze`, 0.39 s after a binary search over the
+  start-sorted candidates (same chains, checked against the old binary on
+  300 random captures; a `@budget` test guards against a regression).
 - README *(done: an overview that links to harpeek.dev; limitations and
   comparable captures live on the site)*.
 - Toolchain pinned *(done: `toolchain: "0.0.23"` in `package.blood`; CI
@@ -1172,9 +1177,24 @@ Rules:
   scheduler; the only C functions in reach are the terminal package's
   named console symbols.
 - CI *(done: `.github/workflows/ci.yml` runs check, lint, test and build on
-  Linux x86-64 with `setup-blood`, compiler version from the pin)*.
-  Still to do: release artifacts with checksums; other platforms only after
-  testing their binaries.
+  Linux x86-64 with `setup-blood`, compiler version from the pin, and
+  checks that `--version` matches `package.blood`)*.
+- Releases *(set up)*: release-please (`.github/workflows/release.yml`,
+  `release-please-config.json`, `.release-please-manifest.json`, the
+  `simple` strategy) keeps a release pull request open with the next
+  version and CHANGELOG.md, from the Conventional Commit titles; `feat`
+  bumps the minor and breaking changes the minor too while below 1.0
+  (`bump-minor-pre-major`); the first release is 0.1.0
+  (`initial-version`). It updates the version in `package.blood` and
+  `src/version.blood` through their `x-release-please-version` comments.
+  Merging the pull request tags `vX.Y.Z` and creates the GitHub release;
+  the same workflow then builds `harpeek-linux-x86_64.tar.gz` (binary,
+  LICENSE, README) on ubuntu-24.04 with `BLOOD_CPU=x86-64-v2` (no AVX2,
+  about 15% slower `analyze` than v3), checks its version, a smoke run,
+  that it uses no AVX2 and needs nothing newer than glibc 2.34, and
+  attaches it with `SHA256SUMS` and a build provenance attestation.
+  Unversioned asset names keep `releases/latest/download/...` stable.
+  Other platforms only after testing their binaries.
 - License *(done: MIT)*.
 
 ### 6. Demo

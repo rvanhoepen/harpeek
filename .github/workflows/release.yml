@@ -1,0 +1,108 @@
+name: Release
+
+# release-please keeps a release pull request open on main, with the next
+# version and its changelog worked out from the Conventional Commit titles
+# (release-please-config.json). Merging it tags the version and creates the
+# GitHub release; the binaries job then builds the Linux binary and attaches
+# it with SHA256SUMS and a build provenance attestation.
+#
+# Resources created with GITHUB_TOKEN don't trigger other workflows, so CI
+# and the PR title check don't run on the release pull request, and the
+# binaries are built here rather than on a `release` event.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: release pull request and tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      # Pinned to a commit so a moved tag can't change what runs.
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  binaries:
+    name: Linux x86-64 binary
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+      # Blood targets x86-64-v3 (AVX2) by default; v2 runs on any x86-64 CPU
+      # from about 2009 on, for about 15% of analyze's speed.
+      BLOOD_CPU: x86-64-v2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+
+      # Move the action's tag along with the toolchain pin in package.blood.
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
+
+      - name: Build
+        run: |
+          blood pkg fetch
+          blood build harpeek.main -o harpeek
+
+      - name: Check the binary
+        run: |
+          set -e
+          test "$(./harpeek --version)" = "harpeek $VERSION"
+          ./harpeek analyze docs/examples/before.har > /dev/null
+          ./harpeek compare docs/examples/before.har docs/examples/after.har --format json > /dev/null
+          status=0; ./harpeek scan docs/examples/leaky.har > /dev/null || status=$?
+          test "$status" = 3
+          # No AVX2 (ymm registers) and nothing newer than glibc 2.34, the
+          # floor the install docs promise.
+          if objdump -d harpeek | grep -q ymm; then echo "uses AVX2"; exit 1; fi
+          newest=$(objdump -T harpeek | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+          echo "needs $newest"
+          test "$(printf '%s\n' "$newest" GLIBC_2.34 | sort -V | tail -1)" = GLIBC_2.34
+
+      # Unversioned names, so releases/latest/download/<name> always
+      # points at the newest release; the version is in the release title
+      # and `harpeek --version`.
+      - name: Package
+        run: |
+          name="harpeek-linux-x86_64"
+          mkdir "$name"
+          cp harpeek LICENSE README.md "$name/"
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: harpeek-linux-x86_64.tar.gz
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" harpeek-linux-x86_64.tar.gz SHA256SUMS --clobber
