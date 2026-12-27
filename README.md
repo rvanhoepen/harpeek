@@ -18,11 +18,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-Harpeek is a local command-line tool for reading and comparing HAR captures
-(the network exports from browser DevTools). It summarizes latency, failures,
-transfer sizes, cache use and page timing, compares two captures side by
-side, and has a full-screen terminal inspector for looking at individual
-requests.
+Harpeek is a fast, local command-line tool for HAR captures (the network
+exports from browser DevTools):
+
+- **Analyze** one capture: latency, failures, transfer sizes, cache use, page
+  timing, and findings such as slow, oversized, uncompressed or repeated
+  requests.
+- **Compare** two captures, with a warning when different cache use makes
+  the before and after numbers unfair to compare.
+- **Scan** a capture for what it would leak if you shared it: tokens,
+  session cookies, API keys and personal data, named but never printed.
+- **Inspect** it full screen in the terminal: requests, a waterfall,
+  findings and exposures, down to a single request.
+
+Reports come as text, Markdown for pull requests, or JSON for scripts.
+Captures can be piped in on stdin.
 
 It is written in [Blood](https://github.com/anomalyco/blood) and is early
 work: expect changes before v0.1.0.
@@ -42,7 +52,9 @@ Its output never includes URLs, headers, cookies, page titles or bodies:
 - Request details show only an allowlist of cache-related header values.
 - Text from the capture is cleaned of terminal control sequences before it
   is drawn.
-- `harpeek scan` names what it finds and where, never the values.
+- `harpeek scan` names what it finds and where, never the values. In the
+  inspector, `V` shows them on screen until you press it again; they are
+  never written to any report.
 
 ## Install
 
