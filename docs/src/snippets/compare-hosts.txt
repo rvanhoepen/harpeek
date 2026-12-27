@@ -1,0 +1,6 @@
+$ harpeek compare before.har after.har --include-hosts
+Hosts
+--------------------------------
+Host          Requests              Transferred  Time before  Time after   Change
+------------  --------  -----------------------  -----------  ----------  -------
+shop.example   15 → 13  829.67 KiB → 723.75 KiB   2365.80 ms  1138.40 ms  -51.88%

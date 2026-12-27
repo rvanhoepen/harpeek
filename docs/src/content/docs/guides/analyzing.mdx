@@ -1,0 +1,75 @@
+---
+title: Analyzing a capture
+description: What harpeek analyze reports about one HAR capture, section by section.
+---
+
+import Output from '../../../components/Output.astro';
+
+`harpeek analyze <file.har>` reports on one capture. Requests are named by
+their position in the file (`#1` is the first entry), never by URL.
+
+## Requests, latency and diagnostics
+
+<Output name="analyze-summary" />
+
+- **Latency** is each request's total time. The median is the middle
+  value; P95 is the time 95% of requests stay under.
+- **Slow** requests take 500 ms or more (`--slow-ms` changes it).
+- **Repeated GETs** count extra GETs beyond the first for the exact same
+  URL, query included. Repeats are not assumed to be a bug.
+- **Failed** counts responses with status 400 or more and requests with no
+  response at all (status 0).
+
+## Transfer
+
+Transferred bytes are what crossed the network, compressed. Decoded
+content is the size after decompression: what the browser has to parse or
+decode. Resources of 512 KiB or more decoded count as oversized
+(`--oversized-kib` changes it). When the capture doesn't record a
+request's transfer size, it is counted as unknown rather than guessed.
+
+## Cache
+
+Where each response came from:
+
+<Output name="analyze-cache" />
+
+Network-only latency leaves out cache hits, service worker responses and
+304 revalidations, so a warm cache doesn't hide a slow server. Cache use is
+recorded only in Chrome DevTools exports; for other exporters, requests
+without a cache marker count as unknown. See [Metrics](/reference/metrics/#cache).
+
+## Pages and timing phases
+
+`onContentLoad` and `onLoad` are browser events, measured from the page's
+start. The **request window** runs from the first request's start to the
+last one's end; requests overlap, so it is shorter than their summed
+durations.
+
+Timing phases split network requests into blocked, DNS, connect (TLS
+included), send, wait (time to first byte) and receive. A reused
+connection has no DNS or connect phase, so each phase counts only the
+requests where it applies.
+
+## Findings
+
+Findings are ranked by impact. Each one says how confident Harpeek is,
+why it matters, what it could save when there is an honest estimate, and
+which requests are involved:
+
+<Output name="analyze-findings" />
+
+A HAR records what happened, not why, so findings hedge: an API waterfall
+"appears" sequential because the capture doesn't record which request
+waited for which. [Findings](/reference/findings/) lists every rule with
+its thresholds.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `--slow-ms <ms>` | Requests taking at least this long are slow (default 500) |
+| `--oversized-kib <KiB>` | Decoded resources at least this large are oversized (default 512) |
+| `--include-hosts` | Add requests, failures, bytes and time per host |
+| `--format markdown\|json` | [Markdown or JSON](/guides/reports/) instead of text |
+| `--color` | Color the terminal output |

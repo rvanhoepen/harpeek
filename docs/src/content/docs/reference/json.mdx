@@ -1,0 +1,86 @@
+---
+title: JSON output
+description: The fields of Harpeek's --format json documents.
+---
+
+import Output from '../../../components/Output.astro';
+
+`--format json` writes one pretty-printed JSON document to stdout. Errors
+go to stderr, with a non-zero [exit code](/reference/commands/#exit-codes).
+
+## Conventions
+
+- Every document starts with `schema_version` (1), `generator`
+  (`"harpeek"`) and `kind`: `"analysis"`, `"comparison"` or `"scan"`.
+- Within a schema version, fields are only added. Removing or renaming a
+  field, or changing what it means, raises the version.
+- Units are in the field names: `*_ms`, `*_bytes`, `*_percent`. Numbers are
+  raw, with milliseconds and percentages rounded to 3 decimals.
+- Unavailable values are `null`, never 0.
+- Enum-like values are lowercase `snake_case` strings.
+- Requests are entry numbers (1 is the first entry in the file), files are
+  base names. No URLs, paths, headers or bodies; hosts only with
+  `--include-hosts`, as a last `hosts` member.
+
+## Analysis
+
+`harpeek analyze --format json`:
+
+| Member | Contents |
+| --- | --- |
+| `file` | The capture's base name |
+| `options` | `slow_request_ms`, `oversized_bytes` |
+| `requests` | Total, failed, slow, client and server errors, no response, repeated GETs and URLs |
+| `latency_ms`, `network_latency_ms` | `min`, `max`, `mean`, `median`, `p95`, or `null` |
+| `transfer` | Transferred and decoded bytes with `*_unknown_requests` counts, the oversized count, `by_type` and `largest` |
+| `cache` | `recorded`, and request counts per origin |
+| `pages` | Each page's `number`, `requests`, `content_load_ms`, `load_ms` and `window_ms` |
+| `timeline` | The request window, and requests without a page or a start time |
+| `phases` | The cohort, and per phase the requests it applies to and their duration stats |
+| `findings` | Kind, impact, confidence, the text, `cost_ms`/`cost_bytes`, `estimated_saving_ms`/`_bytes` or `null`, and `requests` |
+| `slowest` | The slowest requests |
+
+## Comparison
+
+`harpeek compare --format json`:
+
+| Member | Contents |
+| --- | --- |
+| `before`, `after` | `file`: each capture's base name |
+| `endpoint_matching` | `"method_origin_path"`, or `"method_path"` with `--ignore-origin` |
+| `metrics` | Every metric, as below |
+| `cache` | Both sides' `recorded` and origin counts, and `mix`: `state` (`similar`, `different`, `unassessed`), `distance_percent`, `warning_threshold_percent` |
+| `warnings` | `code` (such as `cache_mix_differs`) and `message` |
+| `findings` | `status` (`new`, `persisting`, `resolved`), kind, title, impact, and a `before` and `after` side or `null` |
+| `verdict` | The verdict, as below |
+
+Each metric has a stable `key`, a `name`, a `unit` (`count`, `ms`,
+`bytes`), `before`, `after`, `delta` and `change_percent`, and `change`:
+`measured`, `zero_baseline` (before is 0 and after isn't, so there is no
+percentage) or `unavailable`:
+
+<Output name="compare-json-metric" />
+
+The `verdict` has a `direction` (`faster`, `slower`, `mixed`,
+`about_same`, `not_comparable`, `no_data`), the `text` line the reports
+print, what `moved` (per endpoint: `resource_type`, `before_entry` and
+`after_entry` or `null`, request counts, `before_ms`/`after_ms`, the
+`phase` carrying the change with its times or `null`, and
+`from_cache_before`/`from_cache_after`), and the `findings` counts:
+
+<Output name="compare-json-verdict" />
+
+## Scan
+
+`harpeek scan --format json`:
+
+| Member | Contents |
+| --- | --- |
+| `file` | The capture's base name |
+| `exposed` | `true` when anything worse than Low was found (exit code 3) |
+| `verdict` | The verdict line |
+| `counts` | Exposures per severity |
+| `checked` | Requests, text bodies and messages read, binary bodies skipped |
+| `exposures` | `severity`, `kind`, `location`, `name` or `null`, `values`, `occurrences`, `requests` and the masked `preview` |
+
+No value the scan finds is ever written, in any format.

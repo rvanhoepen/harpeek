@@ -1,0 +1,44 @@
+$ harpeek analyze before.har
+Findings
+--------------------------------
+High impact, medium confidence: Potential API waterfall
+  Three API requests appear to execute sequentially, consuming 929 ms collectively.
+  Why: Each request started within 6 ms of the previous one finishing, which suggests it waited for that result. The capture does not record the dependency, so the timing may be a coincidence.
+  Potential impact: Running them concurrently could save up to 505 ms (estimate: the chain minus its longest request).
+  Recommendation: Investigate whether these requests can execute concurrently.
+  Requests: #5, #6, #14
+
+High impact, high confidence: Failed requests
+  One request failed with HTTP 500.
+  Why: The capture records each failure directly: no response, a browser network error, or an HTTP error status.
+  Potential impact: Not estimated, since the cost depends on what each request was for.
+  Recommendation: Check the failing endpoints; failed requests waste time and can break features.
+  Requests: #14
+
+Medium impact, high confidence: Slow server response
+  The main document waited 640 ms for its first byte (TTFB).
+  Why: Time to first byte is the recorded wait after the request was sent, so it points at the server rather than the network. The browser cannot parse the page or request its resources until it arrives.
+  Potential impact: Getting it to 200 ms would save about 440 ms on every load (estimate).
+  Recommendation: Check server processing, caching and redirects for the main document; everything else waits on it.
+  Requests: #1
+
+Medium impact, medium confidence: Redundant network activity
+  The same GET endpoint was requested twice within 5 ms.
+  Why: Each repeat that the browser cache did not serve cost a full round trip for the same URL. Whether every request was needed depends on the app, which the capture cannot show.
+  Potential impact: Removing the repeats could save up to 103 ms of request time and 607 B of transfer (estimate: the repeats' own cost).
+  Recommendation: Investigate request deduplication or shared client-side state.
+  Requests: #7, #8
+
+Medium impact, high confidence: Large JavaScript bundle
+  A JavaScript resource decodes to 910 KiB.
+  Why: Decoded size is what the browser has to parse, run or decode after the download. Large resources delay rendering and use memory, even when they transfer compressed.
+  Potential impact: Not estimated, since it depends on how much is needed up front, which the capture cannot show.
+  Recommendation: Split the bundle or defer code that is not needed up front.
+  Requests: #2
+
+Medium impact, high confidence: Large uncompressed resource
+  A 150 KiB CSS resource was transferred without observed compression.
+  Why: The response is text from the network with no Content-Encoding header, so every byte crossed the wire as is. Text usually compresses well.
+  Potential impact: Compression could save about 105 KiB of transfer (estimate: text typically shrinks by 70% or more).
+  Recommendation: Review Brotli or gzip configuration.
+  Requests: #3

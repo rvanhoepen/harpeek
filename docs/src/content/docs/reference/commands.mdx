@@ -1,0 +1,74 @@
+---
+title: Commands and options
+description: Every Harpeek command, option and exit code.
+---
+
+import Output from '../../../components/Output.astro';
+
+<Output name="help" />
+
+## `harpeek`
+
+With no arguments in a terminal, Harpeek opens a launcher: choose Inspect
+or Compare, then pick captures from the `.har` files in the current
+folder, newest first, with their age and size. For Compare it suggests the
+second newest file as before and the newest as after. Esc goes back, q
+quits. Outside a terminal it prints the usage text.
+
+## `harpeek analyze <file.har>`
+
+Reports on one capture. See [Analyzing a capture](/guides/analyzing/).
+
+Options: `--color` or `--format text|markdown|json`, `--include-hosts`,
+`--slow-ms <ms>`, `--oversized-kib <KiB>`.
+
+## `harpeek compare <before.har> <after.har>`
+
+Compares two captures, starting with a verdict. See [Comparing
+captures](/guides/comparing/).
+
+Options: `--color`, `--format text|markdown|json` or `--interactive`,
+`--include-hosts` (not with `--interactive`), `--ignore-origin`.
+
+## `harpeek inspect <file.har>`
+
+Opens one capture full screen. See [The inspector](/guides/inspector/).
+Needs an interactive terminal.
+
+Options: `--slow-ms <ms>`, `--oversized-kib <KiB>`.
+
+## `harpeek scan <file.har>`
+
+Lists what a capture would leak if shared. See [Scanning before you
+share](/guides/scanning/).
+
+Options: `--color` or `--format text|markdown|json`.
+
+## Options
+
+| Option | Meaning |
+| --- | --- |
+| `-` | In place of a file, read the capture from stdin (once per command) |
+| `--color` | Color terminal output |
+| `--format text` | Text for the terminal (the default) |
+| `--format markdown` | Markdown for pull requests and issues |
+| `--format json` | JSON for automation: raw numbers with units in the field names, `null` when unavailable |
+| `--interactive` | Explore the comparison full screen (`compare`) |
+| `--include-hosts` | Add requests, failures, bytes and time per host (`analyze`, `compare`); hosts are left out otherwise |
+| `--ignore-origin` | Match endpoints by method and path only, e.g. a localhost capture against staging (`compare`) |
+| `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
+| `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
+
+Text output has no color unless you pass `--color`, and `--color` can't
+be combined with `--format`: colors are for the terminal only. The
+inspector draws in color, and turns it off when
+[`NO_COLOR`](https://no-color.org) is set.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | The file couldn't be read, or isn't a HAR capture |
+| 2 | Invalid usage |
+| 3 | `scan` found a credential, session value or personal data |

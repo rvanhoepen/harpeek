@@ -1,0 +1,67 @@
+---
+title: Harpeek
+description: A fast, local CLI for HAR files. Analyze one capture, compare two fairly, and scan for what it would leak before you share it.
+template: splash
+hero:
+  tagline: Uncover bottlenecks, understand regressions, and discover opportunities to make your applications faster. From the HAR files your browser already exports, on your own machine.
+  image:
+    file: ../../assets/harpeek-mark.svg
+  actions:
+    - text: Get started
+      link: /start/getting-started/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/rvanhoepen/harpeek
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+import Output from '../../components/Output.astro';
+
+<CardGrid stagger>
+	<Card title="Analyze" icon="magnifier">
+		Latency, failures, transfer sizes, cache use and page timing for one
+		capture, with findings ranked by impact: slow server responses, API
+		waterfalls, repeated, uncompressed or oversized requests.
+	</Card>
+	<Card title="Compare fairly" icon="random">
+		Before and after side by side, with a verdict that uses only numbers
+		that are fair to compare, and a warning when different cache use
+		makes them unfair.
+	</Card>
+	<Card title="Scan before you share" icon="warning">
+		Find the tokens, session cookies, API keys and personal data a HAR
+		would leak to a vendor, a support desk or an AI chat. Named, never
+		printed.
+	</Card>
+	<Card title="Inspect in the terminal" icon="laptop">
+		A full-screen inspector with requests, a waterfall, findings and
+		exposures, down to a single request's phases and cache headers.
+	</Card>
+</CardGrid>
+
+## A verdict you can trust
+
+Two captures of the same page can differ for reasons that have nothing to
+do with your change, most often the browser cache. Harpeek checks that
+first, and says so when a before/after comparison isn't fair:
+
+<Output name="compare-verdict" />
+
+It reports what changed, never why, and with one capture per side it
+always says to repeat.
+
+## Private by default
+
+HAR files often hold URLs with tokens, cookies, headers and response
+bodies. Harpeek runs entirely on your machine and never uploads anything.
+Its reports identify requests by number (`#12`), never print URLs,
+headers, cookies or bodies, and include hosts only when you ask.
+[Read more about privacy](/privacy/).
+
+## Reports for people and scripts
+
+Every command writes text for the terminal, Markdown to paste into a pull
+request, or JSON for automation. Captures can be piped in on stdin.
+[See the reports guide](/guides/reports/).

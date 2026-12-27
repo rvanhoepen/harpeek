@@ -1,0 +1,57 @@
+---
+title: Interactive compare
+description: Explore a comparison of two captures full screen with harpeek compare --interactive.
+---
+
+`harpeek compare <before.har> <after.har> --interactive` opens the
+comparison full screen, with the same keys as [the
+inspector](/guides/inspector/). The header reads `harpeek COMPARE` with a
+`before.har -> after.har` line.
+
+```sh
+harpeek compare before.har after.har --interactive
+```
+
+## Overview
+
+The [verdict](/guides/comparing/#the-verdict) and what moved stay on top.
+Below them, the comparison metrics (green when lower, red when higher) sit
+beside the cache mix. On smaller terminals the sections stack and ↑/↓,
+PgUp/PgDn and Home/End scroll them. When the cache mix differs, the
+verdict says so in the warning color.
+
+## Endpoints
+
+Every endpoint, matched across the captures by method, origin and
+redacted path (IDs collapsed, queries ignored; `--ignore-origin` drops
+the origin), with request counts, median durations and the change, largest
+change in total time first. The lines below name the selected endpoint's
+requests on each side and how many requests the median rests on.
+
+A change marked `~` comes from fewer than 3 timed requests on a side, so
+one slow or cached request could explain it.
+
+## Waterfall
+
+The before timeline above the after one on the same time axis, so the
+bars compare directly. ↑/↓ scroll both.
+
+## Resources
+
+Transferred and decoded size by resource type on both sides, then the ten
+largest resources and how they changed.
+
+## Issues
+
+Findings marked new, persisting or resolved, with what was at stake on
+each side, and a panel with both descriptions and the recommendation.
+
+## Exporting
+
+`e` saves the comparison as Markdown or JSON, or copies the Markdown to
+the clipboard; Tab switches between them. The suggested name is
+`harpeek-compare-<date>-<time>` (the extension is added), and Harpeek
+never writes over an existing file. ↑/↓ includes hosts, which is off each
+time the dialog opens; hosts shown on screen with `H` are left out unless
+you include them. The files are the same as `--format markdown` and
+`--format json` write.

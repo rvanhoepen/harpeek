@@ -1,0 +1,49 @@
+$ harpeek compare before.har after.har --format markdown
+## Harpeek comparison: before.har → after.har
+
+**Verdict: Faster.** Page onLoad -38.12%, request window -27.38%, network median latency -6.59%; one capture each, so repeat to confirm. Failed requests 1 → 0. Findings: 5 resolved, 1 persisting.
+
+What moved: HTML #1: 706 ms → 246 ms, mostly wait (TTFB); Gone: JSON #14, 424 ms; JSON #5: 324 ms → 134 ms, mostly wait (TTFB).
+
+| Metric                 |     Before |      After |   Change |
+| ---------------------- | ---------: | ---------: | -------: |
+| Requests               |         15 |         13 |  -13.33% |
+| Failed requests        |          1 |          0 | -100.00% |
+| Transferred            | 829.67 KiB | 723.75 KiB |  -12.77% |
+| Mean latency           |  157.72 ms |   87.57 ms |  -44.48% |
+| Median latency         |  103.20 ms |   67.20 ms |  -34.88% |
+| P95 latency            |  706.20 ms |  246.20 ms |  -65.14% |
+| Network mean latency   |  262.20 ms |  161.77 ms |  -38.30% |
+| Network median latency |  182.20 ms |  170.20 ms |   -6.59% |
+| Network P95 latency    |  706.20 ms |  246.20 ms |  -65.14% |
+| Page onContentLoad     | 1480.00 ms |  760.00 ms |  -48.65% |
+| Page onLoad            | 1810.00 ms | 1120.00 ms |  -38.12% |
+| Request window         | 1929.20 ms | 1401.00 ms |  -27.38% |
+
+Changes show direction, not cause.
+
+### Cache origin
+
+| Origin            |     Before |      After |
+| ----------------- | ---------: | ---------: |
+| Memory cache      | 2 (13.33%) | 2 (15.38%) |
+| Disk cache        | 4 (26.67%) | 4 (30.77%) |
+| Service worker    |  0 (0.00%) |  0 (0.00%) |
+| Revalidated (304) |  0 (0.00%) |  0 (0.00%) |
+| Network           | 9 (60.00%) | 7 (53.85%) |
+| Unknown           |  0 (0.00%) |  0 (0.00%) |
+
+Cache mix differs by 6.10% (below the 10.00% warning threshold).
+
+### Findings
+
+| Status     | Impact | Finding                     |  Before |   After |
+| ---------- | ------ | --------------------------- | ------: | ------: |
+| Persisting | Medium | Large JavaScript bundle     | 910 KiB | 910 KiB |
+| Resolved   | High   | Potential API waterfall     |  929 ms |       - |
+| Resolved   | High   | Failed requests             |     yes |       - |
+| Resolved   | Medium | Slow server response        |  640 ms |       - |
+| Resolved   | Medium | Redundant network activity  |  103 ms |       - |
+| Resolved   | Medium | Large uncompressed resource | 150 KiB |       - |
+
+<sub>Requests are numbered by their position in each HAR file; URLs are not shown.</sub>

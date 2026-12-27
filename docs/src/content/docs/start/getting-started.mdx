@@ -1,0 +1,104 @@
+---
+title: Getting started
+description: Build Harpeek from source and run it on a sample capture.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import Output from '../../../components/Output.astro';
+
+Harpeek is a single binary. It reads HAR files, the network exports from
+browser developer tools, and runs entirely on your machine.
+
+:::caution[Early work]
+Harpeek is in active development. Expect commands and output to change
+before v0.1.0.
+:::
+
+## Install
+
+Harpeek builds from source with the [Blood](https://github.com/anomalyco/blood)
+compiler and Clang 16 or newer. The compiler version is pinned in
+`package.blood`; `blood` switches to it automatically and offers to
+download it if needed.
+
+<Steps>
+
+1. Install Blood by following the
+   [Blood repository](https://github.com/anomalyco/blood)'s instructions.
+
+2. Clone and build Harpeek:
+
+   ```sh
+   git clone https://github.com/rvanhoepen/harpeek.git
+   cd harpeek
+   blood pkg fetch
+   blood build harpeek.main -o harpeek
+   ```
+
+3. Check that it runs, and put `harpeek` somewhere on your `PATH`:
+
+   ```sh
+   ./harpeek --help
+   ```
+
+</Steps>
+
+## Try it on the sample captures
+
+The repository has synthetic captures of a small shop's front page in
+`docs/examples/`: `before.har`, `after.har` (the same page after a few
+fixes), `warm.har` (the fixed page again with a warm cache) and
+`leaky.har` (a login with made-up secrets). Every example on this site
+comes from them.
+
+```sh
+cd docs/examples
+```
+
+### Analyze one capture
+
+`analyze` summarizes a capture: request counts and latency, failures,
+transfer sizes, cache use, page timing, and findings ranked by impact.
+
+<Output name="analyze-summary" />
+
+The report goes on with transfer sizes, cache origins, page timing, timing
+phases and findings. [Analyzing a capture](/guides/analyzing/) walks
+through it.
+
+### Compare two captures
+
+`compare` opens with a verdict, then puts the metrics side by side:
+
+<Output name="compare-verdict" />
+
+Try `harpeek compare before.har warm.har` to see what happens when the
+cache makes the numbers unfair to compare. [Comparing
+captures](/guides/comparing/) explains both.
+
+### Scan before you share
+
+`scan` lists what a capture would leak if you sent it to someone, without
+printing the values:
+
+<Output name="scan-leaky" />
+
+The exit code is 3 when it finds a credential, session value or personal
+data, so a script can stop an upload.
+
+### Look around
+
+```sh
+harpeek inspect before.har
+harpeek compare before.har after.har --interactive
+```
+
+Both open full screen in the terminal. `?` lists the keys for the current
+view, and `q` quits. Run `harpeek` with no arguments in a folder of `.har`
+files to pick captures from a list.
+
+## Next steps
+
+- [Capture comparable HARs](/start/capturing/) of your own pages.
+- Paste a [Markdown comparison into a pull request](/guides/reports/).
+- See every [command and option](/reference/commands/).

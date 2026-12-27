@@ -1,0 +1,7 @@
+$ harpeek scan after.har
+Harpeek — Exposure scan
+
+Nothing found in the places Harpeek checks. Review before sharing.
+
+Checked 13 requests: URLs, headers, cookies and 0 text bodies and messages.
+Values are never printed: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses.

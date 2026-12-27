@@ -1,0 +1,56 @@
+---
+title: Privacy
+description: What Harpeek reads from a HAR file, what it shows, and what it never does.
+---
+
+HAR files are sensitive. Even a "sanitized" export can hold URLs with
+tokens, request and response bodies, and personal data. Harpeek is built
+on the assumption that whatever you open with it must not leak through it.
+
+## Harpeek never uploads anything
+
+It runs entirely on your machine. It makes no network requests, collects
+no telemetry and has no update check. The captures you open stay where
+they are.
+
+## What reports leave out
+
+Text, Markdown and JSON reports, and the files the interactive compare
+exports:
+
+- identify requests by their entry number in the file (`#12`), never by
+  URL;
+- never include URLs, paths, query strings, headers, cookies, page titles
+  or bodies;
+- name files by their base name, never their folder;
+- include hosts only when you ask, with `--include-hosts` or the export
+  dialog's Hosts option, which starts off every time.
+
+## What the inspector shows
+
+The inspector shows more, on your own screen only:
+
+- Paths, with the host, query string and ID-like segments removed
+  (`/api/users/:id/orders`). See [Paths](/reference/metrics/#paths) for
+  the rules and their limits.
+- In request details, only an allowlist of cache-related header values.
+  No other header is read.
+- Hosts, only after you press `H`, for that session.
+- The values `scan` found, only after you press `V`, for that session.
+
+Text from the capture is cleaned of terminal control sequences before it
+is drawn, so a malicious capture can't take over your terminal.
+
+## What scan never prints
+
+`harpeek scan` reports what it found and where, never the value: at most
+the first 4 and last 2 characters of a long token, and only the length of
+passwords, email addresses and IP addresses. Its tests plant fake secrets
+and check that none appears in any output format.
+
+## This site
+
+These docs are a static site with no analytics, cookies or third-party
+scripts. Every example comes from synthetic captures in the repository's
+[`docs/examples/`](https://github.com/rvanhoepen/harpeek/tree/main/docs/examples),
+never from a real site.

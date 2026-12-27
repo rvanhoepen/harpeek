@@ -1,0 +1,10 @@
+{
+  "key": "median_latency_ms",
+  "name": "Median latency",
+  "unit": "ms",
+  "before": 103.2,
+  "after": 67.2,
+  "delta": -36.0,
+  "change_percent": -34.884,
+  "change": "measured"
+}

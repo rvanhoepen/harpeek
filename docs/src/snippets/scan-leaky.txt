@@ -1,0 +1,19 @@
+$ harpeek scan leaky.har
+Harpeek — Exposure scan
+
+Not safe to share as it is: 3 credentials, 2 session values and 2 personal data items.
+
+Severity    Found                 Where            Name           Values  Requests  Example
+----------  --------------------  ---------------  -------------  ------  --------  ------------------
+Credential  Authorization header  request header   authorization       1  #3        (90 chars)
+Credential  Secret field          request body     password            1  #2        (21 chars)
+Credential  Secret field          response body    token               1  #2        eyJh…3M (83 chars)
+Session     Cookie                request header   sid                 1  #1        7f3c…e6 (32 chars)
+Session     Set-Cookie            response header  sid                 1  #2        7f3c…e6 (32 chars)
+Personal    Email address         request body     email               1  #2        (16 chars)
+Personal    Email address         response body    email               1  #3        (16 chars)
+
+Checked 4 requests: URLs, headers, cookies and 3 text bodies and messages.
+Values are never printed: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses.
+$ echo $?
+3

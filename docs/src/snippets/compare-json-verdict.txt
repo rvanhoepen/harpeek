@@ -1,0 +1,58 @@
+{
+  "verdict": {
+    "direction": "faster",
+    "text": "Faster. Page onLoad -38.12%, request window -27.38%, network median latency -6.59%; one capture each, so repeat to confirm. Failed requests 1 → 0. Findings: 5 resolved, 1 persisting.",
+    "moved": [
+      {
+        "resource_type": "HTML",
+        "before_entry": 1,
+        "after_entry": 1,
+        "before_requests": 1,
+        "after_requests": 1,
+        "before_ms": 706.2,
+        "after_ms": 246.2,
+        "phase": "wait",
+        "phase_before_ms": 640.0,
+        "phase_after_ms": 180.0,
+        "from_cache_before": false,
+        "from_cache_after": false,
+        "text": "HTML #1: 706 ms → 246 ms, mostly wait (TTFB)"
+      },
+      {
+        "resource_type": "JSON",
+        "before_entry": 14,
+        "after_entry": null,
+        "before_requests": 1,
+        "after_requests": 0,
+        "before_ms": 424.2,
+        "after_ms": 0.0,
+        "phase": null,
+        "phase_before_ms": null,
+        "phase_after_ms": null,
+        "from_cache_before": false,
+        "from_cache_after": false,
+        "text": "Gone: JSON #14, 424 ms"
+      },
+      {
+        "resource_type": "JSON",
+        "before_entry": 5,
+        "after_entry": 5,
+        "before_requests": 1,
+        "after_requests": 1,
+        "before_ms": 324.2,
+        "after_ms": 134.2,
+        "phase": "wait",
+        "phase_before_ms": 310.0,
+        "phase_after_ms": 120.0,
+        "from_cache_before": false,
+        "from_cache_after": false,
+        "text": "JSON #5: 324 ms → 134 ms, mostly wait (TTFB)"
+      }
+    ],
+    "findings": {
+      "new": 0,
+      "resolved": 5,
+      "persisting": 1
+    }
+  }
+}

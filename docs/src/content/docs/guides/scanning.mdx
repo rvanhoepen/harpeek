@@ -1,0 +1,101 @@
+---
+title: Scanning before you share
+description: Use harpeek scan to find the tokens, session cookies, keys and personal data a HAR file would leak.
+---
+
+import Output from '../../../components/Output.astro';
+
+HAR files get attached to support tickets, sent to vendors and pasted into
+AI chats. They often carry far more than the network timing someone asked
+for. Chrome's sanitized export drops only cookies and the `Authorization`
+header; tokens in URLs, request bodies, responses and WebSocket messages
+stay.
+
+`harpeek scan <file.har>` tells you what is in there before you send it.
+It reports and never changes the file.
+
+<Output name="scan-leaky" />
+
+## Reading the report
+
+- **Severity**: what someone could do with it.
+  - **Credential**: act as the user or the service until it is revoked
+    (passwords, API keys, bearer tokens, private keys).
+  - **Session**: a logged-in session that may still be valid (session
+    cookies, OAuth codes).
+  - **Personal**: personal data about someone (email addresses, public IP
+    addresses).
+  - **Low**: unlikely to matter alone (CSRF tokens, other cookies, private
+    IP addresses).
+- **Found** and **Where**: what kind of value and where it sits: URL,
+  request or response header, cookie, request or response body, or a
+  WebSocket message.
+- **Name**: the header, cookie, parameter or JSON key it was found in, so
+  you know where to look. `-` means it was found in free text.
+- **Values** and **Requests**: how many distinct values and which entries
+  hold them.
+- **Example**: never the value. Tokens of 20 characters or more show their
+  first 4 and last 2 characters; passwords, emails, IP addresses, URL
+  credentials and private keys show only their length.
+
+A capture with nothing found still doesn't read as "safe": Harpeek checks
+the places it knows, and you know your data better.
+
+<Output name="scan-clean" />
+
+## What it looks for
+
+- **Named secrets**: fields, parameters and headers whose names announce
+  a password, secret, token, API key, signature or session, plus
+  `Authorization` headers and every cookie.
+- **Known formats**: JSON Web Tokens, AWS access keys, GitHub tokens,
+  Stripe live keys, Slack tokens, Google API keys and PEM private keys,
+  wherever they appear.
+- **Personal data**: email addresses (not in HTML, scripts or stylesheets,
+  where they are mostly contact addresses), and client IP addresses in
+  forwarding headers and JSON fields.
+
+It reads URLs (query and fragment, percent-decoded, and `user:password@`),
+request and response headers, cookies, text request and response bodies
+(JSON by key, forms by field, anything else by format) and WebSocket
+messages. Binary bodies are skipped and counted.
+
+## Stopping an upload in a script
+
+The exit code is 3 when the scan finds anything worse than Low, 0 when it
+doesn't:
+
+```sh
+harpeek scan capture.har || echo "Do not share capture.har as it is"
+```
+
+`--format markdown` and `--format json` work as they do for the other
+commands; the JSON has `exposed`, the verdict, counts per severity and
+every exposure. See [Reports for PRs and CI](/guides/reports/).
+
+## Looking at the values yourself
+
+To see what was found, open the capture in the inspector and go to the
+**Exposure** view (`5`):
+
+```sh
+harpeek inspect leaky.har
+```
+
+The view lists the same exposures with what each severity means and what
+to do. Enter opens the request it was found in, and the request's details
+list its exposures. Values stay masked until you press `V`, which shows
+them on screen until you press it again. They are never written to any
+report or export.
+
+## What to do about it
+
+- **Keys and tokens**: revoke them. Once the file is shared, removing them
+  is too late.
+- **Session cookies**: log out of the session the capture was taken in, or
+  remove the cookie headers.
+- **Personal data**: remove or replace it if the recipient shouldn't see
+  it.
+
+Harpeek doesn't rewrite captures. Re-run the scan on the file you edited
+to check it.

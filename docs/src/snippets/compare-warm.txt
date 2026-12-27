@@ -1,0 +1,33 @@
+$ harpeek compare before.har warm.har
+Harpeek — Performance comparison
+
+Verdict: Not directly comparable. The cache mix differs by 29.20%, so page timings, the request window and transferred bytes are not comparable. Network-only latency, which the cache does not serve: median -16.47%, P95 -65.14% (9 and 4 requests, few samples). Failed requests 1 → 0. Findings: 5 resolved, 1 persisting.
+What moved: HTML #1: 706 ms → 246 ms, mostly wait (TTFB); Gone: JSON #14, 424 ms; Image #9 → #8: 232 ms → 1 ms, from cache after.
+
+Metric                      Before       After    Change
+----------------------  ----------  ----------  --------
+Requests                        15          13   -13.33%
+Failed requests                  1           0  -100.00%
+Transferred             829.67 KiB   24.87 KiB   -97.00%
+Mean latency             157.72 ms    50.75 ms   -67.82%
+Median latency           103.20 ms     1.00 ms   -99.03%
+P95 latency              706.20 ms   246.20 ms   -65.14%
+Network mean latency     262.20 ms   162.70 ms   -37.95%
+Network median latency   182.20 ms   152.20 ms   -16.47%
+Network P95 latency      706.20 ms   246.20 ms   -65.14%
+Page onContentLoad      1480.00 ms   420.00 ms   -71.62%
+Page onLoad             1810.00 ms   510.00 ms   -71.82%
+Request window          1929.20 ms  1401.00 ms   -27.38%
+
+Cache origin
+Origin                 Before       After
+-----------------  ----------  ----------
+Memory cache       2 (13.33%)  5 (38.46%)
+Disk cache         4 (26.67%)  4 (30.77%)
+Service worker      0 (0.00%)   0 (0.00%)
+Revalidated (304)   0 (0.00%)   0 (0.00%)
+Network            9 (60.00%)  4 (30.77%)
+Unknown             0 (0.00%)   0 (0.00%)
+
+Warning: Cache characteristics differ between captures. Request latency, page timings and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions.
+Cache mix differs by 29.20% (warning threshold 10.00%).

@@ -1,0 +1,63 @@
+---
+title: Reports for PRs and CI
+description: Markdown for pull requests, JSON for scripts, and reading captures from stdin.
+---
+
+import Output from '../../../components/Output.astro';
+
+Every command writes text by default. `--format markdown` and
+`--format json` write the same report for people and for scripts. All
+three leave out URLs, headers, cookies and bodies, name files by their base
+name and requests by entry number, and include hosts only with
+`--include-hosts`.
+
+## Markdown for pull requests
+
+`--format markdown` is ready to paste into a pull request or issue on
+GitHub, GitLab and most other forges:
+
+<Output name="compare-markdown" />
+
+In a comparison, findings are paired as new, persisting or resolved, and
+the new ones are spelled out. Text that comes from the capture is escaped,
+so it can't break the table or inject links.
+
+## JSON for scripts
+
+`--format json` writes one JSON document to stdout; errors go to stderr. It
+starts with `"schema_version": 1`, and fields are only ever added within a
+version. Units are in the field names (`median_latency_ms`,
+`transferred_bytes`), values are raw numbers, and unavailable values are
+`null`. Each metric in a comparison says how it changed:
+
+<Output name="compare-json-metric" />
+
+The comparison ends with its verdict:
+
+<Output name="compare-json-verdict" />
+
+[JSON output](/reference/json/) describes every field. For example, to
+print the verdict's direction with `jq`:
+
+```sh
+harpeek compare before.har after.har --format json | jq -r .verdict.direction
+```
+
+## Reading from stdin
+
+Use `-` in place of a file to read the capture from stdin, for `analyze`,
+`scan`, and one side of `compare`:
+
+```sh
+gunzip -c capture.har.gz | harpeek analyze -
+curl -s https://ci.example/artifacts/run.har | harpeek compare baseline.har -
+```
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | The file couldn't be read, or isn't a HAR capture |
+| 2 | Invalid usage |
+| 3 | `scan` found a credential, session value or personal data |

@@ -1,0 +1,153 @@
+$ harpeek analyze before.har
+Harpeek — Network Analysis
+==========================
+
+Requests: 15
+Failed:   1
+
+Latency
+--------------------------
+Min:     1.00 ms
+Max:     706.20 ms
+Mean:    157.72 ms
+Median:  103.20 ms
+P95:     706.20 ms
+
+Diagnostics
+--------------------------
+Slow requests:  1
+Repeated GETs:  1
+Repeated URLs:  1
+HTTP 4xx:       0
+HTTP 5xx:       1
+No response:    0
+
+Slowest requests
+Request  Status     Duration
+-------  --------  ---------
+#1       HTTP 200  706.20 ms
+#14      HTTP 500  424.20 ms
+#5       HTTP 200  324.20 ms
+#9       HTTP 200  232.20 ms
+#2       HTTP 200  182.20 ms
+
+Repeated GETs by URL (URLs not shown)
+Requests  Count  Type
+--------  -----  ----
+#7, #8        2  JSON
+
+Thresholds: slow >= 500.00 ms, oversized >= 512.00 KiB
+
+Network transfer
+--------------------------------
+Known transferred:  829.67 KiB
+Decoded content:    1.68 MiB
+Oversized resources: 1
+Unknown transfers:   0
+Unknown content:     0
+
+Decoded content by type
+Resource          Size
+----------  ----------
+JavaScript  910.00 KiB
+Images      480.00 KiB
+CSS         150.00 KiB
+Fonts        96.00 KiB
+HTML         48.00 KiB
+JSON         32.12 KiB
+
+Largest decoded resources
+Request  Type           Decoded  Transferred
+-------  ----------  ----------  -----------
+#2       JavaScript  910.00 KiB   273.29 KiB
+#9       Images      380.00 KiB   380.29 KiB
+#3       CSS         150.00 KiB   150.29 KiB
+#4       Fonts        96.00 KiB          0 B
+#1       HTML         48.00 KiB    14.69 KiB
+
+Cache
+--------------------------------
+Origin               Requests
+-----------------  ----------
+Memory cache       2 (13.33%)
+Disk cache         4 (26.67%)
+Service worker      0 (0.00%)
+Revalidated (304)   0 (0.00%)
+Network            9 (60.00%)
+Unknown             0 (0.00%)
+
+Network-only latency (excludes cache, service worker and 304 responses)
+Min:     100.20 ms
+Max:     706.20 ms
+Mean:    262.20 ms
+Median:  182.20 ms
+P95:     706.20 ms
+
+Pages
+--------------------------------
+Page  Requests  onContentLoad      onLoad  Request window
+----  --------  -------------  ----------  --------------
+#1          15     1480.00 ms  1810.00 ms      1929.20 ms
+
+onContentLoad and onLoad are browser events, measured from the page start.
+
+Request window: 1929.20 ms (first request start to last request end)
+Requests overlap, so the window is shorter than their summed durations.
+
+Timing phases (network-only requests: 9)
+--------------------------------
+Phase        Requests    Median        P95
+-----------  --------  --------  ---------
+Blocked             9   2.00 ms    2.00 ms
+DNS                 1  12.00 ms   12.00 ms
+Connect             1  34.00 ms   34.00 ms
+Send                9   0.20 ms    0.20 ms
+Wait (TTFB)         9  98.00 ms  640.00 ms
+Receive             9  12.00 ms  160.00 ms
+
+Phases do not overlap; Connect includes TLS. Requests count only where
+the phase applies (a reused connection has no DNS or Connect).
+
+Findings
+--------------------------------
+High impact, medium confidence: Potential API waterfall
+  Three API requests appear to execute sequentially, consuming 929 ms collectively.
+  Why: Each request started within 6 ms of the previous one finishing, which suggests it waited for that result. The capture does not record the dependency, so the timing may be a coincidence.
+  Potential impact: Running them concurrently could save up to 505 ms (estimate: the chain minus its longest request).
+  Recommendation: Investigate whether these requests can execute concurrently.
+  Requests: #5, #6, #14
+
+High impact, high confidence: Failed requests
+  One request failed with HTTP 500.
+  Why: The capture records each failure directly: no response, a browser network error, or an HTTP error status.
+  Potential impact: Not estimated, since the cost depends on what each request was for.
+  Recommendation: Check the failing endpoints; failed requests waste time and can break features.
+  Requests: #14
+
+Medium impact, high confidence: Slow server response
+  The main document waited 640 ms for its first byte (TTFB).
+  Why: Time to first byte is the recorded wait after the request was sent, so it points at the server rather than the network. The browser cannot parse the page or request its resources until it arrives.
+  Potential impact: Getting it to 200 ms would save about 440 ms on every load (estimate).
+  Recommendation: Check server processing, caching and redirects for the main document; everything else waits on it.
+  Requests: #1
+
+Medium impact, medium confidence: Redundant network activity
+  The same GET endpoint was requested twice within 5 ms.
+  Why: Each repeat that the browser cache did not serve cost a full round trip for the same URL. Whether every request was needed depends on the app, which the capture cannot show.
+  Potential impact: Removing the repeats could save up to 103 ms of request time and 607 B of transfer (estimate: the repeats' own cost).
+  Recommendation: Investigate request deduplication or shared client-side state.
+  Requests: #7, #8
+
+Medium impact, high confidence: Large JavaScript bundle
+  A JavaScript resource decodes to 910 KiB.
+  Why: Decoded size is what the browser has to parse, run or decode after the download. Large resources delay rendering and use memory, even when they transfer compressed.
+  Potential impact: Not estimated, since it depends on how much is needed up front, which the capture cannot show.
+  Recommendation: Split the bundle or defer code that is not needed up front.
+  Requests: #2
+
+Medium impact, high confidence: Large uncompressed resource
+  A 150 KiB CSS resource was transferred without observed compression.
+  Why: The response is text from the network with no Content-Encoding header, so every byte crossed the wire as is. Text usually compresses well.
+  Potential impact: Compression could save about 105 KiB of transfer (estimate: text typically shrinks by 70% or more).
+  Recommendation: Review Brotli or gzip configuration.
+  Requests: #3

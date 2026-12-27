@@ -1,0 +1,5 @@
+$ harpeek compare before.har after.har
+Harpeek — Performance comparison
+
+Verdict: Faster. Page onLoad -38.12%, request window -27.38%, network median latency -6.59%; one capture each, so repeat to confirm. Failed requests 1 → 0. Findings: 5 resolved, 1 persisting.
+What moved: HTML #1: 706 ms → 246 ms, mostly wait (TTFB); Gone: JSON #14, 424 ms; JSON #5: 324 ms → 134 ms, mostly wait (TTFB).

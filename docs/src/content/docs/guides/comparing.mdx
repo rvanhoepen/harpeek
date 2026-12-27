@@ -1,0 +1,94 @@
+---
+title: Comparing captures
+description: How harpeek compare reads two captures, what its verdict means, and when the numbers are not comparable.
+---
+
+import Output from '../../../components/Output.astro';
+
+`harpeek compare <before.har> <after.har>` puts two captures side by side.
+It starts with a verdict, then shows every metric with its change, then
+where the responses came from in each capture.
+
+<Output name="compare" />
+
+## The verdict
+
+The first line answers "did it get faster?" using only numbers that are
+fair to compare.
+
+- When the captures used the cache alike, the verdict looks at **page
+  onLoad**, the **request window** and **network median latency**. A change
+  counts when it is at least 5% and at least 20 ms; smaller ones are no
+  change. All lower reads **Faster**, all higher **Slower**, both
+  **Mixed**, none **About the same**.
+- When the cache mix differs (see below), it reads **Not directly
+  comparable**, names what isn't comparable, and reports only latency for
+  requests that went to the network, with how many there were. Fewer than
+  10 on a side are "few samples".
+- Then any change in failed requests, and how many findings were resolved,
+  are new, or persist.
+
+With a single capture per side there is no way to tell a real change from
+noise, so the verdict always ends with "one capture each, so repeat to
+confirm". Harpeek reports what changed, never why.
+
+## What moved
+
+The second line ties the change to requests: up to three endpoints whose
+total time changed by 50 ms or more, largest first. They are named by
+resource type and entry number, never by path:
+
+- `HTML #1: 706 ms → 246 ms, mostly wait (TTFB)`: the phase that carried
+  most of the change, here the server's time to first byte.
+- `Image #9 → #8: 232 ms → 1 ms, from cache after`: the cache explains the
+  move, not your change.
+- `Gone: JSON #14, 424 ms` and `New: …`: an endpoint only one capture has.
+
+Entry numbers can differ between the files, so a request shows both when
+they do (`#9 → #8`).
+
+## The metrics table
+
+Changes are `(after - before) / before`. A zero baseline with a non-zero
+after reads `New`, and an unavailable value `N/A`. Green means lower and red
+higher with `--color`; colors show a direction, not a judgment.
+
+Page events are compared only when each capture has exactly one page, and
+the transferred total is `N/A` when either capture has a request with an
+unknown transfer size.
+
+## When the cache makes it unfair
+
+The cache mix is how the requests split across memory cache, disk cache,
+service worker, revalidation (304) and network. Harpeek measures how far
+the two mixes are apart (the total variation distance) and warns at 10
+percentage points or more:
+
+<Output name="compare-warm" />
+
+Capture both sides with the same cache state: see [Capturing comparable
+HARs](/start/capturing/#keep-the-cache-state-the-same). If either capture
+doesn't record cache use (anything but a Chrome DevTools export), the
+comparison says comparability was not assessed instead of warning.
+
+## Matching requests across captures
+
+Requests pair up across captures by **endpoint**: the method, the origin
+and the path with IDs collapsed (`/api/products/1842/reviews` becomes
+`/api/products/:id/reviews`) and the query ignored. That pairing drives
+what moved, the [interactive compare](/guides/interactive-compare/)'s
+Endpoints and Resources views, and which findings count as resolved.
+
+To compare a local capture with a deployed one, match by method and path
+alone:
+
+```sh
+harpeek compare localhost.har staging.har --ignore-origin
+```
+
+## Hosts
+
+Hosts are left out by default. `--include-hosts` adds requests, bytes and
+time per host on both sides:
+
+<Output name="compare-hosts" />

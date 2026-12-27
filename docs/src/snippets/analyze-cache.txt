@@ -1,0 +1,18 @@
+$ harpeek analyze before.har
+Cache
+--------------------------------
+Origin               Requests
+-----------------  ----------
+Memory cache       2 (13.33%)
+Disk cache         4 (26.67%)
+Service worker      0 (0.00%)
+Revalidated (304)   0 (0.00%)
+Network            9 (60.00%)
+Unknown             0 (0.00%)
+
+Network-only latency (excludes cache, service worker and 304 responses)
+Min:     100.20 ms
+Max:     706.20 ms
+Mean:    262.20 ms
+Median:  182.20 ms
+P95:     706.20 ms

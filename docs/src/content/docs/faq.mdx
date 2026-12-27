@@ -1,0 +1,65 @@
+---
+title: Limitations and FAQ
+description: What Harpeek can't tell from a HAR file, and answers to common questions.
+---
+
+## What a HAR can't tell you
+
+- **Why something happened.** A HAR records requests and their timing, not
+  the code that made them. Harpeek reports what changed, never what caused
+  it, and its findings say "appears to" when they infer from timing.
+- **Rendering metrics.** HAR files have `onContentLoad` and `onLoad`, not
+  Largest Contentful Paint, Interaction to Next Paint or other Core Web
+  Vitals. Harpeek never labels anything as one of those.
+- **Which request waited for which.** HAR doesn't record dependencies, so
+  an API waterfall is a pattern in the timing, not a proven chain.
+- **Noise.** One capture per side can't separate a real change from
+  run-to-run variation. Capture again before you trust a small change.
+
+## Why does the comparison say "Not directly comparable"?
+
+The two captures used the browser cache differently: their split of
+requests across memory cache, disk cache, revalidation and network differs
+by 10 percentage points or more. Cached requests take a millisecond, so a
+warm cache alone can halve page load. See [Capturing comparable
+HARs](/start/capturing/#keep-the-cache-state-the-same).
+
+## Why does it say comparability was not assessed?
+
+At least one capture doesn't record cache use. Only Chrome DevTools exports
+do; Firefox, Safari and most tools don't mark which requests came from the
+cache, and Harpeek doesn't guess.
+
+## Why are page events `N/A`?
+
+They are compared only when each capture holds exactly one page. Turn off
+**Preserve log** in DevTools, or capture one page load per file.
+
+## Why doesn't the inspector show my URLs?
+
+So that screenshots and screen shares don't leak them. Paths are shown with
+IDs and queries removed; `H` shows hosts for the session. Full URLs,
+headers and bodies are never shown. See [Privacy](/privacy/).
+
+## Does `scan` find everything?
+
+No. It finds what it knows to look for: named secrets, cookies, a set of
+key formats, email addresses and client IPs. A secret with an innocent name
+and no known format can pass. When nothing is found it says "Nothing found
+in the places Harpeek checks. Review before sharing." rather than "safe".
+
+## Can Harpeek clean a HAR file?
+
+Not yet. `scan` reports and never changes the file. Remove what it finds
+with your own tools, then scan again to check.
+
+## Which captures can it read?
+
+Any HAR 1.2 file: Chrome, Edge, Firefox and Safari exports, Playwright and
+most proxies. Fields Harpeek doesn't need are ignored, and an unexpected
+value blanks one detail rather than rejecting the file.
+
+## Is there a binary download?
+
+Not yet: build it from source as in [Getting
+started](/start/getting-started/). Releases come with v0.1.0.

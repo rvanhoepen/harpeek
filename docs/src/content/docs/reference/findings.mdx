@@ -1,0 +1,118 @@
+---
+title: Findings
+description: Every finding rule Harpeek applies, with its impact, confidence and estimate.
+---
+
+Findings turn a capture's numbers into things worth a look. Each has:
+
+- an **impact**: High, Medium or Low;
+- a **confidence**: High when the capture records the fact directly,
+  Medium or Low when it is inferred from timing, and one level lower when
+  it rests on a guessed type (an API call or document known only by its
+  response's MIME type);
+- a description with the numbers, an explanation of why it matters, a
+  **potential impact** (an estimated saving, labeled as an estimate, or why
+  there is none), a recommendation, and the requests involved.
+
+A HAR records what happened, not why, so findings hedge: "appear to",
+"potential", "without observed compression". They are ordered by impact,
+then the time at stake, then the bytes, then the first request.
+
+## Potential API waterfall
+
+API requests (Chrome's `xhr` or `fetch`, else a JSON response; not from
+the cache) where each starts 0 to 100 ms after the previous one ends, three
+or more in a chain.
+
+- **Impact**: High when the chain spans 500 ms or more, Medium from 200 ms.
+- **Confidence**: Medium when every gap is 20 ms or less, else Low. The
+  capture doesn't record which request waited for which.
+- **Estimate**: the chain's span minus its longest request, if they ran
+  concurrently.
+
+## Redundant network activity
+
+A URL requested with GET more than once, with at least two of the requests
+going to the network.
+
+- **Impact**: Medium for three or more network requests, or when all of
+  them start within one second; else Low.
+- **Estimate**: the repeats' own time and transfer.
+
+When only one of them used the network, it is **Repeated requests served
+from cache**, Low.
+
+## Large uncompressed resource
+
+An HTML, CSS, JavaScript or JSON body from the network of 100 KiB or more
+with no `Content-Encoding`.
+
+- **Impact**: Medium; High from 500 KiB.
+- **Estimate**: 70% of the body, since text typically compresses that
+  well.
+
+Smaller ones (1 KiB or more) together form one Low **Uncompressed text**
+finding.
+
+## Slow server response
+
+The page's main document, not from the cache, waiting 400 ms or more for
+its first byte.
+
+- **Impact**: Medium; High from 800 ms.
+- **Estimate**: its wait above 200 ms.
+
+**Slow API responses**: API requests waiting one second or more for their
+first byte, Medium, with the same estimate.
+
+## Connection setup cost
+
+DNS plus connect time (TLS included) over the requests that opened a new
+connection.
+
+- **Impact**: Low from 100 ms, Medium from 300 ms. Not estimated.
+
+## Revalidated requests
+
+All 304 responses together.
+
+- **Impact**: Medium for five or more, or 300 ms or more in total; else
+  Low.
+- **Estimate**: their recorded time.
+
+## Large resource
+
+A resource whose decoded size reaches the oversized threshold (512 KiB,
+`--oversized-kib`), once per URL. Titled **Large image**, **Large
+JavaScript bundle** or **Large resource**.
+
+- **Impact**: Medium; High at four times the threshold. Not estimated: it
+  depends on how much is needed up front.
+
+## Failed requests
+
+All failures together: no response, a browser network error, or an HTTP
+4xx or 5xx status.
+
+- **Impact**: High with a 5xx or a failed document, else Medium. Not
+  estimated.
+
+## Slow requests
+
+Requests at the slow threshold (500 ms, `--slow-ms`) or above, except ones
+a slow server response finding already covers.
+
+- **Impact**: Low; Medium at twice the threshold. Not estimated.
+
+## Cache data unavailable
+
+The capture doesn't record cache use (it isn't a Chrome DevTools export),
+so cache-based checks and network-only numbers are limited. Low.
+
+## In a comparison
+
+Findings pair up across the two captures as **new**, **persisting** or
+**resolved**. Findings about one URL (a waterfall, repeats, a large or
+large uncompressed resource) pair by kind and the
+[endpoint](/guides/comparing/#matching-requests-across-captures) of their
+first request; the rest by kind and title.

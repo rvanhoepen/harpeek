@@ -1,0 +1,23 @@
+$ harpeek --help
+Usage:
+  harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-hosts] [--slow-ms <ms>] [--oversized-kib <KiB>]
+  harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--include-hosts] [--ignore-origin]
+  harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
+  harpeek scan <file.har> [--color | --format text|markdown|json]
+
+Options:
+  --color                Color terminal output
+  -                      In place of a file: read the capture from stdin
+                         (analyze and compare, once)
+  --format <format>      Output as text (default), markdown (for pull
+                         requests) or json (for automation)
+  --interactive          Explore the comparison full screen
+  --include-hosts        Add requests, bytes and time per host (hosts are
+                         left out by default; not with --interactive)
+  --ignore-origin        Match endpoints by method and path only (compare
+                         localhost with staging)
+  --slow-ms <ms>         Requests taking at least this long are slow (default 500)
+  --oversized-kib <KiB>  Decoded resources at least this large are oversized (default 512)
+
+Exit codes: 0 done, 1 unreadable file or HAR, 2 invalid usage, 3 scan found
+a credential, session value or personal data.

@@ -1,0 +1,93 @@
+---
+title: Capturing comparable HARs
+description: Export HAR files from Chrome DevTools so that before and after captures can be compared fairly.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import Output from '../../../components/Output.astro';
+
+A comparison is only as fair as its captures. Two captures of the same
+page can differ by half for reasons that have nothing to do with your
+change: a warm cache, a different network, an extra page in the
+recording. This page shows how to capture so that the numbers mean
+something.
+
+## Export from Chrome DevTools
+
+Chrome's exports carry the most information: whether each request came
+from the memory or disk cache, its priority, and its timing phases.
+Harpeek reads cache use only from Chrome DevTools exports.
+
+<Steps>
+
+1. Open DevTools (F12) and the **Network** panel.
+
+2. Set the conditions you want to compare, and keep them the same for
+   both captures:
+   - **Disable cache** checked for a cold load, or unchecked with the
+     same warm-up for both captures.
+   - The same **throttling** preset, or none for both.
+   - **Preserve log** unchecked, so each capture holds one page load.
+
+3. Clear the log, then load the page and do the same journey you will do
+   for the other capture.
+
+4. Export: the download arrow in the Network toolbar, or right-click a
+   request and choose **Save all as HAR**. Chrome 130 and later export
+   *sanitized* by default, which drops cookies and the `Authorization`
+   header. Tokens in URLs and bodies stay; run
+   [`harpeek scan`](/guides/scanning/) before you share the file.
+
+</Steps>
+
+## Keep the cache state the same
+
+The cache changes almost every number: a request served from memory takes
+a millisecond, the same request over the network can take hundreds.
+Harpeek compares where the responses came from in both captures, and when
+the mix differs by 10 percentage points or more, it stops calling a
+direction:
+
+<Output name="compare-warm" />
+
+The two captures are of the same page; only the cache was warm the second
+time. Page onLoad, the request window and the transferred bytes are not
+comparable, so the verdict reports only latency for requests that went to
+the network, and lists what moved because of the cache.
+
+To compare fairly, capture both sides the same way: both with **Disable
+cache**, or both after the same warm-up load.
+
+## One capture is one sample
+
+Network timing varies from load to load. A single capture per side can't
+tell a real change from noise, so Harpeek's verdict always ends with
+"one capture each, so repeat to confirm", and treats changes under 5% or
+20 ms as no change. If a result matters, capture it again and see whether
+it holds.
+
+## Page events need one page
+
+`onContentLoad` and `onLoad` are compared only when each capture has
+exactly one page. With **Preserve log** on, or a journey that navigates,
+a capture holds several pages and those rows show `N/A`.
+
+## Other browsers and tools
+
+Firefox and Safari export HAR files too, and Harpeek reads them. They
+don't record whether a request came from the cache, so Harpeek counts
+those requests as unknown rather than guessing, and the comparison says
+comparability was not assessed.
+
+Any tool that writes HAR works, for example Playwright:
+
+```sh
+npx playwright open --save-har=run.har https://shop.example/
+```
+
+Harpeek reads from stdin too, so compressed captures need no temporary
+file:
+
+```sh
+gunzip -c run.har.gz | harpeek analyze -
+```

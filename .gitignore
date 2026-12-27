@@ -8,4 +8,6 @@
 *.obj
 /harpeek
 *.har
+# Synthetic captures for the docs; real captures never enter the repository.
+!docs/examples/*.har
 *.private.md

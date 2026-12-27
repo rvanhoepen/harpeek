@@ -1,0 +1,82 @@
+---
+title: The inspector
+description: Explore one capture full screen in the terminal with harpeek inspect.
+---
+
+`harpeek inspect <file.har>` opens one capture full screen. It needs an
+interactive terminal; use [`analyze`](/guides/analyzing/) in scripts and
+pipes.
+
+```sh
+harpeek inspect before.har
+```
+
+Five views sit in tabs along the top. Tab and Shift+Tab cycle them, and
+`1` to `5` jump straight to one. `?` shows the keys for the current view;
+the footer lists the most useful ones.
+
+## Overview
+
+The headline numbers from `analyze`: requests, latency, transfer, cache
+origins and pages.
+
+## Requests
+
+Every request with its entry number, method, path, status, type, origin,
+sizes and duration. Paths are redacted: the host, query string and ID-like
+segments are removed (`/api/products/:id/reviews`).
+
+On terminals of 100 columns or more a details pane sits beside the list;
+on narrower ones Enter opens it. The pane shows:
+
+- protocol, priority and what started the request;
+- a timing bar and the six phases (blocked, DNS, connect with TLS, send,
+  wait, receive), and when the request finished relative to onLoad;
+- transferred and decoded sizes, and the compression ratio;
+- where the response came from, and an allowlist of cache headers
+  (`Cache-Control`, `Age`, `Vary`, `Content-Encoding`, one CDN verdict
+  header; `ETag`, `Last-Modified` and `Expires` only as present or not);
+- whether the connection was new or reused;
+- flags such as slow, oversized or uncompressed, other requests for the
+  same URL, and what the [scan](/guides/scanning/) found in it.
+
+`/` filters the list by words like `js`, `post`, `4xx`, `404`, `failed` or
+`-png` (a leading `-` excludes). `s` cycles the sort: file order, slowest,
+most transferred, largest, highest status; `S` reverses it.
+
+## Waterfall
+
+Every request as a bar on one time axis, colored by phase, with lines for
+the page's DOMContentLoaded and Load events. It shares the selection,
+filter and sort with Requests, and Enter opens the selected request there.
+
+## Issues
+
+The [findings](/reference/findings/), ranked by impact, with how many
+requests each involves and the time or bytes at stake. The panel below
+shows the selected finding's confidence, explanation, potential impact and
+recommendation, and lists its requests: ←/→ pick one and Enter opens it in
+Requests.
+
+## Exposure
+
+What the capture would leak if shared, as [`harpeek
+scan`](/guides/scanning/) reports it: the verdict, then each exposure by
+severity with where it sits and its field name. The panel says what it
+means and what to do, and lists its requests; ←/→ pick one and Enter opens
+it in Requests.
+
+## Hosts and values stay hidden
+
+Two keys show more on screen, for that session only:
+
+- `H` shows hosts in paths (`shop.example/api/cart`), and lets the filter
+  match them.
+- `V` shows the values the scan found, in the Exposure view and in request
+  details.
+
+Both are off every time the inspector starts, the header says "hosts
+shown" or "values shown" while they are on, and neither ever reaches a
+report or export.
+
+See [Keys](/reference/keys/) for every key.

@@ -1,0 +1,24 @@
+---
+// Shows a generated CLI snippet from src/snippets/ (npm run snippets), so
+// output in the docs always comes from the binary, never typed by hand.
+import { Code } from '@astrojs/starlight/components';
+
+interface Props {
+	/** File name in src/snippets/, without .txt. */
+	name: string;
+	/** Optional title above the block. */
+	title?: string;
+}
+
+const files = import.meta.glob<string>('../snippets/*.txt', { query: '?raw', import: 'default', eager: true });
+const { name, title } = Astro.props;
+const code = files[`../snippets/${name}.txt`];
+
+if (code === undefined) {
+	throw new Error(`No snippet "${name}" in src/snippets/: add it to scripts/snippets.mjs and run npm run snippets.`);
+}
+
+const lang = code.trimStart().startsWith('{') ? 'json' : 'text';
+---
+
+<Code code={code.trimEnd()} lang={lang} title={title} />

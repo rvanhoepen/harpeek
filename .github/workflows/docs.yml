@@ -1,0 +1,72 @@
+name: Docs
+
+# The docs site in docs/. Snippets are generated from the binary, so
+# changes to the CLI run this too: a snippet that no longer matches the
+# binary's output fails the build.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'src/**'
+      - 'package.blood'
+      - 'package.lock'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'src/**'
+      - 'package.blood'
+      - 'package.lock'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: snippets, check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@v7
+
+      # The binary the snippets come from. Move the action's tag along with
+      # the toolchain pin in package.blood, as in ci.yml.
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
+
+      - name: Build harpeek
+        working-directory: .
+        run: blood pkg fetch && blood build harpeek.main -o harpeek
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: docs/.nvmrc
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Snippets match the binary
+        run: npm run snippets:check
+
+      - name: astro check
+        run: npm run check
+
+      # Starlight's link validator runs as part of the build.
+      - name: astro build
+        run: npm run build
+
+      - name: Cloudflare config is valid
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx wrangler deploy --dry-run

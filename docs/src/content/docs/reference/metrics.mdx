@@ -1,0 +1,112 @@
+---
+title: Metrics
+description: How Harpeek computes every number it reports.
+---
+
+These definitions are part of the product: when one changes, this page
+changes with it. Harpeek never shows a missing value as zero; it says
+`N/A`, `New` or "no data".
+
+## Latency
+
+- A request's duration is its HAR `time`, in milliseconds, rounded only
+  for display.
+- The summary is min, max, mean, median and P95. The median averages the
+  two middle values for an even count. P95 is the nearest rank: index
+  `n - n / 20 - 1` of the sorted durations.
+- Negative durations are left out. An empty set of requests has no
+  summary.
+- **Network-only latency** uses only requests that went to the network,
+  so cache hits, service worker responses and 304 revalidations don't hide
+  a slow server.
+
+## Status
+
+- **Failed** counts status 0 and statuses of 400 or more.
+- The diagnostics split 4xx, 5xx and no response (status 0). Status 0
+  means no status was recorded, not a confirmed server failure.
+
+## Diagnostics
+
+- **Slow**: 500 ms or more (`--slow-ms`). **Oversized**: decoded content
+  of 512 KiB or more (`--oversized-kib`). Both are starting points, not
+  standards.
+- **Repeated GETs** count extra GETs beyond the first per exact URL;
+  **repeated URLs** count distinct URLs requested more than once. Query
+  strings count, and a repeat is not assumed to be a bug.
+
+## Transfer
+
+- **Transferred** bytes are Chrome's `_transferSize`, else `headersSize +
+  bodySize` when both are known. Requests with neither count as unknown.
+- **Decoded** content is `content.size`, the size after decompression.
+- If either capture in a comparison has an unknown transfer size, the
+  transferred total is `N/A` rather than a partial number.
+
+## Cache
+
+Every request gets one origin, checked in this order:
+
+1. `_fromCache: "memory"` or `"disk"`: memory or disk cache.
+2. Fetched via a service worker: service worker. (The worker may itself
+   have used the network or Cache Storage.)
+3. Status 304: revalidated. Not a local hit; it normally costs a round
+   trip.
+4. In a Chrome DevTools export, any other request with a status: network.
+5. Anything else, including status 0: unknown.
+
+Only Chrome DevTools exports (`log.creator.name` is `WebInspector`) record
+cache use, so only there does a missing cache marker mean "not cached". In
+other captures, explicit markers and 304s still count, but nothing is
+assumed to be network. A zero transfer size or a very short time is never
+taken as evidence of a cache hit.
+
+The **cache mix distance** between two captures is the total variation
+distance between their origin shares: half the sum of the differences.
+Comparisons warn at 10 percentage points or more. A shift between memory
+and disk cache counts too: in real captures it moved the median latency by
+99% with no code change.
+
+## Pages and the request window
+
+- Pages come from `log.pages` and are numbered by position. Titles are
+  never read, because they are usually URLs.
+- `onContentLoad` and `onLoad` are browser events in milliseconds since the
+  page's start. They are labeled with their HAR names, never as LCP, TTI or
+  other metrics a HAR doesn't contain.
+- The **request window** runs from the first request's start to the last
+  request's end. Durations are never summed: requests overlap, and some
+  continue after `onLoad`.
+
+## Timing phases
+
+- Blocked, DNS, connect, send, wait (time to first byte) and receive.
+  HAR's `ssl` time is part of connect, so it isn't a separate phase.
+- Each phase counts only the requests where it applies: a reused
+  connection has no DNS or connect phase.
+- In Chrome exports the phases cover network requests only, so cache hits
+  don't dilute them; otherwise they cover all requests, labeled as such.
+
+## Comparisons
+
+- Change is `(after - before) / before × 100`. Both zero is `0.00%`; a zero
+  before with a non-zero after is `New`; a missing value is `N/A`.
+- Page events are compared only when each capture has exactly one page.
+- The [verdict](/guides/comparing/#the-verdict) counts a change when it is
+  at least 5% and at least 20 ms.
+
+## Paths
+
+Where the inspector shows a path, it is redacted:
+
+- The scheme, credentials, host and port are dropped, and so are the query
+  string and fragment.
+- ID-like segments become `:id`: all digits, UUIDs, 16 or more hex digits,
+  anything with an `@`, and tokens of 24 or more letters, digits, `-` or
+  `_` that mix letters and digits.
+- `data:`, `blob:`, `about:` and other non-web URLs show only their
+  scheme.
+
+Short IDs that mix letters and digits (`kdb3aqt`) and readable slugs
+(`/users/alice`) are not masked. File names with content hashes stay
+readable on purpose.

@@ -1,0 +1,37 @@
+---
+title: Keys
+description: Keyboard keys in the inspector and the interactive compare.
+---
+
+The same keys work in [`harpeek inspect`](/guides/inspector/) and
+[`harpeek compare --interactive`](/guides/interactive-compare/). `?` shows
+the keys for the current view; any key closes it.
+
+| Key | Action |
+| --- | --- |
+| Tab / Shift+Tab, 1-5 | Switch views |
+| ↑/↓, j/k, Home/End, g/G | Move the selection |
+| ←/→, h/l | In Issues and Exposure, pick a request of the selected row |
+| Enter | Show or hide the details pane; in Waterfall, Issues and Exposure, open the request in Requests |
+| PgUp/PgDn | Page the list, or scroll the details pane while it shows |
+| / | Filter Requests and Waterfall (Endpoints and Resources in the compare): words like `js`, `post`, `4xx`, `404`, `failed`, `-png`; Enter keeps it, Esc clears it |
+| s / S | Sort Requests and Waterfall: file order, slowest, most transferred, largest, highest status; S reverses |
+| e | In the compare, save it as Markdown or JSON, or copy the Markdown to the clipboard |
+| H | Show or hide hosts on screen ("hosts shown" in the header); off at every start |
+| V | Show or hide exposed values on screen in Exposure and the details ("values shown" in the header); off at every start |
+| ? | Show the keys for the current view |
+| Esc / q | Close the details pane on narrow terminals; Esc also clears a filter; otherwise quit |
+
+While a filter is being typed, letters go into the filter, so `s`, `H`
+and `V` type themselves.
+
+## The export dialog
+
+`e` in the interactive compare opens it:
+
+| Key | Action |
+| --- | --- |
+| Tab | Switch between Markdown, JSON and copying the Markdown to the clipboard |
+| ↑/↓ | Include hosts or not (off each time the dialog opens) |
+| Enter | Save under the edited name (the extension is added; never over an existing file) |
+| Esc | Cancel |

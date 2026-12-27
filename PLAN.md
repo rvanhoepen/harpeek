@@ -1015,11 +1015,42 @@ output" in section 4.
 - No CI failure thresholds until comparison quality and cache caveats exist.
   Budgets and their exit codes come later.
 
-### 4. Docs site (before v0.1.0) (next)
+### 4. Docs site (before v0.1.0) (in progress)
 
 A documentation site built with [Astro](https://astro.build) and its
 [Starlight](https://starlight.astro.build) docs theme, kept in this
 repository so docs change in the same commit as the behavior they describe.
+
+Status: the site, its content, the examples, generated snippets, the docs
+workflow and the Cloudflare config are in. Not yet: deploying (needs the
+Cloudflare account, an API token in repository secrets, and the domain,
+which also sets Astro's `site` for the sitemap), screenshots of the
+inspector, and shrinking the README to an overview with links.
+
+As built:
+- Astro 7 with Starlight 0.43, Node 26 (`docs/.nvmrc`),
+  `starlight-links-validator` in the build, `@astrojs/check`, and
+  `wrangler` for the Workers config (`docs/wrangler.jsonc`: assets only,
+  `404-page`, observability off).
+- `docs/scripts/make-examples.mjs` writes the synthetic captures in
+  `docs/examples/` (a shop on `shop.example`): `before.har`, `after.har`
+  (faster: TTFB, a parallel API call, a deduplicated request, compressed
+  CSS, the 500 gone), `warm.har` (the fixed page with a warm cache: not
+  directly comparable) and `leaky.har` (fake JWT, cookie, password and
+  email; no provider key formats, so secret scanners stay quiet). The root
+  `.gitignore` excepts `docs/examples/*.har` only.
+- `docs/scripts/snippets.mjs` runs `$HARPEEK` or `../harpeek` on the
+  examples and writes `docs/src/snippets/*.txt` (text starts with the `$
+  harpeek …` line; JSON excerpts are sliced from the binary's own text);
+  `--check` fails on stale or unknown snippets. Pages show them with
+  `<Output name="…" />` (`src/components/Output.astro`).
+- `.github/workflows/docs.yml` runs on `docs/**`, `src/**` and the Blood
+  package files: build harpeek, `npm ci`, `snippets:check`, `astro check`,
+  `astro build` (link validation) and `wrangler deploy --dry-run`.
+- Pages: landing (splash), Getting started, Capturing comparable HARs;
+  guides for analyze, compare, scan, the inspector, the interactive compare
+  and reports; reference for commands and options, keys, metrics, findings
+  and JSON; Privacy; Limitations and FAQ.
 
 Layout and tooling:
 - `docs/` holds the site (`npm create astro@latest -- --template

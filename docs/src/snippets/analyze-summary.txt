@@ -1,0 +1,23 @@
+$ harpeek analyze before.har
+Harpeek — Network Analysis
+==========================
+
+Requests: 15
+Failed:   1
+
+Latency
+--------------------------
+Min:     1.00 ms
+Max:     706.20 ms
+Mean:    157.72 ms
+Median:  103.20 ms
+P95:     706.20 ms
+
+Diagnostics
+--------------------------
+Slow requests:  1
+Repeated GETs:  1
+Repeated URLs:  1
+HTTP 4xx:       0
+HTTP 5xx:       1
+No response:    0
