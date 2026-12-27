@@ -70,6 +70,7 @@ harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-ho
 harpeek compare <before.har> <after.har> [--color | --format text|markdown|json] [--include-hosts] [--ignore-origin]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> --interactive
+harpeek scan <file.har> [--color | --format text|markdown|json]
 ```
 
 `harpeek` alone opens the launcher in a terminal and prints the usage
@@ -97,6 +98,7 @@ Color is explicit opt-in. Exit codes:
 | 0 | Report or help written |
 | 1 | IO, UTF-8 or HAR parse error |
 | 2 | Invalid usage |
+| 3 | `scan` found a credential, session value or personal data |
 
 HTTP failures inside a capture are data, not a Harpeek failure. Any future
 regression-budget status needs its own new code.
@@ -117,6 +119,7 @@ package, and its run loop is the only effectful code outside `main`
 | `src/analysis/` | `harpeek.analysis` | Pure computations: `Stats`, `Diagnostics`, `TransferStats`, `CacheStats` (`Origin` per entry), `Timeline` (pages, request windows), `PhaseBreakdown`, the combined `Report` built with `Options`, and `compare` → `Comparison` (`Metric`s plus `CacheMix`) |
 | `src/render/` | `harpeek.render` | Terminal presentation: `table`/`table_styled`, `report`, `comparison`, and the cache, page and phase sections |
 | `src/inspect/` | `harpeek.inspect` | Interactive terminal UI (`tui`): pure state, key handling and views over `analysis` types, plus the run loop |
+| `src/scan/` | `harpeek.scan` | `scan_text`/`scan_value` → `ScanReport` (`Exposure`s): what a capture would leak if shared; reads the HAR as plain JSON, independent of `har` and `analysis` |
 | `src/fmt/` | `harpeek.fmt` | Display formatting: `ms`, `bytes`, `percent`, `share`, `permille`, padding, `Style` and `paint` |
 
 Rules for growing it:
@@ -453,6 +456,64 @@ filter, keeps the selected request selected, and is shown as an arrow
 after the sorted column's title (shortened to fit, e.g. "Transferr ▼")
 and in the footer ("s sort: slowest"). While typing a filter, `s` is text.
 
+**Scan**
+
+`harpeek scan` answers "what would this HAR leak if I shared it?". It
+reports and never rewrites. `scan/scan.blood` decodes the file as plain
+JSON (`std.json.Value`) and walks `log.entries` in place, so it reads the
+fields the analysis never loads (request headers and cookies, bodies,
+`_webSocketMessages`) and scans captures the analysis would reject. Per
+entry it checks:
+- URL: a password in `user:password@`, then query and fragment fields
+  (percent-decoded).
+- Headers: Authorization and Proxy-Authorization; Cookie (request) and
+  Set-Cookie (response, newline-joined lines split), each cookie by name;
+  client-IP headers (X-Forwarded-For, X-Real-IP, CF-Connecting-IP,
+  True-Client-IP, X-Client-IP, Forwarded; the first IPv4); headers whose
+  name announces a secret; other values by format.
+- Bodies (`postData.text`, else `postData.params`; `content.text` unless
+  base64, which counts as skipped; WebSocket `data`): JSON by key and
+  string value, forms as fields, anything else by format. Emails are not
+  looked for in HTML, scripts or stylesheets (mostly contact addresses).
+
+Names (`detect.name_rule`, on the lowercased letters and digits and the
+name's words): csrf/xsrf → Low; password, passwd, passphrase, "pwd",
+"pass" → Credential (any length); secret, privatekey, apikey, accesskey,
+credential, signature, "sig", token (not page/next/continuation/sync/
+cursor tokens), "auth", authorization, jwt → Credential (8+ chars);
+session, sessid, "sid" → Session (8+); `code` → Session (16+, OAuth
+codes). A named field is reported by its name and not checked further.
+Cookies are Session when the name has session, sess, auth, token, jwt,
+login, remember, refresh, access or "sid", else Low. JSON keys ip,
+ip_address, client_ip, remote_addr, ... hold IP addresses. Formats
+(`find_formats`, over runs of letters, digits and `-_.+@`): JWT (three
+base64url segments, "eyJ", 10+ chars in the first two), AWS (AKIA/ASIA +
+16), GitHub (ghp_/gho_/ghu_/ghs_/ghr_ + 36, github_pat_), Stripe live
+(sk_live_/rk_live_), Slack (xox?-), Google (AIza + 35), PEM private keys,
+and emails (letters-only TLD, not image or script file names). Public IPs
+are Personal; private, loopback and CGNAT ones Low.
+
+Exposures group by kind, location, severity and name: occurrences,
+distinct values (FNV hashes; values are never kept), entry numbers and a
+preview of the first value. Previews show the first 4 and last 2
+characters of printable-ASCII values of 20+ characters and otherwise
+only the length; passwords, emails, IPs, URL credentials and private keys
+always show only the length. Names are printable ASCII, at most 40
+characters. Sorted worst first (Credential, Session, Personal, Low), then
+by distinct values.
+
+Output (`render/scan.blood`): a verdict ("Not safe to share as it is: 7
+credentials, 2 session values and 2 personal data items." plus low-risk
+values; never "safe": "Nothing found in the places Harpeek checks.
+Review before sharing."), a table (Severity, Found, Where, Name, Values,
+Requests, Example), what was checked and a footnote. Markdown uses a
+CAUTION or NOTE alert; JSON (kind "scan") has `exposed`, `verdict`,
+`counts` per severity, `checked` and `exposures` (`severity`, `kind`,
+`location`, `name` or null, `values`, `occurrences`, `requests`,
+`preview`). `--color` paints the verdict. `-` reads stdin. Exit code 3
+when anything worse than Low was found, so scripts can gate an upload.
+Tests plant secrets and assert none appears in any format.
+
 **Hosts**
 
 `inspect/hosts.blood`. `RequestInfo.host` keeps "host[:port]" (lowercased,
@@ -686,6 +747,8 @@ Mark items done here when they land.
 - Hosts in reports on request: `--include-hosts` and the export dialog's
   option
 - Reading a capture from stdin with `-`
+- `harpeek scan`: what a capture would leak if shared (see "Scan" in
+  section 4), exit code 3
 - Copying the compare's Markdown to the clipboard (OSC 52) from the export
   dialog
 - Request counts and latency statistics

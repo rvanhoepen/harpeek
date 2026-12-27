@@ -1,0 +1,87 @@
+namespace harpeek.scan
+
+test "reads names that announce secrets" {
+    let credential = ["password", "user_pwd", "client_secret", "X-Api-Key", "apiKey", "access_token", "X-Amz-Signature", "sig", "auth", "id_token", "AWS_SECRET_ACCESS_KEY"]
+
+    for n in credential {
+        assert name_rule(n) is .Some(NameRule { severity: .Credential, .. })
+    }
+
+    assert name_rule("PHPSESSID") is .Some(NameRule { severity: .Session, .. })
+    assert name_rule("sid") is .Some(NameRule { severity: .Session, .. })
+    assert name_rule("code") is .Some(NameRule { severity: .Session, min_len: 16 })
+    assert name_rule("X-CSRF-Token") is .Some(NameRule { severity: .Low, .. })
+
+    for n in ["page", "author", "next_page_token", "pageToken", "q", "consider", "passenger"] {
+        assert name_rule(n).is_none()
+    }
+}
+
+test "grades cookies by name" {
+    assert cookie_severity("sessionid") == .Session
+    assert cookie_severity("connect.sid") == .Session
+    assert cookie_severity("remember_user_token") == .Session
+    assert cookie_severity("_ga") == .Low
+    assert cookie_severity("csrftoken") == .Low
+}
+
+/// A fake Stripe key put together at run time, so no key-shaped literal
+/// sits in the source for secret scanners to flag.
+priv fn stripe_key(mode: str, rest: str) -> str {
+    "sk_${mode}_$rest"
+}
+
+test "recognizes key formats and tokens" {
+    assert is_jwt(JWT)
+    assert !is_jwt("eyJhbGciOiJIUzI1NiJ9.short")
+    assert key_format(AWS) is .Some(.AwsKey)
+    assert key_format(GITHUB) is .Some(.GitHubToken)
+    assert key_format(stripe_key("live", "0123456789abcdefghijklmn")) is .Some(.StripeKey)
+    assert key_format(stripe_key("test", "0123456789abcdefghijklmn")).is_none()
+    assert key_format("xoxb-1234567890-abcdefghij") is .Some(.SlackToken)
+    assert key_format("AIzaSyA0123456789abcdefghijklmnopqrstuv") is .Some(.GoogleApiKey)
+    assert key_format("AKIAlowercase0000000").is_none()
+}
+
+test "recognizes email addresses but not file names" {
+    assert is_email("jane.doe@example.org")
+    assert !is_email("logo@2x.png")
+    assert !is_email("@example.org")
+    assert !is_email("a@b")
+    assert find_formats("write to jane@example.org.", true)[0].value == "jane@example.org"
+    assert find_formats("write to jane@example.org.", false).is_empty()
+}
+
+test "finds private keys" {
+    let found = find_formats("x -----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY----- y", false)
+
+    assert found.len() == 1
+    assert found[0].kind == .PrivateKey
+}
+
+test "finds IPv4 addresses and tells private ones" {
+    assert find_ipv4("203.0.113.77, 10.0.0.1") is .Some(("203.0.113.77", true))
+    assert find_ipv4("for=192.168.1.5") is .Some(("192.168.1.5", false))
+    assert find_ipv4("v1.2.3.4.5").is_none()
+    assert find_ipv4("999.1.1.1").is_none()
+}
+
+test "masks values" {
+    assert mask("0123456789abcdefghij") == "0123…ij (20 chars)"
+    assert mask("short-secret") == "(12 chars)"
+    assert mask("x") == "(1 char)"
+    // Not plain ASCII: only the length.
+    assert mask("ünïcödé-ünïcödé-ünïcödé") == "(23 chars)"
+}
+
+test "shows names safely" {
+    assert shown_name("X-Api-Key") == "X-Api-Key"
+    assert shown_name("ev\u{1b}[31mil") == "ev[31mil"
+    assert shown_name("0123456789012345678901234567890123456789XYZ") == "0123456789012345678901234567890123456789…"
+}
+
+test "decodes percent escapes" {
+    assert percent_decoded("a%40b.org") == "a@b.org"
+    assert percent_decoded("a+b") == "a b"
+    assert percent_decoded("%zz") == "%zz"
+}

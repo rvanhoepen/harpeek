@@ -1,0 +1,61 @@
+namespace harpeek.render
+
+priv fn leaky_scan() -> harpeek.scan.ScanReport {
+    harpeek.scan.leaky()
+}
+
+test "never prints a planted secret in any format" {
+    let r = leaky_scan()
+    let outputs = [scan_report(r, false), scan_report(r, true), markdown_scan(r, "leaky.har"), json_scan(r, "leaky.har")]
+
+    for out in outputs {
+        for secret in harpeek.scan.secrets() {
+            assert !out.contains(secret)
+        }
+
+        // Nor the hosts of the URLs they came from.
+        assert !out.contains("api.example")
+    }
+}
+
+test "writes the verdict, table and coverage as text" {
+    let out = scan_report(leaky_scan(), false)
+
+    assert out.starts_with("Harpeek — Exposure scan\n\nNot safe to share as it is: ")
+    assert out.contains("credentials, 2 session values and 2 personal data items.")
+    assert out.contains("Also 2 low-risk values.")
+    assert out.contains("Severity    Found")
+    assert out.contains("Authorization header")
+    assert out.contains("Checked 4 requests: URLs, headers, cookies and 4 text bodies and messages; 1 binary body skipped.")
+    assert out.contains("Values are never printed")
+}
+
+test "never calls a clean capture safe" {
+    let clean = harpeek.scan.ScanReport { entries: 1 }
+    let out = scan_report(clean, false)
+
+    assert out.contains("Nothing found in the places Harpeek checks. Review before sharing.")
+    assert !out.contains("Severity")
+    assert !out.contains("Safe")
+}
+
+test "writes the scan as Markdown" {
+    let md = markdown_scan(leaky_scan(), "leaky.har")
+
+    assert md.starts_with("## Harpeek scan: leaky.har\n\n> [!CAUTION]\n> Not safe to share")
+    assert md.contains("| Severity")
+    assert md.contains("<sub>Checked 4 requests")
+    assert markdown_scan(harpeek.scan.ScanReport {}, "a.har").contains("> [!NOTE]")
+}
+
+test "writes the scan as JSON" {
+    let json = json_scan(leaky_scan(), "leaky.har")
+
+    assert json.contains("\"kind\": \"scan\"")
+    assert json.contains("\"exposed\": true")
+    assert json.contains("\"session\": 2")
+    assert json.contains("\"kind\": \"authorization\"")
+    assert json.contains("\"location\": \"request_header\"")
+    assert json.contains("\"name\": null")
+    assert !(std.json.format_pretty(json) ?? "").is_empty()
+}

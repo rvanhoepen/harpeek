@@ -174,3 +174,23 @@ test "parses including hosts" {
     assert parse(["inspect", "a.har", "--include-hosts"]).is_none()
     assert parse(["compare", "a.har", "b.har", "--interactive", "--include-hosts"]).is_none()
 }
+
+test "parses scan" {
+    assert parse(["scan", "a.har"]) is .Some(.Scan { color: false, format: .Text, .. })
+    assert parse(["scan", "--color", "a.har"]) is .Some(.Scan { color: true, .. })
+    assert parse(["scan", "a.har", "--format", "json"]) is .Some(.Scan { format: .Json, .. })
+    assert parse(["scan", "-"]) is .Some(.Scan { .. })
+
+    let invalid: Vec<Vec<str>> = [
+        ["scan"],
+        ["scan", "a.har", "b.har"],
+        ["scan", "a.har", "--interactive"],
+        ["scan", "a.har", "--slow-ms", "10"],
+        ["scan", "a.har", "--color", "--format", "json"],
+        ["scan", "a.har", "--format", "json", "--format", "text"],
+    ]
+
+    for args in invalid {
+        assert parse(args).is_none()
+    }
+}

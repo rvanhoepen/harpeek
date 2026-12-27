@@ -1,0 +1,227 @@
+namespace harpeek.scan
+
+// What `harpeek scan` reports: values in a capture that would leak if the
+// file were shared. Exposures name where a value sits (entry numbers, the
+// part of the request, a header, cookie, parameter or JSON key name) and
+// show at most a masked preview; the values themselves are never kept.
+
+/// How bad a leak would be, worst first.
+@derive(Copy, Eq)
+pub enum Severity {
+    /// Lets someone act as the user or the service: passwords, tokens, keys.
+    Credential,
+    /// Identifies a logged-in session: session cookies and IDs.
+    Session,
+    /// Personal data: email and client IP addresses.
+    Personal,
+    /// Unlikely to matter alone: other cookies, CSRF tokens, private IPs.
+    Low,
+}
+
+pub fn Severity.rank(s: Severity) -> u64 {
+    match s {
+        .Credential => 0,
+        .Session => 1,
+        .Personal => 2,
+        .Low => 3,
+    }
+}
+
+pub fn Severity.label(s: Severity) -> str {
+    match s {
+        .Credential => "Credential",
+        .Session => "Session",
+        .Personal => "Personal",
+        .Low => "Low",
+    }
+}
+
+/// Stable snake_case key for JSON.
+pub fn Severity.key(s: Severity) -> str {
+    match s {
+        .Credential => "credential",
+        .Session => "session",
+        .Personal => "personal",
+        .Low => "low",
+    }
+}
+
+/// What was found.
+@derive(Copy, Eq)
+pub enum ExposureKind {
+    /// Authorization or Proxy-Authorization header.
+    Authorization,
+    /// A header whose name says it carries a secret (X-Api-Key, ...).
+    SecretHeader,
+    /// A cookie the browser sent.
+    Cookie,
+    /// A cookie the server set.
+    SetCookie,
+    /// user:password@ in a URL.
+    UrlCredentials,
+    /// A query, form or JSON field whose name says it carries a secret.
+    SecretField,
+    /// A JSON Web Token anywhere.
+    Jwt,
+    AwsKey,
+    GitHubToken,
+    StripeKey,
+    SlackToken,
+    GoogleApiKey,
+    /// A PEM private key block.
+    PrivateKey,
+    Email,
+    /// A client IP address (forwarding headers, `ip` fields).
+    IpAddress,
+}
+
+pub fn ExposureKind.index(k: ExposureKind) -> u64 {
+    match k {
+        .Authorization => 0,
+        .SecretHeader => 1,
+        .Cookie => 2,
+        .SetCookie => 3,
+        .UrlCredentials => 4,
+        .SecretField => 5,
+        .Jwt => 6,
+        .AwsKey => 7,
+        .GitHubToken => 8,
+        .StripeKey => 9,
+        .SlackToken => 10,
+        .GoogleApiKey => 11,
+        .PrivateKey => 12,
+        .Email => 13,
+        .IpAddress => 14,
+    }
+}
+
+pub fn ExposureKind.label(k: ExposureKind) -> str {
+    match k {
+        .Authorization => "Authorization header",
+        .SecretHeader => "Secret header",
+        .Cookie => "Cookie",
+        .SetCookie => "Set-Cookie",
+        .UrlCredentials => "Credentials in URL",
+        .SecretField => "Secret field",
+        .Jwt => "JSON Web Token",
+        .AwsKey => "AWS access key",
+        .GitHubToken => "GitHub token",
+        .StripeKey => "Stripe live key",
+        .SlackToken => "Slack token",
+        .GoogleApiKey => "Google API key",
+        .PrivateKey => "Private key",
+        .Email => "Email address",
+        .IpAddress => "IP address",
+    }
+}
+
+pub fn ExposureKind.key(k: ExposureKind) -> str {
+    match k {
+        .Authorization => "authorization",
+        .SecretHeader => "secret_header",
+        .Cookie => "cookie",
+        .SetCookie => "set_cookie",
+        .UrlCredentials => "url_credentials",
+        .SecretField => "secret_field",
+        .Jwt => "jwt",
+        .AwsKey => "aws_key",
+        .GitHubToken => "github_token",
+        .StripeKey => "stripe_key",
+        .SlackToken => "slack_token",
+        .GoogleApiKey => "google_api_key",
+        .PrivateKey => "private_key",
+        .Email => "email",
+        .IpAddress => "ip_address",
+    }
+}
+
+/// Where in an entry a value sits.
+@derive(Copy, Eq)
+pub enum Location {
+    Url,
+    RequestHeader,
+    RequestBody,
+    ResponseHeader,
+    ResponseBody,
+    WebSocket,
+}
+
+pub fn Location.index(l: Location) -> u64 {
+    match l {
+        .Url => 0,
+        .RequestHeader => 1,
+        .RequestBody => 2,
+        .ResponseHeader => 3,
+        .ResponseBody => 4,
+        .WebSocket => 5,
+    }
+}
+
+pub fn Location.label(l: Location) -> str {
+    match l {
+        .Url => "URL",
+        .RequestHeader => "request header",
+        .RequestBody => "request body",
+        .ResponseHeader => "response header",
+        .ResponseBody => "response body",
+        .WebSocket => "WebSocket message",
+    }
+}
+
+pub fn Location.key(l: Location) -> str {
+    match l {
+        .Url => "url",
+        .RequestHeader => "request_header",
+        .RequestBody => "request_body",
+        .ResponseHeader => "response_header",
+        .ResponseBody => "response_body",
+        .WebSocket => "websocket",
+    }
+}
+
+/// One kind of value at one place under one name, across the capture.
+pub struct Exposure {
+    pub severity: Severity,
+    pub kind: ExposureKind,
+    pub location: Location,
+    /// The header, cookie, parameter or JSON key name (printable ASCII,
+    /// shortened); empty for values found by their format alone.
+    pub name: str = "",
+    pub occurrences: u64 = 0,
+    /// Different values seen (compared by hash).
+    pub distinct_values: u64 = 0,
+    /// One-based entry numbers, in file order, each once.
+    pub entries: Vec<u64> = [],
+    /// The first value masked: "eyJh…x9 (812 chars)", or only its length.
+    pub preview: str = "",
+}
+
+/// The result of scanning one capture.
+pub struct ScanReport {
+    pub entries: u64 = 0,
+    /// Worst first, then the most distinct values.
+    pub exposures: Vec<Exposure> = [],
+    /// Text bodies and WebSocket messages that were read.
+    pub bodies_scanned: u64 = 0,
+    /// Bodies left unread: base64-encoded (binary) content.
+    pub bodies_skipped: u64 = 0,
+}
+
+/// Distinct values found at `severity`.
+pub fn ScanReport.count(r: ScanReport, severity: Severity) -> u64 {
+    let n: u64 = 0
+
+    for e in r.exposures {
+        if e.severity == severity {
+            n += e.distinct_values
+        }
+    }
+
+    n
+}
+
+/// Whether anything worse than Low was found: the file should not be
+/// shared as it is.
+pub fn ScanReport.exposed(r: ScanReport) -> bool {
+    r.count(.Credential) + r.count(.Session) + r.count(.Personal) > 0
+}

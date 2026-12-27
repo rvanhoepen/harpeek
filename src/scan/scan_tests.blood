@@ -1,0 +1,121 @@
+namespace harpeek.scan
+
+test "finds every planted secret where it sits" {
+    let r = leaky()
+
+    assert r.entries == 4
+    assert r.bodies_scanned == 4
+    assert r.bodies_skipped == 1
+
+    let expected: Vec<(ExposureKind, Location, Severity)> = [
+        (.UrlCredentials, .Url, .Credential),
+        (.SecretField, .Url, .Credential),
+        (.Authorization, .RequestHeader, .Credential),
+        (.SecretHeader, .RequestHeader, .Credential),
+        (.Cookie, .RequestHeader, .Session),
+        (.SetCookie, .ResponseHeader, .Session),
+        (.IpAddress, .RequestHeader, .Personal),
+        (.Email, .ResponseBody, .Personal),
+        (.AwsKey, .ResponseBody, .Credential),
+        (.SecretField, .RequestBody, .Credential),
+        (.GitHubToken, .ResponseBody, .Credential),
+        (.Jwt, .WebSocket, .Credential),
+    ]
+
+    for (kind, location, severity) in expected {
+        let .Some(e) = exposure(r, kind, location) else {
+            let _ = dbg(kind.label())
+            assert false
+            return
+        }
+
+        assert e.severity == severity
+    }
+}
+
+test "names what it found and where" {
+    let r = leaky()
+    let .Some(cookie) = exposure(r, .Cookie, .RequestHeader) else {
+        assert false
+        return
+    }
+
+    assert cookie.name == "sessionid"
+    assert cookie.entries == [1]
+
+    let .Some(field) = exposure(r, .SecretField, .Url) else {
+        assert false
+        return
+    }
+
+    assert field.name == "access_token"
+    assert field.preview == "qt-0…ij (23 chars)"
+}
+
+test "keeps low-risk values apart" {
+    let r = leaky()
+    let low = [e.name.clone() for e in r.exposures if e.severity == .Low]
+
+    assert low.contains("_ga")
+    assert low.contains("csrftoken")
+    // 10.0.0.1 is private; only the first address of the header is taken.
+    assert r.exposed()
+}
+
+test "skips support addresses in scripts" {
+    let r = leaky()
+
+    assert exposure(r, .Email, .ResponseBody) is .Some(_)
+
+    for e in r.exposures {
+        assert !(e.kind == .Email && e.location == .ResponseBody && e.entries.contains(2))
+    }
+}
+
+test "sorts the worst first and counts distinct values" {
+    let r = leaky()
+
+    for i in 1..r.exposures.len() {
+        assert r.exposures[i - 1].severity.rank() <= r.exposures[i].severity.rank()
+    }
+
+    assert r.count(.Credential) >= 7
+    assert r.count(.Session) == 2
+    assert r.count(.Personal) == 2
+}
+
+test "finds nothing in a clean capture" {
+    let r = scan_text(r#"{"log":{"entries":[{"request":{"method":"GET","url":"https://a.example/?page=2&q=shoes"},"response":{"status":200,"content":{"mimeType":"text/html","text":"<p>Mail us at hi@example.com, version 1.2.3.4</p>"}}}]}}"#) ?? ScanReport {}
+
+    assert r.exposures.is_empty()
+    assert !r.exposed()
+}
+
+test "scans what the analysis would reject" {
+    // No time, no status: still scanned.
+    let r = scan_text(r#"{"log":{"entries":[{"request":{"url":"https://a.example/?password=x"}}]}}"#) ?? ScanReport {}
+
+    assert r.count(.Credential) == 1
+}
+
+test "shows only the length of what a person chose" {
+    let r = leaky()
+    let .Some(password) = exposure(r, .SecretField, .RequestBody) else {
+        assert false
+        return
+    }
+    let .Some(email) = exposure(r, .Email, .ResponseBody) else {
+        assert false
+        return
+    }
+
+    assert password.preview == "(21 chars)"
+    assert email.preview == "(20 chars)"
+
+    let .Some(key) = exposure(r, .AwsKey, .ResponseBody) else {
+        assert false
+        return
+    }
+
+    assert key.preview == "AKIA…ZZ (20 chars)"
+}

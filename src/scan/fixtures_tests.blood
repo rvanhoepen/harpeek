@@ -1,0 +1,52 @@
+namespace harpeek.scan
+
+// Planted secrets: every one must be found, and none may ever be printed.
+pub const JWT: str = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLXZhbHVlLXNlY3JldA"
+pub const AWS: str = "AKIAZZZZZZZZZZZZZZZZ"
+pub const GITHUB: str = "ghp_0123456789abcdefghijABCDEFGHIJ012345"
+pub const SESSION: str = "s3ss10n-v4lue-0123456789"
+pub const PASSWORD: str = "hunter2-correct-horse"
+pub const API_KEY: str = "k3y-0123456789abcdefXYZ"
+pub const EMAIL: str = "jane.doe@example.org"
+pub const CLIENT_IP: str = "203.0.113.77"
+pub const URL_PASSWORD: str = "pa55w0rd-in-url"
+pub const QUERY_TOKEN: str = "qt-0123456789abcdefghij"
+
+pub fn secrets() -> Vec<str> {
+    [JWT, AWS, GITHUB, SESSION, PASSWORD, API_KEY, EMAIL, CLIENT_IP, URL_PASSWORD, QUERY_TOKEN]
+}
+
+/// A capture with each planted secret somewhere a browser would put it.
+pub fn leaky_har() -> str {
+    let out = r#"{"log":{"entries":["#
+
+    // 1: credentials and a token in the URL; Authorization and cookies.
+    out.push("{\"time\":5,\"request\":{\"method\":\"GET\",\"url\":\"https://bob:$URL_PASSWORD@api.example/x?access_token=$QUERY_TOKEN&page=2\",")
+    out.push("\"headers\":[{\"name\":\"Authorization\",\"value\":\"Bearer $JWT\"},{\"name\":\"Cookie\",\"value\":\"sessionid=$SESSION; _ga=GA1.2.3456789.1234567\"},{\"name\":\"X-Api-Key\",\"value\":\"$API_KEY\"},{\"name\":\"X-Forwarded-For\",\"value\":\"$CLIENT_IP, 10.0.0.1\"}]},")
+    out.push("\"response\":{\"status\":200,\"headers\":[{\"name\":\"Set-Cookie\",\"value\":\"sessionid=$SESSION; Path=/; HttpOnly\\ncsrftoken=abcdefghijkl0123; Path=/\"}],\"content\":{\"mimeType\":\"application/json\",\"text\":\"{\\\"user\\\":{\\\"email\\\":\\\"$EMAIL\\\"},\\\"aws\\\":\\\"$AWS\\\"}\"}}},")
+
+    // 2: a login form, a script with a support address, and a base64 image.
+    out.push("{\"time\":5,\"request\":{\"method\":\"POST\",\"url\":\"https://api.example/login\",\"postData\":{\"mimeType\":\"application/x-www-form-urlencoded\",\"text\":\"user=jane&password=$PASSWORD\"}},")
+    out.push("\"response\":{\"status\":200,\"content\":{\"mimeType\":\"text/javascript\",\"text\":\"var support='help@example.com'; var t='$GITHUB';\"}}},")
+    out.push("{\"time\":5,\"request\":{\"method\":\"GET\",\"url\":\"https://cdn.example/a.png\"},\"response\":{\"status\":200,\"content\":{\"mimeType\":\"image/png\",\"encoding\":\"base64\",\"text\":\"iVBORw0KGgo=\"}}},")
+
+    // 4: a WebSocket message carrying the JWT again.
+    out.push("{\"time\":5,\"request\":{\"method\":\"GET\",\"url\":\"wss://live.example/socket\"},\"response\":{\"status\":101},\"_webSocketMessages\":[{\"type\":\"send\",\"data\":\"{\\\"auth\\\":\\\"x\\\",\\\"t\\\":\\\"$JWT\\\"}\"}]}")
+    out.push("]}}")
+    out
+}
+
+pub fn leaky() -> ScanReport {
+    scan_text(leaky_har()) ?? ScanReport {}
+}
+
+/// The exposure of `kind` at `location`, if found.
+pub fn exposure(r: ScanReport, kind: ExposureKind, location: Location) -> Option<Exposure> {
+    for e in r.exposures {
+        if e.kind == kind && e.location == location {
+            return .Some(e.clone())
+        }
+    }
+
+    .None
+}

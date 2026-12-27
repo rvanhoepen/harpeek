@@ -42,6 +42,7 @@ Its output never includes URLs, headers, cookies, page titles or bodies:
 - Request details show only an allowlist of cache-related header values.
 - Text from the capture is cleaned of terminal control sequences before it
   is drawn.
+- `harpeek scan` names what it finds and where, never the values.
 
 ## Install
 
@@ -67,6 +68,7 @@ harpeek
 harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-hosts] [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--include-hosts] [--ignore-origin]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek scan <file.har> [--color | --format text|markdown|json]
 ```
 
 | Option | Meaning |
@@ -169,6 +171,40 @@ changed:
 no percentage) or `unavailable`. Like the other outputs, JSON never
 contains URLs or local folders; `--include-hosts` adds a last `hosts`
 member.
+
+### `scan`
+
+Before you send a HAR to a vendor, a support desk or an AI chat, check what
+it would leak. Browsers' "sanitized" exports drop only a few headers;
+tokens in URLs, bodies and WebSocket messages stay.
+
+```text
+$ harpeek scan support.har
+Harpeek — Exposure scan
+
+Not safe to share as it is: 3 credentials and 1 session value.
+
+Severity    Found                 Where           Name           Values  Requests  Example
+----------  --------------------  --------------  -------------  ------  --------  ------------------
+Credential  Authorization header  request header  Authorization       1  #1, #4    (86 chars)
+Credential  Secret field          URL             access_token        1  #7        qt-0…ij (23 chars)
+Credential  JSON Web Token        response body   -                   1  #3        eyJh…dA (79 chars)
+Session     Cookie                request header  sessionid           1  #1, #4    s3ss…89 (24 chars)
+
+Checked 12 requests: URLs, headers, cookies and 8 text bodies and messages; 3 binary bodies skipped.
+Values are never printed: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses.
+```
+
+It looks at URLs, headers, cookies, text bodies and WebSocket messages
+for passwords, tokens, API keys, JWTs, well-known key formats (AWS,
+GitHub, Stripe, Slack, Google), private keys, session cookies, email
+addresses and client IPs. It reports; it never changes the file. The exit
+code is 3 when it finds anything worse than low risk, so a script can stop
+an upload:
+
+```sh
+harpeek scan capture.har --format json > scan.json || echo "Do not share capture.har"
+```
 
 ### `inspect`
 

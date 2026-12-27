@@ -1,0 +1,369 @@
+namespace harpeek.scan
+
+// Walks every entry of a HAR as plain JSON, so a scan reads fields the
+// analysis never loads (request headers, cookies, bodies, WebSocket
+// messages) and still works on captures the analysis would reject.
+
+/// Groups hits by kind, place and name.
+priv struct Collector {
+    exposures: Vec<Exposure> = [],
+    /// Hashes of the values seen per exposure, for distinct counts.
+    seen: Vec<std.Set<u64>> = [],
+    at: std.Map<str, u64> = std.Map.new(),
+}
+
+priv fn Collector.add(mut c: Collector, severity: Severity, kind: ExposureKind, location: Location, name: str, value: str, entry: u64) {
+    let shown = shown_name(name)
+    let key = "${kind.index()}|${location.index()}|${severity.rank()}|$shown"
+    let slot = c.at.get(key) ?? c.exposures.len()
+
+    if slot == c.exposures.len() {
+        c.at.insert(key, slot)
+        let preview = if reveals_edges(kind, name) { mask(value) } else { length_only(value) }
+
+        c.exposures.push(Exposure { severity, kind, location, name: shown, preview })
+        c.seen.push(std.Set.new())
+    }
+
+    c.exposures[slot].occurrences += 1
+
+    if c.seen[slot].insert(value_hash(value)) {
+        c.exposures[slot].distinct_values += 1
+    }
+
+    let entries = c.exposures[slot].entries
+
+    if entries.is_empty() || entries[entries.len() - 1] != entry {
+        c.exposures[slot].entries.push(entry)
+    }
+}
+
+/// Scans the HAR text.
+pub fn scan_text(source: str) -> ScanReport fails { std.json.Bad } {
+    let doc = std.json.decode<std.json.Value>(source)?
+
+    scan_value(doc)
+}
+
+/// Scans a decoded HAR document; anything that is not shaped like one has
+/// no entries.
+pub fn scan_value(doc: std.json.Value) -> ScanReport {
+    let c = Collector {}
+    let report = ScanReport {}
+
+    // Walked in place: the log holds every body, too big to copy.
+    if doc is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == "log" {
+                scan_log(mut c, mut report, values[i])
+            }
+        }
+    }
+
+    let out = c.exposures
+
+    out.sort_by { a, b =>
+        if a.severity.rank() != b.severity.rank() {
+            a.severity.rank().cmp(b.severity.rank())
+        } else if a.distinct_values != b.distinct_values {
+            b.distinct_values.cmp(a.distinct_values)
+        } else if a.kind.index() != b.kind.index() {
+            a.kind.index().cmp(b.kind.index())
+        } else {
+            a.name.cmp(b.name)
+        }
+    }
+
+    report.exposures = out
+    report
+}
+
+priv fn scan_log(mut c: Collector, mut report: ScanReport, log: std.json.Value) {
+    if log is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == "entries" && values[i] is .List { items } {
+                report.entries = items.len()
+
+                for k in 0..items.len() {
+                    scan_entry(mut c, mut report, items[k], k + 1)
+                }
+            }
+        }
+    }
+}
+
+// JSON access -----------------------------------------------------------------
+
+priv fn member(v: std.json.Value, key: str) -> std.json.Value {
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == key {
+                return values[i].clone()
+            }
+        }
+    }
+
+    .Null
+}
+
+priv fn text_of(v: std.json.Value) -> str {
+    if v is .Str { value } { value.clone() } else { "" }
+}
+
+priv fn list_of(v: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+
+    if v is .List { items } {
+        for i in 0..items.len() {
+            out.push(items[i].clone())
+        }
+    }
+
+    out
+}
+
+// Entries ----------------------------------------------------------------------
+
+priv fn scan_entry(mut c: Collector, mut report: ScanReport, entry: std.json.Value, number: u64) {
+    let request = member(entry, "request")
+    let response = member(entry, "response")
+
+    scan_url(mut c, text_of(member(request, "url")), number)
+    scan_headers(mut c, list_of(member(request, "headers")), .RequestHeader, number)
+    scan_headers(mut c, list_of(member(response, "headers")), .ResponseHeader, number)
+
+    let post = member(request, "postData")
+    let post_text = text_of(member(post, "text"))
+
+    if !post_text.is_empty() {
+        report.bodies_scanned += 1
+        scan_body(mut c, post_text, text_of(member(post, "mimeType")), .RequestBody, number)
+    } else {
+        for p in list_of(member(post, "params")) {
+            scan_field(mut c, text_of(member(p, "name")), text_of(member(p, "value")), .RequestBody, number)
+        }
+    }
+
+    let content = member(response, "content")
+    let body = text_of(member(content, "text"))
+
+    if !body.is_empty() {
+        if text_of(member(content, "encoding")).lower() == "base64" {
+            report.bodies_skipped += 1
+        } else {
+            report.bodies_scanned += 1
+            scan_body(mut c, body, text_of(member(content, "mimeType")), .ResponseBody, number)
+        }
+    }
+
+    for m in list_of(member(entry, "_webSocketMessages")) {
+        let data = text_of(member(m, "data"))
+
+        if !data.is_empty() {
+            report.bodies_scanned += 1
+            scan_body(mut c, data, "", .WebSocket, number)
+        }
+    }
+}
+
+/// Credentials before the host, then query and fragment fields.
+priv fn scan_url(mut c: Collector, url: str, number: u64) {
+    let scheme_end = url.find("://") ?? url.len()
+
+    if scheme_end < url.len() {
+        let rest = url[scheme_end + 3..url.len()].clone()
+        let authority = authority_of(rest)
+
+        if authority.contains("@") {
+            let userinfo = authority[0..authority.find("@") ?? 0].clone()
+
+            if userinfo.contains(":") {
+                let password = userinfo[(userinfo.find(":") ?? 0) + 1..userinfo.len()].clone()
+
+                if !password.is_empty() {
+                    c.add(.Credential, .UrlCredentials, .Url, "", password, number)
+                }
+            }
+        }
+    }
+
+    let q = url.find("?") ?? url.len()
+    let h = url.find("#") ?? url.len()
+
+    if q < url.len() {
+        let end = if h > q { h } else { url.len() }
+
+        scan_pairs(mut c, url[q + 1..end].clone(), .Url, number)
+    }
+
+    if h < url.len() {
+        scan_pairs(mut c, url[h + 1..url.len()].clone(), .Url, number)
+    }
+}
+
+priv fn authority_of(rest: str) -> str {
+    let b: [u8] = rest
+    let end: u64 = 0
+
+    while end < b.len() && b[end] != '/' && b[end] != '?' && b[end] != '#' {
+        end += 1
+    }
+
+    rest[0..end].clone()
+}
+
+/// "a=1&b=2": each pair as a field.
+priv fn scan_pairs(mut c: Collector, pairs: str, location: Location, number: u64) {
+    for pair in pairs.split("&") {
+        if pair.is_empty() {
+            continue
+        }
+
+        let eq = pair.find("=") ?? pair.len()
+        let name = percent_decoded(pair[0..eq].clone())
+        let value = if eq < pair.len() { percent_decoded(pair[eq + 1..pair.len()].clone()) } else { "" }
+
+        scan_field(mut c, name, value, location, number)
+    }
+}
+
+/// A named value: reported by its name when that announces a secret,
+/// else checked for known formats.
+priv fn scan_field(mut c: Collector, name: str, value: str, location: Location, number: u64) {
+    let v = value.trim()
+
+    if v.is_empty() {
+        return
+    }
+
+    if name_rule(name) is .Some(rule) {
+        if v.len() >= rule.min_len {
+            c.add(rule.severity, .SecretField, location, name, v, number)
+        }
+
+        return
+    }
+
+    if is_ip_key(name) {
+        if find_ipv4(v) is .Some((ip, public)) {
+            c.add(if public { .Personal } else { .Low }, .IpAddress, location, name, ip, number)
+        }
+
+        return
+    }
+
+    scan_free_text(mut c, v, true, location, number)
+}
+
+priv fn scan_free_text(mut c: Collector, text: str, emails: bool, location: Location, number: u64) {
+    for f in find_formats(text, emails) {
+        c.add(f.severity, f.kind, location, "", f.value, number)
+    }
+}
+
+priv fn scan_headers(mut c: Collector, headers: Vec<std.json.Value>, location: Location, number: u64) {
+    for h in headers {
+        let name = text_of(member(h, "name"))
+        let value = text_of(member(h, "value"))
+        let lname = name.trim().lower()
+
+        if value.trim().is_empty() {
+            continue
+        }
+
+        if lname == "authorization" || lname == "proxy-authorization" {
+            c.add(.Credential, .Authorization, location, name, value.trim(), number)
+        } else if lname == "cookie" && location == .RequestHeader {
+            scan_cookie_header(mut c, value, number)
+        } else if lname == "set-cookie" && location == .ResponseHeader {
+            // Chrome joins several Set-Cookie headers with newlines.
+            for line in value.split("\n") {
+                scan_set_cookie(mut c, line, number)
+            }
+        } else if is_client_ip_header(lname) {
+            if find_ipv4(value) is .Some((ip, public)) {
+                c.add(if public { .Personal } else { .Low }, .IpAddress, location, name, ip, number)
+            }
+        } else if name_rule(name) is .Some(rule) {
+            if value.trim().len() >= rule.min_len {
+                c.add(rule.severity, .SecretHeader, location, name, value.trim(), number)
+            }
+        } else {
+            scan_free_text(mut c, value, true, location, number)
+        }
+    }
+}
+
+/// "a=1; b=2": each cookie by name.
+priv fn scan_cookie_header(mut c: Collector, value: str, number: u64) {
+    for part in value.split(";") {
+        let p = part.trim()
+        let eq = p.find("=") ?? p.len()
+        let name = p[0..eq].trim()
+        let v = if eq < p.len() { p[eq + 1..p.len()].trim() } else { "" }
+
+        if !name.is_empty() && !v.is_empty() {
+            c.add(cookie_severity(name), .Cookie, .RequestHeader, name, v, number)
+        }
+    }
+}
+
+/// "name=value; Path=/; HttpOnly": the cookie before the first ";".
+priv fn scan_set_cookie(mut c: Collector, line: str, number: u64) {
+    let first = line[0..line.find(";") ?? line.len()].trim()
+    let eq = first.find("=") ?? first.len()
+    let name = first[0..eq].trim()
+    let v = if eq < first.len() { first[eq + 1..first.len()].trim() } else { "" }
+
+    if !name.is_empty() && !v.is_empty() {
+        c.add(cookie_severity(name), .SetCookie, .ResponseHeader, name, v, number)
+    }
+}
+
+/// A body: JSON by its keys and string values, forms by their fields, and
+/// anything else by value formats. Emails are left out of HTML, scripts
+/// and stylesheets, where they are mostly contact addresses.
+priv fn scan_body(mut c: Collector, text: str, mime: str, location: Location, number: u64) {
+    let m = mime.lower()
+    let t = text.trim()
+
+    if m.contains("json") || t.starts_with("{") || t.starts_with("[") {
+        let decoded: Option<std.json.Value> = try {
+            Option.Some(std.json.decode<std.json.Value>(t)?)
+        } catch {
+            std.json.Bad { .. } => .None,
+        }
+
+        if decoded is .Some(v) {
+            scan_json(mut c, v, "", location, number)
+            return
+        }
+    }
+
+    if m.contains("x-www-form-urlencoded") {
+        scan_pairs(mut c, t, location, number)
+        return
+    }
+
+    let markup = m.contains("html") || m.contains("javascript") || m.contains("ecmascript") || m.contains("css") || t.starts_with("<")
+
+    scan_free_text(mut c, t, !markup, location, number)
+}
+
+/// Every string value under its key; lists keep their parent's key.
+priv fn scan_json(mut c: Collector, v: std.json.Value, key: str, location: Location, number: u64) {
+    match v {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                scan_json(mut c, values[i], keys[i], location, number)
+            }
+        },
+        .List { items } => {
+            for i in 0..items.len() {
+                scan_json(mut c, items[i], key, location, number)
+            }
+        },
+        .Str { value } => scan_field(mut c, key, value, location, number),
+        _ => {},
+    }
+}

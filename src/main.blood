@@ -46,8 +46,21 @@ pub fn run(args: Vec<str>) -> Outcome needs {
     }
 
     try {
+        if command is .Scan { path, color, format } {
+            let r = scan.scan_text(read_capture(path)?)?
+            let output = match format {
+                .Text => render.scan_report(r, color),
+                .Markdown => render.markdown_scan(r, file_label(path)),
+                .Json => render.json_scan(r, file_label(path)),
+            }
+
+            std.sys.Stdio.write_out(output)?
+            return .Done { code: if r.exposed() { EXPOSED_EXIT } else { 0 } }
+        }
+
         let output = match command {
             .Help => cli.USAGE,
+            .Scan { .. } => "",
             .Analyze { path, color, options, format, include_hosts } => {
                 let report = load(path, options)?
                 let hosts: Option<Vec<analysis.HostStats>> = if include_hosts { .Some(analysis.HostStats.all(report.requests)) } else { .None }
@@ -282,14 +295,26 @@ priv fn load(path: str, options: analysis.Options) -> analysis.Report needs {
     std.Malformed,
     std.json.Bad,
 } {
-    let source = if path == "-" {
+    analysis.Report.from_capture(har.parse(read_capture(path)?)?, options)
+}
+
+/// A capture's text; `-` reads stdin.
+priv fn read_capture(path: str) -> str needs {
+    std.sys.Fs,
+    std.sys.Stdio,
+} fails {
+    std.sys.IoError,
+    std.Malformed,
+} {
+    if path == "-" {
         std.sys.Stdio.read_all_bytes(STDIN_MAX_BYTES)?.to_str()?
     } else {
         std.sys.Fs.read_text(path)?
     }
-
-    analysis.Report.from_capture(har.parse(source)?, options)
 }
+
+/// Exit code of a scan that found something worse than low risk.
+pub const EXPOSED_EXIT: u8 = 3
 
 /// How reports name a capture: its base name, or "stdin" for `-`.
 priv fn file_label(path: str) -> str {

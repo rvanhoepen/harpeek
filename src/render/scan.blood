@@ -1,0 +1,218 @@
+namespace harpeek.render
+
+// `harpeek scan` output in text, Markdown and JSON. Values never appear:
+// exposures carry a masked preview at most (scan.mask), names are printable
+// ASCII (scan.shown_name), and requests are entry numbers.
+
+/// Entry numbers listed before "+N more".
+priv const SCAN_ENTRIES: u64 = 5
+
+/// "7 credentials, 2 session values and 1 personal data item".
+priv fn scan_counts(r: harpeek.scan.ScanReport) -> str {
+    let parts: Vec<str> = []
+    let c = r.count(.Credential)
+    let s = r.count(.Session)
+    let p = r.count(.Personal)
+
+    if c > 0 {
+        parts.push(if c == 1 { "1 credential" } else { "$c credentials" })
+    }
+
+    if s > 0 {
+        parts.push(if s == 1 { "1 session value" } else { "$s session values" })
+    }
+
+    if p > 0 {
+        parts.push(if p == 1 { "1 personal data item" } else { "$p personal data items" })
+    }
+
+    joined_list(parts)
+}
+
+/// "a", "a and b", "a, b and c".
+priv fn joined_list(parts: Vec<str>) -> str {
+    let out = ""
+
+    for i in 0..parts.len() {
+        if i > 0 {
+            out.push(if i == parts.len() - 1 { " and " } else { ", " })
+        }
+
+        out.push(parts[i])
+    }
+
+    out
+}
+
+/// The one-line answer: never "safe", since only known places are checked.
+pub fn scan_verdict(r: harpeek.scan.ScanReport) -> str {
+    let low = r.count(.Low)
+    let low_note = if low == 0 { "" } else if low == 1 { " Also 1 low-risk value." } else { " Also $low low-risk values." }
+
+    if r.exposed() {
+        "Not safe to share as it is: ${scan_counts(r)}.$low_note"
+    } else if low > 0 {
+        "Nothing sensitive found, only low-risk values ($low). Review before sharing."
+    } else {
+        "Nothing found in the places Harpeek checks. Review before sharing."
+    }
+}
+
+/// What was read, for the line under the table.
+priv fn scan_coverage(r: harpeek.scan.ScanReport) -> str {
+    let entries = if r.entries == 1 { "1 request" } else { "${r.entries} requests" }
+    let bodies = if r.bodies_scanned == 1 { "1 text body or message" } else { "${r.bodies_scanned} text bodies and messages" }
+    let skipped = if r.bodies_skipped == 0 { "" } else if r.bodies_skipped == 1 { "; 1 binary body skipped" } else { "; ${r.bodies_skipped} binary bodies skipped" }
+
+    "Checked $entries: URLs, headers, cookies and $bodies$skipped."
+}
+
+/// "#1, #4, #9 +2 more".
+priv fn scan_entries(entries: Vec<u64>) -> str {
+    let out = ""
+
+    for k in 0..std.num.min(entries.len(), SCAN_ENTRIES) {
+        if k > 0 {
+            out.push(", ")
+        }
+
+        out.push("#${entries[k]}")
+    }
+
+    if entries.len() > SCAN_ENTRIES {
+        out.push(" +${entries.len() - SCAN_ENTRIES} more")
+    }
+
+    out
+}
+
+priv fn scan_columns() -> Vec<Column> {
+    [
+        Column { title: "Severity" },
+        Column { title: "Found" },
+        Column { title: "Where" },
+        Column { title: "Name" },
+        Column { title: "Values", right_align: true },
+        Column { title: "Requests" },
+        Column { title: "Example" },
+    ]
+}
+
+priv fn scan_rows(r: harpeek.scan.ScanReport) -> Vec<Vec<str>> {
+    [[
+        e.severity.label(),
+        e.kind.label(),
+        e.location.label(),
+        if e.name.is_empty() { "-" } else { e.name.clone() },
+        "${e.distinct_values}",
+        scan_entries(e.entries),
+        e.preview.clone(),
+    ] for e in r.exposures]
+}
+
+priv const SCAN_FOOTNOTE: str = "Values are never printed: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses."
+
+/// The scan as text. With color, the verdict is red when exposed.
+pub fn scan_report(r: harpeek.scan.ScanReport, color: bool) -> str {
+    let out = harpeek.fmt.paint("Harpeek — Exposure scan", .Heading, color)
+
+    out.push("\n\n")
+    out.push(harpeek.fmt.paint(scan_verdict(r), if r.exposed() { .Regressed } else { .Improved }, color))
+    out.push("\n")
+
+    if !r.exposures.is_empty() {
+        out.push("\n")
+        out.push(table(scan_columns(), scan_rows(r), color))
+    }
+
+    out.push("\n${scan_coverage(r)}\n$SCAN_FOOTNOTE\n")
+    out
+}
+
+/// The scan as Markdown; `name` is the capture's file name.
+pub fn markdown_scan(r: harpeek.scan.ScanReport, name: str) -> str {
+    let out = "## Harpeek scan: ${md_text(name)}\n\n"
+
+    out.push(if r.exposed() { "> [!CAUTION]\n> ${scan_verdict(r)}\n" } else { "> [!NOTE]\n> ${scan_verdict(r)}\n" })
+
+    if !r.exposures.is_empty() {
+        out.push("\n")
+        out.push(md_table(scan_columns(), scan_rows(r)))
+    }
+
+    out.push("\n<sub>${scan_coverage(r)} $SCAN_FOOTNOTE</sub>\n")
+    out
+}
+
+// JSON ---------------------------------------------------------------------
+
+@derive(std.Json, Copy)
+priv struct JsonScanCounts {
+    credential: u64,
+    session: u64,
+    personal: u64,
+    low: u64,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonScanChecked {
+    requests: u64,
+    bodies_scanned: u64,
+    bodies_skipped: u64,
+}
+
+@derive(std.Json)
+priv struct JsonExposure {
+    severity: str,
+    kind: str,
+    location: str,
+    /// null for values found by their format alone.
+    name: Option<str>,
+    /// Distinct values.
+    values: u64,
+    occurrences: u64,
+    requests: Vec<u64>,
+    /// Masked: never the value.
+    preview: str,
+}
+
+@derive(std.Json)
+priv struct JsonScan {
+    schema_version: u64,
+    generator: str,
+    kind: str,
+    file: str,
+    /// Anything worse than low risk was found (exit code 3).
+    exposed: bool,
+    verdict: str,
+    /// Distinct values per severity.
+    counts: JsonScanCounts,
+    checked: JsonScanChecked,
+    exposures: Vec<JsonExposure>,
+}
+
+/// The scan as JSON (schema v1, kind "scan").
+pub fn json_scan(r: harpeek.scan.ScanReport, name: str) -> str {
+    let doc = JsonScan {
+        schema_version: JSON_SCHEMA_VERSION,
+        generator: GENERATOR,
+        kind: "scan",
+        file: name.clone(),
+        exposed: r.exposed(),
+        verdict: scan_verdict(r),
+        counts: JsonScanCounts { credential: r.count(.Credential), session: r.count(.Session), personal: r.count(.Personal), low: r.count(.Low) },
+        checked: JsonScanChecked { requests: r.entries, bodies_scanned: r.bodies_scanned, bodies_skipped: r.bodies_skipped },
+        exposures: [JsonExposure {
+            severity: e.severity.key(),
+            kind: e.kind.key(),
+            location: e.location.key(),
+            name: if e.name.is_empty() { .None } else { .Some(e.name.clone()) },
+            values: e.distinct_values,
+            occurrences: e.occurrences,
+            requests: e.entries.clone(),
+            preview: e.preview.clone(),
+        } for e in r.exposures],
+    }
+
+    pretty(std.json.encode(doc))
+}

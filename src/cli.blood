@@ -4,6 +4,7 @@ pub const USAGE: str = "Usage:
   harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-hosts] [--slow-ms <ms>] [--oversized-kib <KiB>]
   harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--include-hosts] [--ignore-origin]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
+  harpeek scan <file.har> [--color | --format text|markdown|json]
 
 Options:
   --color                Color terminal output
@@ -18,6 +19,9 @@ Options:
                          localhost with staging)
   --slow-ms <ms>         Requests taking at least this long are slow (default 500)
   --oversized-kib <KiB>  Decoded resources at least this large are oversized (default 512)
+
+Exit codes: 0 done, 1 unreadable file or HAR, 2 invalid usage, 3 scan found
+a credential, session value or personal data.
 "
 
 /// How a report is written.
@@ -38,6 +42,49 @@ pub enum Command {
     Compare { before: str, after: str, color: bool, format: Format, ignore_origin: bool, include_hosts: bool },
     /// `compare --interactive`: the comparison full screen.
     CompareInteractive { before: str, after: str, ignore_origin: bool },
+    /// What the capture would leak if shared.
+    Scan { path: str, color: bool, format: Format },
+}
+
+/// `scan <file.har> [--color | --format <format>]`.
+priv fn parse_scan(args: Vec<str>) -> Option<Command> {
+    let path: Option<str> = .None
+    let color = false
+    let format: Option<Format> = .None
+    let i: u64 = 1
+
+    while i < args.len() {
+        let arg = args[i].clone()
+
+        if arg == "--color" {
+            color = true
+        } else if arg == "--format" && i + 1 < args.len() && format.is_none() {
+            let .Some(f) = parse_format(args[i + 1]) else {
+                return .None
+            }
+
+            format = .Some(f)
+            i += 1
+        } else if arg.starts_with("--") || path.is_some() {
+            return .None
+        } else {
+            path = .Some(arg)
+        }
+
+        i += 1
+    }
+
+    let .Some(p) = path else {
+        return .None
+    }
+
+    let f = format ?? .Text
+
+    if color && f != .Text {
+        return .None
+    }
+
+    .Some(.Scan { path: p, color, format: f })
 }
 
 /// Parses command-line arguments; None means invalid usage. Flags may
@@ -51,6 +98,10 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
 
     if n == 1 && args[0] == "--help" {
         return .Some(.Help)
+    }
+
+    if args[0] == "scan" {
+        return parse_scan(args)
     }
 
     let inspect = args[0] == "inspect"
