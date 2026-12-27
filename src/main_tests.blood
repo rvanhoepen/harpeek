@@ -269,3 +269,45 @@ test "matches .har names in any case" {
     assert !is_har_name("a.harx")
     assert !is_har_name("har")
 }
+
+test "reads a capture from stdin with -" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.Stdio.Capture.feed_text(r#"{"log":{"entries":[]}}"#)
+
+        assert exit_code(run(["analyze", "-", "--format", "markdown"])) == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.starts_with("## Harpeek analysis: stdin\n")
+    }
+}
+
+test "compares a file with stdin" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/before.har", r#"{"log":{"entries":[]}}"#)?
+        std.sys.Stdio.Capture.feed_text(r#"{"log":{"entries":[]}}"#)
+
+        assert exit_code(run(["compare", "/before.har", "-", "--format", "json"])) == 0
+
+        let out = std.sys.Stdio.Capture.stdout_text()?
+
+        assert out.contains("\"file\": \"before.har\"")
+        assert out.contains("\"file\": \"stdin\"")
+    }
+}
+
+test "reports invalid JSON on stdin" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.Stdio.Capture.feed_text("{not json")
+
+        assert exit_code(run(["analyze", "-"])) == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("Invalid HAR JSON.")
+        assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
+    }
+}
