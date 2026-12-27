@@ -19,6 +19,9 @@ priv enum Tone {
     Danger,
     /// An improvement (lower than before) in the compare view.
     Good,
+    /// Charts in the Overview: the timeline and size bars, in the brand
+    /// teal on truecolor terminals (the theme's accent reads as an alarm).
+    Chart,
     /// One of the six timing phases, by index into phase_names().
     Phase { index: u64 },
     /// A page event line in the waterfall.
@@ -484,10 +487,13 @@ priv fn draw_spans(line: Line, mut v: tui.View<Msg>) {
             .Warn => th.warn,
             .Danger => th.danger,
             .Good => th.ok,
+            .Chart => th.link,
             .Phase { index } => phase_pen(th, index),
             .Marker { event } => if event == .Load { th.danger } else { th.link },
         }
         let bold = span.tone is .Heading
+        // The exact teal needs truecolor; other depths use the link color.
+        let foreground = if span.tone is .Chart && v.color_depth() == .Truecolor { tui.Color.hex(ICON_COLOR) } else { pen.foreground }
         let width: tui.Sizing = if span.width > 0 {
             .fixed(span.width)
         } else if span.fill || k == last {
@@ -497,9 +503,9 @@ priv fn draw_spans(line: Line, mut v: tui.View<Msg>) {
         }
 
         if span.untrusted {
-            v.text_untrusted(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
+            v.text_untrusted(span.text, foreground: foreground, attributes: pen.attributes, bold: bold, width: width)
         } else {
-            v.text(span.text, foreground: pen.foreground, attributes: pen.attributes, bold: bold, width: width)
+            v.text(span.text, foreground: foreground, attributes: pen.attributes, bold: bold, width: width)
         }
     }
 }

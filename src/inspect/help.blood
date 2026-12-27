@@ -70,7 +70,7 @@ priv fn inspect_help(tab: Tab) -> Vec<HelpSection> {
     ]
 
     match tab {
-        .Overview => {},
+        .Overview => sections.push(HelpSection { title: "Overview", rows: scrolling_rows() }),
         .Requests => {
             let rows = moving_rows("a request")
 

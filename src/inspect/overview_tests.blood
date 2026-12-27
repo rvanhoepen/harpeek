@@ -1,0 +1,191 @@
+namespace harpeek.inspect
+
+priv fn overview_frame(s: State, cols: u16, rows: u16) -> tui.TestApp<Msg> {
+    let app = tui.TestApp.new<Msg>(cols, rows)
+    let sized = s.clone()
+
+    sized.screen_cols = cols
+    sized.screen_rows = rows
+    app.draw { mut v => draw(sized, mut v) }
+    app
+}
+
+priv fn overview_text(s: State, cols: u64) -> Vec<str> {
+    [line_text(l) for l in overview_lines(s.report, s.findings, cols)]
+}
+
+priv fn finding(title: str, impact: harpeek.analysis.Impact, requests: Vec<u64>) -> harpeek.analysis.Finding {
+    harpeek.analysis.Finding {
+        kind: .Slow,
+        impact,
+        title: title.clone(),
+        description: "",
+        recommendation: "",
+        requests: requests.clone(),
+    }
+}
+
+test "opens with a summary of the capture" {
+    let lines = overview_text(sample(), 118)
+
+    assert lines[0] == "2 requests in 120 ms · onLoad 520 ms · 2.00 KiB transferred · 1 of 2 from cache"
+}
+
+test "says when nothing stands out" {
+    let s = sample()
+
+    s.findings = []
+
+    assert overview_text(s, 118).contains("Nothing stands out: no findings in this capture.")
+}
+
+test "names the top findings and counts the rest" {
+    let s = sample()
+
+    s.findings = [
+        finding("Slow server response", .High, [0]),
+        finding("Repeated requests", .Medium, [6, 7]),
+        finding("Potential API waterfall", .Medium, [2, 3, 4]),
+        finding("Large resource", .Low, []),
+    ]
+
+    let line = overview_text(s, 200)[1]
+
+    assert line == "Needs attention: Slow server response (#1) · Repeated requests (#7, #8) · Potential API waterfall (#3 and 2 more) · 1 more in Issues (4)"
+}
+
+test "only low-impact findings are worth a look, not attention" {
+    let s = sample()
+
+    s.findings = [finding("Cache data unavailable", .Low, [])]
+
+    assert overview_text(s, 118)[1] == "Worth a look: Cache data unavailable · see Issues (4)"
+}
+
+test "draws the timeline with page events" {
+    let capture = harpeek.har.parse(r#"{"log":{
+        "pages":[{"id":"p","startedDateTime":"2026-12-26T14:46:38.000Z","pageTimings":{"onContentLoad":500,"onLoad":520}}],
+        "entries":[
+            {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.000Z","time":120,"request":{"method":"GET","url":"https://example.com/"},"response":{"status":200}},
+            {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.600Z","time":30,"request":{"method":"GET","url":"https://example.com/late.js"},"response":{"status":200}}
+        ]}}"#) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "paged.har")
+    let app = overview_frame(s, 120, 40)
+
+    assert app.contains("Timeline")
+    assert app.contains("Started")
+    assert app.contains("In flight")
+    assert app.contains("│ onContentLoad 500 ms")
+    assert app.contains("│ onLoad 520 ms")
+}
+
+test "lists the slowest requests with their main phase" {
+    let s = troubled()
+
+    s.tab = .Overview
+
+    let app = overview_frame(s, 120, 40)
+
+    assert app.contains("Slowest requests")
+    assert app.contains("Decoded size by type")
+    assert app.contains("#1")
+    assert app.contains("900 ms")
+}
+
+test "leaves out counts that are zero" {
+    let lines = overview_text(sample(), 118)
+    let all = std.text.join(lines, "\n")
+
+    assert all.contains("Failed")
+    assert !all.contains("HTTP 4xx")
+    assert !all.contains("No response")
+    assert !all.contains("Service worker")
+    assert all.contains("Memory cache")
+}
+
+test "shows nonzero failure counts" {
+    let all = std.text.join(overview_text(troubled(), 118), "\n")
+
+    assert all.contains("HTTP 5xx")
+}
+
+test "says when the capture records no cache use" {
+    let capture = harpeek.har.parse(r#"{"log":{"entries":[
+        {"startedDateTime":"2026-12-26T14:46:38.000Z","time":50,"request":{"method":"GET","url":"https://example.com/"},"response":{"status":200}}
+    ]}}"#) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "plain.har")
+    let all = std.text.join(overview_text(s, 118), "\n")
+
+    assert all.contains("cache use not recorded")
+    assert all.contains("Not recorded")
+}
+
+test "an empty capture says so" {
+    let capture = harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "empty.har")
+
+    assert overview_text(s, 118) == ["No requests in this capture."]
+}
+
+test "puts the stat blocks side by side when they fit" {
+    let wide = overview_text(sample(), 118)
+    let narrow = overview_text(sample(), 60)
+    let single = overview_text(sample(), 30)
+
+    assert [l.clone() for l in wide if l.contains("Requests") && l.contains("Cache origin")].len() == 1
+    assert [l.clone() for l in narrow if l.contains("Requests") && l.contains("Latency")].len() == 1
+    assert [l.clone() for l in narrow if l.contains("Cache origin") && l.contains("Transfer")].len() == 1
+    assert [l.clone() for l in single if l.contains("Requests") && l.contains("Latency")].is_empty()
+}
+
+test "scrolls when it does not fit, and says so" {
+    let s = sample()
+
+    s.screen_cols = 80
+    s.screen_rows = 16
+
+    let short = overview_frame(s, 80, 16)
+
+    assert short.contains("↑↓ scroll")
+    assert overview_max_scroll(s, 80, 16) > 0
+    assert on_key(mut s, key(terminal.KEY_DOWN, 0)) == .Redraw
+    assert s.overview_scroll == 1
+    assert on_key(mut s, key(terminal.KEY_END, 0)) == .Redraw
+    assert s.overview_scroll == overview_max_scroll(s, 80, 16)
+    assert on_key(mut s, key(terminal.KEY_DOWN, 0)) == .None
+
+    let tall = sample()
+
+    tall.screen_cols = 120
+    tall.screen_rows = 60
+    assert !overview_frame(tall, 120, 60).contains("↑↓ scroll")
+    assert on_key(mut tall, key(terminal.KEY_DOWN, 0)) == .None
+}
+
+test "size bars resolve to an eighth of a cell" {
+    assert size_bar(0, 8, 1) == ""
+    assert size_bar(1, 8, 1) == "▏"
+    assert size_bar(4, 8, 1) == "▌"
+    assert size_bar(8, 8, 1) == "█"
+    assert size_bar(12, 16, 2) == "█▌"
+    // Any bytes get at least a sliver.
+    assert size_bar(1, 1000000, 10) == "▏"
+}
+
+test "sparkline heights scale to the busiest cell" {
+    assert spark_glyph(0, 4, .None) == " "
+    assert spark_glyph(0, 4, .Some(.Load)) == MARKER_GLYPH
+    assert spark_glyph(1, 100, .None) == "▁"
+    assert spark_glyph(4, 4, .None) == "█"
+    assert spark_glyph(2, 4, .None) == "▄"
+}
+
+test "blocks side by side keep their columns" {
+    let left: Vec<Line> = [toned("ab", .Text), toned("abcd", .Text)]
+    let right_block: Vec<Line> = [toned("x", .Text)]
+    let rows = beside([left, right_block], [5, 3])
+
+    assert rows.len() == 2
+    assert line_text(rows[0]) == "ab      x"
+    assert line_text(rows[1]) == "abcd    "
+}

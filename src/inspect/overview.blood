@@ -1,96 +1,747 @@
 namespace harpeek.inspect
 
-/// Summary panels for one capture, built from the same Report as `analyze`.
-priv fn overview(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
-    v.row(width: .Fill, gap: 1) { mut v =>
-        requests_panel(r, mut v)
-        latency_panel(r, mut v)
-        transfer_panel(r, mut v)
-    }
+// The inspector Overview, from the same Report as `analyze`: a summary
+// line, what needs attention (the top findings, as Issues ranks them), when
+// requests started and ran, the slowest requests beside the decoded size
+// by type, then the headline numbers with zero counts left out. The request
+// window and onLoad are in the summary line, onContentLoad under the
+// timeline. Built as
+// lines, like the details pane, so it scrolls by whole lines when the
+// terminal is too short or narrow for it.
 
-    v.row(width: .Fill, gap: 1) { mut v =>
-        page_panel(r.timeline, mut v)
-        cache_panel(r.cache, mut v)
-    }
+// Header, tabs, footer, and the view's top and bottom padding.
+priv const OVERVIEW_CHROME_ROWS: u16 = 5
+// The view's left and right padding.
+priv const OVERVIEW_PADDING_COLS: u16 = 2
+// Findings named on the attention line; the rest are counted.
+priv const ATTENTION_FINDINGS: u64 = 3
+// Cells between blocks that sit side by side.
+priv const BLOCK_GAP: u64 = 3
+
+priv const TIMELINE_LABEL: u64 = 11
+// Narrowest timeline drawn; below it the section is left out.
+priv const TIMELINE_MIN: u64 = 20
+
+// Slowest requests: number, type, status, duration, bar, main phase.
+priv const SLOW_NUMBER: u64 = 5
+priv const SLOW_KIND: u64 = 11
+priv const SLOW_STATUS: u64 = 5
+priv const SLOW_DURATION: u64 = 8
+priv const SLOW_PHASE: u64 = 8
+
+// Decoded size by type: name, size, bar.
+priv const TYPE_NAME: u64 = 11
+priv const TYPE_SIZE: u64 = 11
+priv const TYPE_ROWS: u64 = 8
+
+priv const BAR_MIN: u64 = 8
+priv const BAR_WIDEST: u64 = 30
+
+// Stat blocks: a label, then a right-aligned value.
+priv const STAT_LABEL: u64 = 16
+priv const STAT_VALUE: u64 = 11
+
+priv const SPARK_GLYPHS: [str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+// Eighths of a cell, for the ends of size bars.
+priv const EIGHTHS: [str; 7] = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"]
+
+priv fn overview_cols(screen_cols: u16) -> u64 {
+    if screen_cols > OVERVIEW_PADDING_COLS { (screen_cols - OVERVIEW_PADDING_COLS).to_u64() } else { 1 }
 }
 
-priv fn requests_panel(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
-    let d = r.diagnostics
-
-    tui.kit.panel(mut v, "requests", "Requests", .{ width: .fill_weight(1) }) { mut v =>
-        field(mut v, "Total", "${r.stats.total_requests}")
-        field(mut v, "Failed", "${r.stats.failed_requests}")
-        field(mut v, "HTTP 4xx", "${d.client_errors}")
-        field(mut v, "HTTP 5xx", "${d.server_errors}")
-        field(mut v, "No response", "${d.no_response}")
-        field(mut v, "Slow", "${d.slow_requests}")
-        field(mut v, "Repeated GETs", "${d.repeated_gets}")
-    }
+priv fn overview_window(screen_rows: u16) -> u64 {
+    if screen_rows > OVERVIEW_CHROME_ROWS { (screen_rows - OVERVIEW_CHROME_ROWS).to_u64() } else { 1 }
 }
 
-priv fn latency_panel(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
-    tui.kit.panel(mut v, "latency", "Latency", .{ width: .fill_weight(1) }) { mut v =>
-        if r.stats.latency is .Some(l) {
-            field(mut v, "Mean", harpeek.fmt.ms(l.mean))
-            field(mut v, "Median", harpeek.fmt.ms(l.median))
-            field(mut v, "P95", harpeek.fmt.ms(l.p95))
-        } else {
-            v.text("No latency data")
+/// How far the Overview scrolls on a terminal this size; 0 when it fits.
+priv fn overview_max_scroll(s: State, screen_cols: u16, screen_rows: u16) -> u64 {
+    let n = overview_lines(s.report, s.findings, overview_cols(screen_cols)).len()
+    let window = overview_window(screen_rows)
+
+    if n > window { n - window } else { 0 }
+}
+
+priv fn overview(s: State, mut v: tui.View<Msg>) {
+    let lines = overview_lines(s.report, s.findings, overview_cols(v.width()))
+    let window = overview_window(v.height())
+    let max = if lines.len() > window { lines.len() - window } else { 0 }
+    let first = std.num.min(s.overview_scroll, max)
+    let end = std.num.min(first + window, lines.len())
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        for k in first..end {
+            draw_line(lines[k], mut v)
         }
-
-        if r.cache.network_latency is .Some(l) {
-            field(mut v, "Network median", harpeek.fmt.ms(l.median))
-            field(mut v, "Network P95", harpeek.fmt.ms(l.p95))
-        }
     }
 }
 
-priv fn transfer_panel(r: harpeek.analysis.Report, mut v: tui.View<Msg>) {
+/// ↑/↓ (j/k) by a line, PgUp/PgDn by a page, Home/End (g/G) to the ends,
+/// when the Overview does not fit.
+priv fn overview_key(mut s: State, ev: terminal.Event) -> tui.Action {
+    let max = overview_max_scroll(s, s.screen_cols, s.screen_rows)
+
+    if max == 0 {
+        return .None
+    }
+
+    if scroll_by_key(ev, s.overview_scroll, max, overview_window(s.screen_rows)) is .Some(next) {
+        let changed = next != std.num.min(s.overview_scroll, max)
+
+        s.overview_scroll = next
+        return if changed { .Redraw } else { .None }
+    }
+
+    .None
+}
+
+/// Every Overview line for content `cols` wide.
+priv fn overview_lines(r: harpeek.analysis.Report, findings: Vec<harpeek.analysis.Finding>, cols: u64) -> Vec<Line> {
+    if r.requests.is_empty() {
+        return [toned("No requests in this capture.", .Quiet)]
+    }
+
+    let lines: Vec<Line> = []
+
+    for text in wrap_words(overview_summary(r), cols) {
+        lines.push(toned(text, .Heading))
+    }
+
+    append(mut lines, attention_lines(findings, cols))
+
+    let timeline = timeline_lines(r, cols)
+
+    if !timeline.is_empty() {
+        lines.push(blank())
+        append(mut lines, timeline)
+    }
+
+    let middle = slowest_and_types(r, cols)
+
+    if !middle.is_empty() {
+        lines.push(blank())
+        append(mut lines, middle)
+    }
+
+    lines.push(blank())
+    append(mut lines, stat_lines(r, cols))
+    lines
+}
+
+priv fn append(mut lines: Vec<Line>, more: Vec<Line>) {
+    for line in more {
+        lines.push(line.clone())
+    }
+}
+
+// Summary and attention ---------------------------------------------------------
+
+/// "15 requests in 1.93 s · onLoad 1.81 s · 829.67 KiB transferred · 6 of
+/// 15 from cache".
+priv fn overview_summary(r: harpeek.analysis.Report) -> str {
+    let n = r.stats.total_requests
+    let requests = if n == 1 { "1 request" } else { "$n requests" }
+    let parts: Vec<str> = []
+
+    if r.timeline.window_ms is .Some(ms) {
+        parts.push("$requests in ${harpeek.fmt.short_ms(ms)}")
+    } else {
+        parts.push(requests)
+    }
+
+    if r.timeline.only_page() is .Some(page) {
+        if page.load_ms is .Some(ms) {
+            parts.push("onLoad ${harpeek.fmt.short_ms(ms)}")
+        }
+    } else if r.timeline.pages.len() > 1 {
+        parts.push("${r.timeline.pages.len()} pages")
+    }
+
     let t = r.transfer
 
-    tui.kit.panel(mut v, "transfer", "Transfer", .{ width: .fill_weight(1) }) { mut v =>
-        let transferred = if t.known_total() is .Some(bytes) {
-            harpeek.fmt.bytes(bytes)
-        } else {
-            "${harpeek.fmt.bytes(t.transferred_bytes)} + ${t.unknown_transfer} unknown"
-        }
+    if t.known_total() is .Some(bytes) {
+        parts.push("${harpeek.fmt.bytes(bytes)} transferred")
+    } else {
+        parts.push("${harpeek.fmt.bytes(t.transferred_bytes)} transferred, ${t.unknown_transfer} unknown")
+    }
 
-        field(mut v, "Transferred", transferred)
-        field(mut v, "Decoded", harpeek.fmt.bytes(t.decoded_bytes))
-        field(mut v, "Oversized", "${t.oversized_resources}")
+    if r.cache.recorded {
+        let c = r.cache.counts
+
+        parts.push("${c.memory_cache + c.disk_cache + c.service_worker} of $n from cache")
+    } else {
+        parts.push("cache use not recorded")
+    }
+
+    std.text.join(parts, " · ")
+}
+
+/// The top findings in Issues order, toned by the highest impact; a calm
+/// line when there are none.
+priv fn attention_lines(findings: Vec<harpeek.analysis.Finding>, cols: u64) -> Vec<Line> {
+    if findings.is_empty() {
+        return [toned(text, .Good) for text in wrap_words("Nothing stands out: no findings in this capture.", cols)]
+    }
+
+    let top = findings[0].impact
+    let lead = if top == .Low { "Worth a look" } else { "Needs attention" }
+    let named: Vec<str> = []
+
+    for k in 0..std.num.min(findings.len(), ATTENTION_FINDINGS) {
+        named.push(finding_brief(findings[k]))
+    }
+
+    let text = "$lead: ${std.text.join(named, " · ")}"
+
+    if findings.len() > ATTENTION_FINDINGS {
+        text.push(" · ${findings.len() - ATTENTION_FINDINGS} more in Issues (4)")
+    } else {
+        text.push(" · see Issues (4)")
+    }
+
+    [toned(line, impact_tone(top)) for line in wrap_words(text, cols)]
+}
+
+/// "Slow server response (#1)", "Repeated requests (#7, #8)",
+/// "API waterfall (#3 and 2 more)".
+priv fn finding_brief(f: harpeek.analysis.Finding) -> str {
+    let entries = f.entries()
+
+    match entries.len() {
+        0 => f.title.clone(),
+        1 => "${f.title} (#${entries[0]})",
+        2 => "${f.title} (#${entries[0]}, #${entries[1]})",
+        n => "${f.title} (#${entries[0]} and ${n - 1} more)",
     }
 }
 
-priv fn page_panel(t: harpeek.analysis.Timeline, mut v: tui.View<Msg>) {
-    tui.kit.panel(mut v, "page", "Page", .{ width: .fill_weight(1) }) { mut v =>
-        if t.only_page() is .Some(page) {
-            field(mut v, "onContentLoad", optional_ms(page.content_load_ms))
-            field(mut v, "onLoad", optional_ms(page.load_ms))
-        } else {
-            field(mut v, "Pages", "${t.pages.len()}")
+// Timeline -------------------------------------------------------------------------
+
+/// Requests started and in flight per cell of the request window, the axis,
+/// and the page events, drawn on the waterfall's axis. Empty without dated
+/// requests or room.
+priv fn timeline_lines(r: harpeek.analysis.Report, cols: u64) -> Vec<Line> {
+    if cols < TIMELINE_LABEL + TIMELINE_MIN {
+        return []
+    }
+
+    let axis = axis_for(r, cols - TIMELINE_LABEL)
+    let width = axis.width
+    let started: Vec<u64> = [0 for _ in 0..width]
+    let running: Vec<u64> = [0 for _ in 0..width]
+    let dated = false
+
+    for q in r.requests {
+        let .Some(start) = q.start_ms else {
+            continue
         }
 
-        field(mut v, "Request window", optional_ms(t.window_ms))
+        let from = std.num.min(column_at(axis, start), width - 1)
+        let to = std.num.min(std.num.max(column_at(axis, start + (q.duration_ms ?? 0.0)), from + 1), width)
 
-        if t.unassigned_requests > 0 && !t.pages.is_empty() {
-            field(mut v, "Without a page", "${t.unassigned_requests}")
+        started[from] += 1
+        dated = true
+
+        for c in from..to {
+            running[c] += 1
         }
+    }
+
+    if !dated {
+        return []
+    }
+
+    let marks = marker_cells(r.markers, axis)
+    let lines = section("Timeline", cols)
+
+    lines.push(spark_line("Started", started, marks))
+    lines.push(spark_line("In flight", running, marks))
+
+    let end = harpeek.fmt.short_ms(axis.span_ms)
+    let end_cells = char_count(end)
+
+    lines.push(Line {
+        spans: [
+            Span { text: "", width: TIMELINE_LABEL.to_u16() },
+            Span { text: "0", tone: .Quiet, width: (if width > end_cells { width - end_cells } else { 1 }).to_u16() },
+            Span { text: end, tone: .Quiet },
+        ],
+    })
+
+    let legend = marker_legend(r)
+
+    if !legend.spans.is_empty() {
+        lines.push(legend)
+    }
+
+    lines
+}
+
+/// One row of a sparkline: each cell's count against the row's largest,
+/// page events in the empty cells.
+priv fn spark_line(label: str, counts: Vec<u64>, marks: Vec<Option<harpeek.analysis.PageEvent>>) -> Line {
+    let top: u64 = 1
+
+    for n in counts {
+        top = std.num.max(top, n)
+    }
+
+    let line = Line { spans: [Span { text: label.clone(), tone: .Quiet, width: TIMELINE_LABEL.to_u16() }] }
+    let i: u64 = 0
+
+    while i < counts.len() {
+        let tone = spark_tone(counts[i], marks[i])
+        let text = ""
+        let j = i
+
+        while j < counts.len() && spark_tone(counts[j], marks[j]) == tone {
+            text.push(spark_glyph(counts[j], top, marks[j]))
+            j += 1
+        }
+
+        line.spans.push(Span { text, tone, width: (j - i).to_u16() })
+        i = j
+    }
+
+    line
+}
+
+priv fn spark_tone(n: u64, mark: Option<harpeek.analysis.PageEvent>) -> Tone {
+    if n > 0 {
+        return .Chart
+    }
+
+    if mark is .Some(event) { .Marker { event } } else { .Text }
+}
+
+/// The eighth-height block for `n` of `top`, at least the lowest for any
+/// request at all.
+priv fn spark_glyph(n: u64, top: u64, mark: Option<harpeek.analysis.PageEvent>) -> str {
+    if n == 0 {
+        return if mark is .Some(_) { MARKER_GLYPH } else { " " }
+    }
+
+    let level = std.num.min(std.num.max((n * 8 + top - 1) / top, 1), 8)
+
+    SPARK_GLYPHS[level - 1]
+}
+
+/// "│ onContentLoad 1.48 s   │ onLoad 1.81 s" under the timeline, in the
+/// markers' colors; times only for a single page.
+priv fn marker_legend(r: harpeek.analysis.Report) -> Line {
+    let line = Line { spans: [Span { text: "", width: TIMELINE_LABEL.to_u16() }] }
+    let page = r.timeline.only_page()
+    let has_content = false
+    let has_load = false
+
+    for m in visible_markers(r.markers) {
+        if m.event == .Load { has_load = true } else { has_content = true }
+    }
+
+    if has_content {
+        let at: Option<f64> = if page is .Some(p) { p.content_load_ms } else { .None }
+
+        legend_item(mut line, .ContentLoad, "onContentLoad", at)
+    }
+
+    if has_load {
+        let at: Option<f64> = if page is .Some(p) { p.load_ms } else { .None }
+
+        legend_item(mut line, .Load, "onLoad", at)
+    }
+
+    if !has_content && !has_load {
+        return Line {}
+    }
+
+    line
+}
+
+priv fn legend_item(mut line: Line, event: harpeek.analysis.PageEvent, name: str, at: Option<f64>) {
+    let text = if at is .Some(ms) { "$name ${harpeek.fmt.short_ms(ms)}" } else { name.clone() }
+
+    line.spans.push(Span { text: "${MARKER_GLYPH} ", tone: .Marker { event }, width: 2 })
+    line.spans.push(Span { text, tone: .Quiet, width: (char_count(text) + 3).to_u16() })
+}
+
+// Slowest requests and size by type ------------------------------------------
+
+priv fn slow_fixed() -> u64 {
+    SLOW_NUMBER + SLOW_KIND + SLOW_STATUS + SLOW_DURATION + 1 + 1 + SLOW_PHASE
+}
+
+priv fn type_fixed() -> u64 {
+    TYPE_NAME + TYPE_SIZE + 1
+}
+
+priv fn bar_room(room: u64) -> u64 {
+    std.num.min(std.num.max(room, BAR_MIN), BAR_WIDEST)
+}
+
+/// Side by side when both fit with their narrowest bars, else one under
+/// the other.
+priv fn slowest_and_types(r: harpeek.analysis.Report, cols: u64) -> Vec<Line> {
+    let fixed = slow_fixed() + BLOCK_GAP + type_fixed()
+
+    if cols >= fixed + 2 * BAR_MIN {
+        let spare = cols - fixed
+        let slow_bar = bar_room(spare / 2)
+        let type_bar = bar_room(spare - spare / 2)
+        let slow = slowest_lines(r, slow_bar)
+        let types = type_lines(r, type_bar)
+
+        if slow.is_empty() {
+            return types
+        }
+
+        if types.is_empty() {
+            return slow
+        }
+
+        return beside([slow, types], [slow_fixed() + slow_bar, type_fixed() + type_bar])
+    }
+
+    let slow = slowest_lines(r, bar_room(if cols > slow_fixed() { cols - slow_fixed() } else { 0 }))
+    let types = type_lines(r, bar_room(if cols > type_fixed() { cols - type_fixed() } else { 0 }))
+
+    if !slow.is_empty() && !types.is_empty() {
+        slow.push(blank())
+    }
+
+    append(mut slow, types)
+    slow
+}
+
+/// The slowest requests from `analyze`, each with a bar as long as its
+/// share of the slowest, split into its timing phases, and the phase that
+/// took longest.
+priv fn slowest_lines(r: harpeek.analysis.Report, bar: u64) -> Vec<Line> {
+    let slowest = r.diagnostics.slowest
+
+    if slowest.is_empty() {
+        return []
+    }
+
+    let longest: f64 = 0.0
+
+    for t in slowest {
+        longest = std.num.max(longest, t.duration)
+    }
+
+    let lines = section("Slowest requests", slow_fixed() + bar)
+
+    for t in slowest {
+        let kind = if t.entry_number >= 1 && t.entry_number <= r.requests.len() { r.requests[t.entry_number - 1].kind.clone() } else { "" }
+        let timings: Option<harpeek.har.Timings> = if t.entry_number >= 1 && t.entry_number <= r.requests.len() { .Some(r.requests[t.entry_number - 1].timings) } else { .None }
+        let status = if t.status == 0 { "-" } else { "${t.status}" }
+        let line = Line {
+            spans: [
+                Span { text: "#${t.entry_number}", width: SLOW_NUMBER.to_u16() },
+                Span { text: kind, tone: .Quiet, width: SLOW_KIND.to_u16() },
+                Span { text: status, tone: status_tone(t.status), width: SLOW_STATUS.to_u16() },
+                right(harpeek.fmt.short_ms(t.duration), SLOW_DURATION.to_u16()),
+                Span { text: " ", width: 1 },
+            ],
+        }
+        let cells = if longest > 0.0 { std.num.max((t.duration / longest * bar.to_f64() + 0.5).to_u64(), 1) } else { 1 }
+
+        slow_phase_bar(mut line, timings, std.num.min(cells, bar), bar)
+        line.spans.push(Span { text: " ", width: 1 })
+        line.spans.push(Span { text: main_phase(timings), tone: .Quiet, width: SLOW_PHASE.to_u16() })
+        lines.push(line)
+    }
+
+    lines
+}
+
+/// `cells` of bar split by phase time, padded to `width`; quiet when no
+/// phase time is recorded.
+priv fn slow_phase_bar(mut line: Line, timings: Option<harpeek.har.Timings>, cells: u64, width: u64) {
+    let values: Vec<f64> = if timings is .Some(t) { phase_values(t) } else { [] }
+    let total: f64 = 0.0
+
+    for x in values {
+        if x > 0.0 {
+            total += x
+        }
+    }
+
+    if total > 0.0 {
+        let at: f64 = 0.0
+        let from: u64 = 0
+
+        for i in 0..values.len() {
+            if values[i] > 0.0 {
+                at += values[i]
+
+                let to = std.num.min((at / total * cells.to_f64() + 0.5).to_u64(), cells)
+
+                if to > from {
+                    line.spans.push(Span { text: repeat(BAR_GLYPH, to - from), tone: .Phase { index: i }, width: (to - from).to_u16() })
+                    from = to
+                }
+            }
+        }
+    } else {
+        line.spans.push(Span { text: repeat(BAR_GLYPH, cells), tone: .Quiet, width: cells.to_u16() })
+    }
+
+    if width > cells {
+        line.spans.push(Span { text: "", width: (width - cells).to_u16() })
     }
 }
 
-priv fn cache_panel(c: harpeek.analysis.CacheStats, mut v: tui.View<Msg>) {
-    tui.kit.panel(mut v, "cache", "Cache origin", .{ width: .fill_weight(1) }) { mut v =>
-        if !c.recorded {
-            v.text("Not recorded in this capture (not a Chrome DevTools export)", wrap: true)
+/// The phase that took longest, in a word; empty without phase times.
+priv fn main_phase(timings: Option<harpeek.har.Timings>) -> str {
+    let .Some(t) = timings else {
+        return ""
+    }
+
+    let values = phase_values(t)
+    let best = longest_phase(values)
+
+    if !(values[best] > 0.0) {
+        return ""
+    }
+
+    match best {
+        0 => "blocked",
+        1 => "DNS",
+        2 => "connect",
+        3 => "send",
+        4 => "wait",
+        _ => "receive",
+    }
+}
+
+/// Decoded bytes per resource type, largest first, as bars against the
+/// largest.
+priv fn type_lines(r: harpeek.analysis.Report, bar: u64) -> Vec<Line> {
+    let types = r.transfer.by_type
+
+    if types.is_empty() {
+        return []
+    }
+
+    let largest = std.num.max(types[0].bytes, 1)
+    let lines = section("Decoded size by type", type_fixed() + bar)
+
+    for k in 0..std.num.min(types.len(), TYPE_ROWS) {
+        let t = types[k]
+
+        lines.push(Line {
+            spans: [
+                Span { text: t.kind.clone(), width: TYPE_NAME.to_u16() },
+                right(harpeek.fmt.bytes(t.bytes), TYPE_SIZE.to_u16(), .Quiet),
+                Span { text: " ", width: 1 },
+                Span { text: size_bar(t.bytes, largest, bar), tone: .Chart },
+            ],
+        })
+    }
+
+    if types.len() > TYPE_ROWS {
+        lines.push(toned("${types.len() - TYPE_ROWS} more types", .Quiet))
+    }
+
+    lines
+}
+
+/// A bar of `width` cells for `bytes` of `largest`, to an eighth of a
+/// cell; at least a sliver for any bytes.
+priv fn size_bar(bytes: u64, largest: u64, width: u64) -> str {
+    if bytes == 0 {
+        return ""
+    }
+
+    let eighths = std.num.max((bytes.to_f64() / largest.to_f64() * (width * 8).to_f64() + 0.5).to_u64(), 1)
+    let text = repeat(BAR_GLYPH, eighths / 8)
+
+    if eighths % 8 > 0 {
+        text.push(EIGHTHS[eighths % 8 - 1])
+    }
+
+    text
+}
+
+// Headline numbers -----------------------------------------------------------
+
+priv fn stat_width() -> u64 {
+    STAT_LABEL + STAT_VALUE
+}
+
+/// The four stat blocks in as many columns as fit: four, two or one.
+priv fn stat_lines(r: harpeek.analysis.Report, cols: u64) -> Vec<Line> {
+    let blocks: Vec<Vec<Line>> = [requests_block(r), latency_block(r), transfer_block(r), cache_block(r)]
+    let w = stat_width()
+    let per_row: u64 = if cols >= 4 * w + 3 * BLOCK_GAP { 4 } else if cols >= 2 * w + BLOCK_GAP { 2 } else { 1 }
+    let lines: Vec<Line> = []
+    let k: u64 = 0
+
+    while k < blocks.len() {
+        if k > 0 {
+            lines.push(blank())
         }
 
-        let total = c.counts.total()
+        let end = std.num.min(k + per_row, blocks.len())
+        let row: Vec<Vec<Line>> = []
+        let widths: Vec<u64> = []
 
-        for o in harpeek.analysis.origins() {
-            let n = c.counts.count(o)
-
-            field(mut v, origin_name(o), "$n (${harpeek.fmt.share(n, total)})")
+        for b in k..end {
+            row.push(blocks[b].clone())
+            widths.push(w)
         }
+
+        append(mut lines, beside(row, widths))
+        k = end
+    }
+
+    lines
+}
+
+priv fn stat(label: str, value: str) -> Line {
+    Line {
+        spans: [
+            Span { text: label.clone(), tone: .Quiet, width: STAT_LABEL.to_u16() },
+            right(value, STAT_VALUE.to_u16()),
+        ],
+    }
+}
+
+/// Total and failed always; the other counts only when not zero.
+priv fn requests_block(r: harpeek.analysis.Report) -> Vec<Line> {
+    let d = r.diagnostics
+    let lines = section("Requests", stat_width())
+
+    lines.push(stat("Total", "${r.stats.total_requests}"))
+    lines.push(stat("Failed", "${r.stats.failed_requests}"))
+
+    let counts: Vec<(str, u64)> = [
+        ("HTTP 4xx", d.client_errors),
+        ("HTTP 5xx", d.server_errors),
+        ("No response", d.no_response),
+        ("Slow", d.slow_requests),
+        ("Repeated GETs", d.repeated_gets),
+    ]
+
+    for (label, n) in counts {
+        if n > 0 {
+            lines.push(stat(label, "$n"))
+        }
+    }
+
+    let t = r.timeline
+
+    if t.unassigned_requests > 0 && !t.pages.is_empty() {
+        lines.push(stat("Without a page", "${t.unassigned_requests}"))
+    }
+
+    lines
+}
+
+priv fn latency_block(r: harpeek.analysis.Report) -> Vec<Line> {
+    let lines = section("Latency", stat_width())
+
+    if r.stats.latency is .Some(l) {
+        lines.push(stat("Mean", harpeek.fmt.ms(l.mean)))
+        lines.push(stat("Median", harpeek.fmt.ms(l.median)))
+        lines.push(stat("P95", harpeek.fmt.ms(l.p95)))
+    } else {
+        lines.push(toned("No latency data", .Quiet))
+    }
+
+    if r.cache.network_latency is .Some(l) {
+        lines.push(stat("Network median", harpeek.fmt.ms(l.median)))
+        lines.push(stat("Network P95", harpeek.fmt.ms(l.p95)))
+    }
+
+    lines
+}
+
+priv fn transfer_block(r: harpeek.analysis.Report) -> Vec<Line> {
+    let t = r.transfer
+    let lines = section("Transfer", stat_width())
+
+    if t.known_total() is .Some(bytes) {
+        lines.push(stat("Transferred", harpeek.fmt.bytes(bytes)))
+    } else {
+        lines.push(stat("Transferred", "${harpeek.fmt.bytes(t.transferred_bytes)}+"))
+        lines.push(stat("Unknown size", "${t.unknown_transfer}"))
+    }
+
+    lines.push(stat("Decoded", harpeek.fmt.bytes(t.decoded_bytes)))
+
+    if t.oversized_resources > 0 {
+        lines.push(stat("Oversized", "${t.oversized_resources}"))
+    }
+
+    lines
+}
+
+/// One bar of the origins in proportion, then each origin that served any
+/// request, keyed by color.
+priv fn cache_block(r: harpeek.analysis.Report) -> Vec<Line> {
+    let c = r.cache
+    let w = stat_width()
+    let lines = section("Cache origin", w)
+
+    if !c.recorded {
+        for text in wrap_words("Not recorded in this capture (not a Chrome DevTools export)", w) {
+            lines.push(toned(text, .Quiet))
+        }
+
+        return lines
+    }
+
+    let total = c.counts.total()
+    let bar = Line {}
+    let seen: u64 = 0
+    let from: u64 = 0
+
+    for o in harpeek.analysis.origins() {
+        let n = c.counts.count(o)
+
+        if n == 0 || total == 0 {
+            continue
+        }
+
+        seen += n
+
+        let to = std.num.min((seen * w + total / 2) / total, w)
+
+        if to > from {
+            bar.spans.push(Span { text: repeat(BAR_GLYPH, to - from), tone: origin_tone(o), width: (to - from).to_u16() })
+            from = to
+        }
+    }
+
+    lines.push(bar)
+
+    for o in harpeek.analysis.origins() {
+        let n = c.counts.count(o)
+
+        if n > 0 {
+            lines.push(Line {
+                spans: [
+                    Span { text: "${BAR_GLYPH} ", tone: origin_tone(o), width: 2 },
+                    Span { text: origin_name(o), tone: .Quiet, width: (STAT_LABEL - 2).to_u16() },
+                    right("$n (${harpeek.fmt.share(n, total)})", STAT_VALUE.to_u16()),
+                ],
+            })
+        }
+    }
+
+    lines
+}
+
+/// Answers that skipped the network in color, the network in gray, so the
+/// bar shows at a glance how much came from a cache.
+priv fn origin_tone(o: harpeek.analysis.Origin) -> Tone {
+    match o {
+        .MemoryCache => .Good,
+        .DiskCache => .Phase { index: 1 },
+        .ServiceWorker => .Chart,
+        .Revalidated => .Warn,
+        .Network => .Quiet,
+        .Unknown => .Phase { index: 0 },
     }
 }
 
@@ -111,4 +762,62 @@ priv fn optional_ms(value: Option<f64>) -> str {
     } else {
         "N/A"
     }
+}
+
+// Layout helpers -------------------------------------------------------------
+
+/// A heading and a rule under it, `width` cells long, like a panel title.
+priv fn section(title: str, width: u64) -> Vec<Line> {
+    [toned(title, .Heading), toned(repeat("─", width), .Quiet)]
+}
+
+priv fn repeat(glyph: str, n: u64) -> str {
+    let out = ""
+
+    for _ in 0..n {
+        out.push(glyph)
+    }
+
+    out
+}
+
+/// Blocks of lines side by side, each padded to its width, BLOCK_GAP cells
+/// apart.
+priv fn beside(blocks: Vec<Vec<Line>>, widths: Vec<u64>) -> Vec<Line> {
+    let rows: u64 = 0
+
+    for b in blocks {
+        rows = std.num.max(rows, b.len())
+    }
+
+    let out: Vec<Line> = []
+
+    for i in 0..rows {
+        let line = Line {}
+
+        for b in 0..blocks.len() {
+            if b > 0 {
+                line.spans.push(Span { text: "", width: BLOCK_GAP.to_u16() })
+            }
+
+            let used: u64 = 0
+
+            if i < blocks[b].len() {
+                for span in blocks[b][i].spans {
+                    let cells = if span.width > 0 { span.width.to_u64() } else { char_count(span.text) }
+
+                    line.spans.push(Span { text: span.text.clone(), tone: span.tone, untrusted: span.untrusted, width: cells.to_u16() })
+                    used += cells
+                }
+            }
+
+            if b + 1 < blocks.len() && used < widths[b] {
+                line.spans.push(Span { text: "", width: (widths[b] - used).to_u16() })
+            }
+        }
+
+        out.push(line)
+    }
+
+    out
 }

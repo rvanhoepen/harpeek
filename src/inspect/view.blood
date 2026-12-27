@@ -9,9 +9,6 @@ pub const ASCII_ICON: str = ">_"
 pub const ICON_COLOR: u32 = 0x2DD4BF
 pub const TITLE: str = "harpeek"
 
-// Fits the longest panel label ("Network median", "Request window").
-priv const LABEL_WIDTH: u16 = 15
-
 /// The whole screen: header, tabs, the active view and the key hints.
 pub fn draw(s: State, mut v: tui.View<Msg>) {
     v.col(width: .Fill, height: .Fill) { mut v =>
@@ -20,7 +17,7 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
 
         v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
             match s.tab {
-                .Overview => overview(s.report, mut v),
+                .Overview => overview(s, mut v),
                 .Requests => requests_view(s, mut v),
                 .Waterfall => waterfall_view(s, mut v),
                 .Issues => issues_view(s, mut v),
@@ -38,7 +35,7 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
             }
         }
 
-        let hints = key_hints(s.tab, is_split(cols), pane_visible(s, cols))
+        let hints = key_hints(s.tab, is_split(cols), pane_visible(s, cols), s.tab == .Overview && overview_max_scroll(s, cols, v.height()) > 0)
 
         if s.tab == .Requests || s.tab == .Waterfall {
             add_sort_hint(mut hints, s.sort)
@@ -97,7 +94,7 @@ priv fn tab_items() -> Vec<tui.kit.TabItem> {
 /// Navigation first, then keys for the active view, then quit or close;
 /// short enough for an 80-column terminal. split says the pane sits beside
 /// the list; pane says it shows.
-priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
+priv fn key_hints(tab: Tab, split: bool, pane: bool, scrolls: bool = false) -> Vec<tui.kit.KeyHint> {
     let hints: Vec<tui.kit.KeyHint> = [tui.kit.KeyHint { key: "Tab/Shift+Tab", label: "views" }]
 
     if tab == .Requests && pane && !split {
@@ -108,6 +105,11 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
     }
 
     hints.push(tui.kit.KeyHint { key: "1-5", label: "jump" })
+
+    if scrolls {
+        hints.push(tui.kit.KeyHint { key: "↑↓", label: "scroll" })
+        hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
+    }
 
     if tab == .Issues || tab == .Exposure {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "finding" })
@@ -144,16 +146,6 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
     hints.push(tui.kit.KeyHint { key: "?", label: "help" })
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })
     hints
-}
-
-/// A "label  value" line inside a panel.
-priv fn field(mut v: tui.View<Msg>, label: str, value: str) {
-    let quiet = v.theme().quiet
-
-    v.row(width: .Fill, gap: 1) { mut v =>
-        v.text(label, foreground: quiet.foreground, attributes: quiet.attributes, width: .fixed(LABEL_WIDTH))
-        v.text(value)
-    }
 }
 
 /// "s sort: slowest", before the filter hint.

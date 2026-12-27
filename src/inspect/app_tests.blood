@@ -60,8 +60,7 @@ test "shows the overview from the report" {
     assert app.contains("Requests")
     assert app.contains("Total")
     assert app.contains("120.00 ms")
-    assert app.contains("onLoad")
-    assert app.contains("520.00 ms")
+    assert app.contains("2 requests in 120 ms · onLoad 520 ms")
     assert app.contains("Memory cache")
     assert app.contains("1 (50.00%)")
 }

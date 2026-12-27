@@ -51,6 +51,9 @@ pub struct State {
     /// Base name of the capture file, already sanitized for the terminal.
     pub file_name: str,
     pub tab: Tab = .Overview,
+    /// First Overview line shown when it scrolls (narrow or short
+    /// terminals). Clamped when drawn.
+    pub overview_scroll: u64 = 0,
     /// Findings for the Issues view, computed once from the report.
     pub findings: Vec<harpeek.analysis.Finding> = [],
     /// Selection and scroll position in the Issues view.
@@ -223,11 +226,11 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
     }
 
     match s.tab {
+        .Overview => overview_key(mut s, ev),
         .Requests => requests_key(mut s, ev),
         .Waterfall => waterfall_key(mut s, ev),
         .Issues => issues_key(mut s, ev),
         .Exposure => exposure_key(mut s, ev),
-        _ => .None,
     }
 }
 

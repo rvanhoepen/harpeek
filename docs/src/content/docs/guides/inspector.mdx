@@ -17,10 +17,22 @@ the footer lists the most useful ones.
 
 ## Overview
 
-The headline numbers from `analyze`: requests, latency, transfer, cache
-origins and pages.
+What the capture is and what needs attention, at a glance:
 
-![The inspector's Overview: requests, latency, transfer and cache panels for before.har](../../../assets/screens/inspect-overview.svg)
+- a summary line: requests, how long they took from first to last,
+  onLoad, bytes transferred and how many came from a cache;
+- the top findings from [Issues](#issues) with their request numbers, in
+  red when one has high impact, and how many more there are;
+- a timeline of when requests started and how many were in flight, with
+  onContentLoad and onLoad marked;
+- the slowest requests, each bar split into its timing phases with the
+  longest one named, beside the decoded size of each resource type;
+- the headline numbers from `analyze`, without the counts that are zero,
+  and where responses came from as one bar.
+
+On a terminal too small for all of it, ↑/↓ and PgUp/PgDn scroll.
+
+![The inspector's Overview: a summary and the top findings, a timeline of requests, the slowest requests beside size by type, and the headline numbers for before.har](../../../assets/screens/inspect-overview.svg)
 
 ## Requests
 

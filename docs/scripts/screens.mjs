@@ -29,10 +29,10 @@ const ROWS = 34;
  * one at a time; expect: text the final screen must show.
  */
 const scenes = [
-	{ name: 'inspect-overview', args: ['inspect', 'before.har'], keys: [], expect: 'Overview' },
+	{ name: 'inspect-overview', args: ['inspect', 'before.har'], keys: [], expect: 'Decoded size by type' },
 	{ name: 'inspect-requests', args: ['inspect', 'before.har'], keys: ['2'], expect: 'Request #1' },
-	{ name: 'inspect-waterfall', args: ['inspect', 'before.har'], keys: ['3'], expect: 'Load' },
-	{ name: 'inspect-issues', args: ['inspect', 'before.har'], keys: ['4'], expect: 'Potential API waterfall' },
+	{ name: 'inspect-waterfall', args: ['inspect', 'before.har'], keys: ['3'], expect: 'DCL' },
+	{ name: 'inspect-issues', args: ['inspect', 'before.har'], keys: ['4'], expect: 'Recommendation:' },
 	{ name: 'inspect-exposure', args: ['inspect', 'leaky.har'], keys: ['5'], expect: 'Not safe to share' },
 	{ name: 'compare-overview', args: ['compare', 'before.har', 'after.har', '--interactive'], keys: [], expect: 'Verdict: Faster' },
 	{ name: 'compare-endpoints', args: ['compare', 'before.har', 'after.har', '--interactive'], keys: ['2'], expect: '/api/cart' },

@@ -952,6 +952,26 @@ Rules:
   cell shared with DCL. The path column drops below 60 columns.
 - The Waterfall shares the Requests view's selection; Enter switches to
   Requests with the details pane showing.
+- Overview (`inspect/overview.blood`), top to bottom, all from the same
+  Report as `analyze`: a summary line (requests and request window,
+  onLoad for a single page or the page count, transferred bytes, requests
+  answered from a cache: memory, disk or service worker); an attention
+  line naming the first three findings in Issues order with their entry
+  numbers and counting the rest ("Needs attention", or "Worth a look" when
+  the highest impact is Low; "Nothing stands out" without findings); a
+  timeline on the Waterfall's axis with a sparkline of requests started
+  and one of requests in flight per cell, page events in empty cells and
+  onContentLoad / onLoad under it; the slowest requests from
+  `Diagnostics.slowest` with a bar scaled to the slowest, split by phase
+  in the Waterfall's colors, and the longest phase named, beside decoded
+  size by type as bars to an eighth of a cell; then Requests, Latency,
+  Transfer and Cache origin blocks in four, two or one columns, leaving
+  out counts that are zero (Total and Failed always show) and drawing
+  cache origins as one stacked bar, cache hits in color and the network
+  in gray. Charts use the brand teal on truecolor terminals (the theme's
+  link color otherwise); red stays for problems. Built as lines like the
+  pane, it scrolls with the list keys when it does not fit, and the footer
+  says so.
 - The pane is built as lines of styled spans (`inspect/detail.blood`) and
   draws a slice of them, so its scroll range is exact and its content is
   tested as text.
@@ -969,7 +989,7 @@ Steps, each a separate commit:
    Header (icon, title, file name), tabs, footer key hints, Tab/Shift+Tab
    and 1-4 to switch views, q/Esc/Ctrl-C to quit. Overview shows request,
    latency, transfer, page and cache summaries. Other views are labeled
-   placeholders.
+   placeholders. (The Overview was later redesigned; see "Rules".)
 2. **Requests view.** *(done)* A scrollable list of every entry (#, method, path,
    status, type, origin, decoded, transferred, duration) with ↑/↓, j/k,
    PgUp/PgDn, Home/End, a details pane (shown beside the list on wide

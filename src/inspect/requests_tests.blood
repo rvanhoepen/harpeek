@@ -143,8 +143,12 @@ test "selects a request with a click" {
 test "leaves list keys alone in other views" {
     let s = many(10)
 
+    // The Overview scrolls with j instead.
     s.tab = .Overview
-    assert press(mut s, 'j') == .None
+    press(mut s, 'j')
+    assert s.requests.selected == 0
+    s.tab = .Issues
+    press(mut s, 'j')
     assert s.requests.selected == 0
 }
 

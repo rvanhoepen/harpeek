@@ -78,8 +78,7 @@
 <text x="28.8" y="475.5" textLength="630.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">capture does not record the dependency, so the timing may be a coincidence.</text>
 <text x="28.8" y="493.5" textLength="974.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential impact: Running them concurrently could save up to 505 ms (estimate: the chain minus its longest request).</text>
 <text x="28.8" y="511.5" textLength="638.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Recommendation: Investigate whether these requests can execute concurrently.</text>
-<text x="28.8" y="529.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">›</text>
-<text x="45.6" y="529.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">#5</text>
+<text x="28.8" y="529.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">› #5</text>
 <text x="96.0" y="529.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
 <text x="163.2" y="529.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/products</text>
 <text x="927.6" y="529.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">324.20 ms</text>
