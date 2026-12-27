@@ -311,7 +311,8 @@ priv fn inspectable(path: str, options: analysis.Options) -> inspect.State needs
     let source = read_capture(path)?
     let state = inspect.State.new(analysis.Report.from_capture(har.parse(source)?, options), path)
 
-    state.scan = scan.scan_text(source)?
+    // Values are kept for the Exposure view's opt-in reveal (`V`), on screen only.
+    state.scan = scan.scan_text(source, true)?
     state
 }
 

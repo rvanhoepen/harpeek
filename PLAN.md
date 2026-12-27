@@ -529,6 +529,19 @@ exposure's requests (←/→ pick, Enter opens it in Requests, as in Issues).
 Values found by format inside a named field (JSON key, parameter,
 header) carry that field's name; values in free text have none.
 
+A request's details pane lists its exposures under "Exposures" (after
+Page, before Timing): severity, "kind · location · name" and the masked
+example. `V` (any view, not while typing a filter) shows the values
+themselves on screen until pressed again: in the details (up to 3 per
+exposure, "+N more values") and as a "Value" line in the Exposure panel
+for the chosen request. Every session starts hidden; the header says
+"values shown" (or "hosts and values shown"), and the footer offers "V
+show values" in Exposure (dropped first) or "V hide values" while shown
+(never dropped). Only the inspector keeps values: `main.inspectable`
+scans with `keep_values` (`Exposure.values`: distinct value per entry, at
+most 200 per exposure). The `scan` command keeps hashes only, and no
+report ever writes values.
+
 **Hosts**
 
 `inspect/hosts.blood`. `RequestInfo.host` keeps "host[:port]" (lowercased,
@@ -764,7 +777,8 @@ Mark items done here when they land.
 - Reading a capture from stdin with `-`
 - `harpeek scan`: what a capture would leak if shared (see "Scan" in
   section 4), exit code 3; colored with `--color`
-- The inspector's Exposure view (tab 5) over the same scan
+- The inspector's Exposure view (tab 5) over the same scan; exposures in
+  the request details; `V` shows values on screen
 - Copying the compare's Markdown to the clipboard (OSC 52) from the export
   dialog
 - Request counts and latency statistics

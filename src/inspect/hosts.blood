@@ -15,6 +15,16 @@ priv fn hosts_flag(hosts: bool) -> str {
     if hosts { "hosts shown" } else { "" }
 }
 
+/// The inspector's marker: hosts, exposed values (`V`), or both.
+priv fn shown_flag(hosts: bool, values: bool) -> str {
+    match (hosts, values) {
+        (true, true) => "hosts and values shown",
+        (true, false) => "hosts shown",
+        (false, true) => "values shown",
+        (false, false) => "",
+    }
+}
+
 /// The request's redacted path, after its host when hosts show.
 priv fn request_path(r: harpeek.analysis.RequestInfo, hosts: bool) -> str {
     if hosts && !r.host.is_empty() { "${r.host}${r.path}" } else { r.path.clone() }

@@ -3,7 +3,8 @@ namespace harpeek.inspect
 // The Exposure view: what `harpeek scan` found (scan.ScanReport), worst
 // first. The selected exposure's meaning, advice and requests show in a
 // panel below the list; ←/→ pick a request and Enter opens it in the
-// Requests view. Values are never shown: names and masked previews only.
+// Requests view. Values show only after `V` (on screen, until pressed
+// again, never exported); otherwise names and masked previews only.
 
 priv const EXP_SEVERITY: u16 = 11
 priv const EXP_FOUND: u16 = 21
@@ -14,6 +15,50 @@ priv const EXP_REQUESTS: u16 = 10
 priv const EXP_EVIDENCE_ROWS: u64 = 3
 // Exposure rows kept visible above the panel, at least.
 priv const EXP_MIN_ROWS: u64 = 3
+
+/// `V`, typed with or without Shift.
+priv fn values_pressed(ev: terminal.Event) -> bool {
+    pressed(ev, 'V', 0) || pressed(ev, 'V', terminal.MOD_SHIFT)
+}
+
+/// "V show values" or "V hide values", before the help hint. Like the
+/// hosts hint, "hide values" is never dropped.
+priv fn add_values_hint(mut hints: Vec<tui.kit.KeyHint>, values: bool) {
+    let hint = tui.kit.KeyHint { key: "V", label: if values { "hide values" } else { "show values" } }
+    let out: Vec<tui.kit.KeyHint> = []
+    let added = false
+
+    for h in hints {
+        if h.key == "?" && !added {
+            out.push(hint.clone())
+            added = true
+        }
+
+        out.push(h.clone())
+    }
+
+    if !added {
+        out.push(hint.clone())
+    }
+
+    hints = out
+}
+
+/// What a request's values read as on screen: the first few, then
+/// "+N more".
+priv fn value_lines(values: Vec<str>) -> Vec<Line> {
+    let lines: Vec<Line> = []
+
+    for k in 0..std.num.min(values.len(), 3) {
+        lines.push(Line { spans: [Span { text: "Value", tone: .Quiet, width: 7 }, Span { text: values[k].clone(), tone: .Warn, untrusted: true }] })
+    }
+
+    if values.len() > 3 {
+        lines.push(toned("+${values.len() - 3} more values", .Quiet))
+    }
+
+    lines
+}
 
 priv fn severity_tone(s: harpeek.scan.Severity) -> Tone {
     match s {
@@ -89,6 +134,11 @@ priv fn exposure_layout(s: State, cols: u16, screen_rows: u16) -> ExposureLayout
     // The verdict, the column titles and the gap above the panel.
     let room = if content > EXP_MIN_ROWS + 3 { content - EXP_MIN_ROWS - 3 } else { 0 }
 
+    // One line for the chosen request's value while values show.
+    if s.values {
+        text += 1
+    }
+
     if PANEL_CHROME_ROWS + text + evidence > room {
         evidence = 1
     }
@@ -150,6 +200,18 @@ priv fn exposure_panel(s: State, e: harpeek.scan.Exposure, layout: ExposureLayou
     tui.kit.panel(mut v, "exposure", title, .{ width: .Fill, height: .fixed(layout.panel.to_u16()) }) { mut v =>
         for t in exposure_texts(e) {
             v.text(t, width: .Fill, height: .fixed(wrapped_rows(t, width).to_u16()), wrap: true)
+        }
+
+        if s.values && n > 0 {
+            let found = e.values_in(e.entries[chosen])
+            let lines = value_lines(found)
+
+            if lines.is_empty() {
+                draw_line(toned("Value not kept.", .Quiet), mut v)
+            } else {
+                // One line here; the request's details list them all.
+                draw_line(lines[0], mut v)
+            }
         }
 
         let first = evidence_window(chosen, n, layout.evidence)

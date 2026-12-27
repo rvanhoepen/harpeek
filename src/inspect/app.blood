@@ -86,6 +86,8 @@ pub struct State {
     /// Selection in the Exposure view, and the request picked in it (←/→).
     pub exposures_table: tui.kit.TableState = tui.kit.TableState {},
     pub exposure_pick: u64 = 0,
+    /// Exposed values show on screen (`V`); off at every start.
+    pub values: bool = false,
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
@@ -174,6 +176,11 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
 
         s.hosts = !s.hosts
         refilter(mut s, keep)
+        return .Redraw
+    }
+
+    if values_pressed(ev) {
+        s.values = !s.values
         return .Redraw
     }
 

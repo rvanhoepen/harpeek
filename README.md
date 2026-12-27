@@ -229,7 +229,9 @@ Opens a full-screen inspector in the terminal:
   reports it: the verdict, then each exposure by severity with where it
   sits and its field name. The panel says what it means and what to do,
   and lists its requests; ←/→ pick one and Enter opens it in Requests.
-  Values are never shown.
+  The request's details list its exposures too. Values stay masked until
+  you press `V`, which shows them on screen ("values shown" in the
+  header) until you press it again; they are never written anywhere.
 
 | Key | Action |
 | --- | --- |
@@ -241,6 +243,7 @@ Opens a full-screen inspector in the terminal:
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall, Issues and Exposure, open the request in Requests |
 | s / S | Sort Requests and Waterfall: file order, slowest, most transferred, largest, highest status; S reverses |
+| V | Show or hide exposed values on screen in Exposure and the details ("values shown" in the header); off at every start |
 | H | Show or hide hosts on screen ("hosts shown" in the header); off at every start |
 | ? | Show the keys for the current view (any key closes it) |
 | Esc / q | Close the details pane on narrow terminals; Esc also clears a filter; otherwise quit |

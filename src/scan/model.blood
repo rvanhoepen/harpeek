@@ -179,6 +179,14 @@ pub fn Location.key(l: Location) -> str {
     }
 }
 
+/// A value and the entry it was found in, kept only when asked
+/// (`scan_text(source, keep_values: true)`, for the inspector's `V`).
+pub struct FoundValue {
+    pub entry: u64,
+    /// As found: untrusted capture text.
+    pub value: str,
+}
+
 /// One kind of value at one place under one name, across the capture.
 pub struct Exposure {
     pub severity: Severity,
@@ -194,6 +202,17 @@ pub struct Exposure {
     pub entries: Vec<u64> = [],
     /// The first value masked: "eyJh…x9 (812 chars)", or only its length.
     pub preview: str = "",
+    /// Each distinct value per entry, at most VALUES_KEPT; empty unless
+    /// values were kept. Never written by any report.
+    pub values: Vec<FoundValue> = [],
+}
+
+/// Values kept per exposure when values are kept.
+pub const VALUES_KEPT: u64 = 200
+
+/// The kept values found in `entry`.
+pub fn Exposure.values_in(e: Exposure, entry: u64) -> Vec<str> {
+    [v.value.clone() for v in e.values if v.entry == entry]
 }
 
 /// The result of scanning one capture.

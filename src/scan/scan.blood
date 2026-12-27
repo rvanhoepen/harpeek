@@ -10,6 +10,8 @@ priv struct Collector {
     /// Hashes of the values seen per exposure, for distinct counts.
     seen: Vec<std.Set<u64>> = [],
     at: std.Map<str, u64> = std.Map.new(),
+    /// Keep the values themselves (the inspector's reveal), not just hashes.
+    keep: bool = false,
 }
 
 priv fn Collector.add(mut c: Collector, severity: Severity, kind: ExposureKind, location: Location, name: str, value: str, entry: u64) {
@@ -36,19 +38,34 @@ priv fn Collector.add(mut c: Collector, severity: Severity, kind: ExposureKind, 
     if entries.is_empty() || entries[entries.len() - 1] != entry {
         c.exposures[slot].entries.push(entry)
     }
+
+    if c.keep && c.exposures[slot].values.len() < VALUES_KEPT {
+        let known = false
+
+        for v in c.exposures[slot].values {
+            if v.entry == entry && v.value == value {
+                known = true
+            }
+        }
+
+        if !known {
+            c.exposures[slot].values.push(FoundValue { entry, value: value.clone() })
+        }
+    }
 }
 
-/// Scans the HAR text.
-pub fn scan_text(source: str) -> ScanReport fails { std.json.Bad } {
+/// Scans the HAR text. `keep_values` keeps each value found (only the
+/// inspector asks, for its opt-in reveal); otherwise only hashes are kept.
+pub fn scan_text(source: str, keep_values: bool = false) -> ScanReport fails { std.json.Bad } {
     let doc = std.json.decode<std.json.Value>(source)?
 
-    scan_value(doc)
+    scan_value(doc, keep_values)
 }
 
 /// Scans a decoded HAR document; anything that is not shaped like one has
 /// no entries.
-pub fn scan_value(doc: std.json.Value) -> ScanReport {
-    let c = Collector {}
+pub fn scan_value(doc: std.json.Value, keep_values: bool = false) -> ScanReport {
+    let c = Collector { keep: keep_values }
     let report = ScanReport {}
 
     // Walked in place: the log holds every body, too big to copy.

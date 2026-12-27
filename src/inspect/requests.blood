@@ -255,7 +255,7 @@ priv fn scroll_detail(mut s: State, down: bool) -> tui.Action {
         return .None
     }
     let r = s.report.requests[index]
-    let count = detail_lines(r, s.report.options, pane_inner_width(s.screen_cols), s.hosts).len()
+    let count = detail_lines(r, s.report.options, pane_inner_width(s.screen_cols), s.hosts, s.scan.exposures, s.values).len()
     let rows = pane_body_rows(content_rows(body_rows(s, s.screen_rows)))
     let top = max_scroll(count, rows)
     let current = std.num.min(s.detail_scroll, top)

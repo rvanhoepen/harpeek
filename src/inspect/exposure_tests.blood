@@ -6,7 +6,7 @@ priv fn exposed() -> State {
     let capture = harpeek.har.parse(source) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
     let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "leaky.har")
 
-    s.scan = harpeek.scan.scan_text(source) ?? harpeek.scan.ScanReport {}
+    s.scan = harpeek.scan.scan_text(source, true) ?? harpeek.scan.ScanReport {}
     s
 }
 
@@ -110,4 +110,81 @@ test "says when nothing was found" {
 
 test "lists the Exposure keys in help" {
     assert [r.key.clone() for r in inspect_help(.Exposure)[1].rows].contains("←→  h l")
+}
+
+test "lists a request's exposures in its details, masked" {
+    let s = exposed()
+
+    hit(mut s, '2')
+
+    let app = frame(s, 160, 60)
+
+    assert app.contains("Exposures  V shows values")
+    assert app.contains("Authorization header · request header")
+    assert app.contains("(86 chars)")
+
+    for secret in harpeek.scan.secrets() {
+        assert !screen_of(app, 60).contains(secret)
+    }
+}
+
+test "shows values on screen only after V" {
+    let s = exposed()
+
+    hit(mut s, '5')
+    assert !s.values
+    assert frame(s, 160, 40).contains("V show values")
+
+    assert hit(mut s, 'V') == .Redraw
+    assert s.values
+
+    let app = frame(s, 160, 40)
+
+    assert app.contains("values shown")
+    assert app.contains("V hide values")
+    // The first exposure is the Authorization header of request #1.
+    assert app.contains("Value  Bearer eyJhbGciOiJIUzI1NiJ9")
+
+    // The details list them too.
+    hit(mut s, terminal.KEY_ENTER)
+    assert screen_of(frame(s, 200, 60), 60).contains(harpeek.scan.SESSION)
+
+    hit(mut s, 'V')
+    assert !screen_of(frame(s, 200, 60), 60).contains(harpeek.scan.SESSION)
+}
+
+test "keeps V hidden from a new session and from reports" {
+    assert !exposed().values
+
+    // Even with values kept, reports print previews only.
+    let r = exposed().scan
+
+    assert !r.exposures[0].values.is_empty()
+
+    for out in [harpeek.render.scan_report(r, false), harpeek.render.markdown_scan(r, "a.har"), harpeek.render.json_scan(r, "a.har")] {
+        for secret in harpeek.scan.secrets() {
+            assert !out.contains(secret)
+        }
+    }
+
+    // The command's own scan keeps none.
+    assert harpeek.scan.leaky().exposures[0].values.is_empty()
+}
+
+test "types V into the filter" {
+    let s = exposed()
+
+    hit(mut s, '2')
+    hit(mut s, '/')
+    hit(mut s, 'V')
+    assert s.filter.text == "V"
+    assert !s.values
+}
+
+test "says hosts and values when both show" {
+    let s = exposed()
+
+    hit(mut s, 'H')
+    hit(mut s, 'V')
+    assert frame(s, 160, 40).contains("hosts and values shown")
 }

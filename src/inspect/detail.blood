@@ -103,7 +103,14 @@ priv fn phase_values(t: harpeek.har.Timings) -> Vec<f64> {
 
 /// Every line of the pane for one request. bar_width is the room for the
 /// timing bar.
-priv fn detail_lines(r: harpeek.analysis.RequestInfo, options: harpeek.analysis.Options, bar_width: u64, hosts: bool = false) -> Vec<Line> {
+priv fn detail_lines(
+    r: harpeek.analysis.RequestInfo,
+    options: harpeek.analysis.Options,
+    bar_width: u64,
+    hosts: bool = false,
+    exposures: Vec<harpeek.scan.Exposure> = [],
+    values: bool = false
+) -> Vec<Line> {
     let d = r.detail
     let lines: Vec<Line> = []
 
@@ -139,12 +146,47 @@ priv fn detail_lines(r: harpeek.analysis.RequestInfo, options: harpeek.analysis.
 
     lines.push(labeled("Page", if r.page is .Some(p) { "#$p" } else { "none" }))
 
+    exposure_lines(mut lines, r.entry_number, exposures, values)
     timing_lines(mut lines, r, bar_width)
     size_lines(mut lines, r)
     cache_lines(mut lines, r)
     connection_lines(mut lines, r)
     finding_lines(mut lines, r, options)
     lines
+}
+
+/// What the scan found in this request: severity, what and where, and
+/// the masked example, or the values themselves while `V` shows them.
+priv fn exposure_lines(mut lines: Vec<Line>, entry: u64, exposures: Vec<harpeek.scan.Exposure>, values: bool) {
+    let found = [e.clone() for e in exposures if e.entries.contains(entry)]
+
+    if found.is_empty() {
+        return
+    }
+
+    lines.push(blank())
+    lines.push(toned(if values { "Exposures  values shown" } else { "Exposures  V shows values" }, .Heading))
+
+    for e in found {
+        let place = if e.name.is_empty() { "${e.kind.label()} · ${e.location.label()}" } else { "${e.kind.label()} · ${e.location.label()} · ${e.name}" }
+
+        lines.push(Line {
+            spans: [
+                Span { text: e.severity.label(), tone: severity_tone(e.severity), width: DETAIL_LABEL.to_u16() },
+                Span { text: place, untrusted: true },
+            ],
+        })
+
+        if values {
+            let kept = e.values_in(entry)
+
+            for l in value_lines(kept) {
+                lines.push(l.clone())
+            }
+        } else {
+            lines.push(labeled("", e.preview, .Quiet))
+        }
+    }
 }
 
 priv fn timing_lines(mut lines: Vec<Line>, r: harpeek.analysis.RequestInfo, bar_width: u64) {
@@ -405,7 +447,7 @@ priv fn max_scroll(line_count: u64, rows: u64) -> u64 {
 }
 
 priv fn detail_pane(s: State, r: harpeek.analysis.RequestInfo, width: tui.Sizing, inner_width: u64, height: u64, mut v: tui.View<Msg>) {
-    let lines = detail_lines(r, s.report.options, inner_width, s.hosts)
+    let lines = detail_lines(r, s.report.options, inner_width, s.hosts, s.scan.exposures, s.values)
     let rows = pane_body_rows(height)
     let first = std.num.min(s.detail_scroll, max_scroll(lines.len(), rows))
     let end = std.num.min(first + rows, lines.len())

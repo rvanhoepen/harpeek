@@ -15,7 +15,7 @@ priv const LABEL_WIDTH: u16 = 15
 /// The whole screen: header, tabs, the active view and the key hints.
 pub fn draw(s: State, mut v: tui.View<Msg>) {
     v.col(width: .Fill, height: .Fill) { mut v =>
-        header_row(s.ascii_glyphs, "", s.file_name, hosts_flag(s.hosts), mut v)
+        header_row(s.ascii_glyphs, "", s.file_name, shown_flag(s.hosts, s.values), mut v)
         tui.kit.tabs(mut v, "tabs", tab_items(), s.tab.index())
 
         v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
@@ -45,7 +45,12 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
         }
 
         add_hosts_hint(mut hints, s.hosts)
-        tui.kit.key_hints(mut v, "keys", fit_hints(hints, cols, ["show hosts", "page", "jump", "views", "help", "details", "show details", "hide details"]))
+
+        if s.tab == .Exposure || s.values {
+            add_values_hint(mut hints, s.values)
+        }
+
+        tui.kit.key_hints(mut v, "keys", fit_hints(hints, cols, ["show hosts", "show values", "page", "jump", "views", "help", "details", "show details", "hide details"]))
 
         if s.help {
             draw_help(inspect_help(s.tab), mut v)
