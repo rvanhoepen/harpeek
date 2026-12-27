@@ -798,6 +798,8 @@ Mark items done here when they land.
 - Inspector step 6: the launcher (see "Launcher" in section 4)
 - Inspector step 7: the compare Endpoints, Resources, Waterfall and Issues
   views (see "Interactive compare" in section 4)
+- The docs site at https://harpeek.dev, deployed from `main` (see roadmap
+  item 4), and the README as an overview that links to it
 - Inspector step 8: filters (see "Filter" in section 4)
 - Inspector step 9: the compare's `e` key, a notice until export exists.
   The interactive inspector milestone is complete.
@@ -1015,7 +1017,7 @@ output" in section 4.
 - No CI failure thresholds until comparison quality and cache caveats exist.
   Budgets and their exit codes come later.
 
-### 4. Docs site (before v0.1.0) (in progress)
+### 4. Docs site (done)
 
 A documentation site built with [Astro](https://astro.build) and its
 [Starlight](https://starlight.astro.build) docs theme, kept in this
@@ -1025,8 +1027,10 @@ Status: the site, its content, the examples, generated snippets, the docs
 workflow and the deploy are in. The site is https://harpeek.dev (Astro's
 `site`, a Workers custom domain; the workers.dev and preview URLs are off),
 and CI deploys each push to `main` that passes the checks, with the
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Not
-yet: shrinking the README to an overview with links.
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. The
+README is an overview (features, a screenshot, privacy, install, a quick
+start on `docs/examples/`, development) that links to the site for the
+rest.
 
 As built:
 - Astro 7 with Starlight 0.43, Node 26 (`docs/.nvmrc`),
@@ -1090,8 +1094,8 @@ Layout and tooling:
   build only: no adapter, no on-demand rendering. A Cloudflare config file
   in `docs/` names the Worker and points its assets at `docs/dist`; deploy
   from CI (or Workers Builds) with the API token in repository secrets.
-  The same site carries the landing ("marketing") pages and the docs.
-  Domain to be decided.
+  The same site carries the landing ("marketing") pages and the docs, at
+  https://harpeek.dev.
 - Branding from `assets/`: the brand mark, the teal `#2DD4BF`, the
   motto and tagline from the README.
 
@@ -1133,8 +1137,8 @@ Rules:
   URLs that differ only by query.
 - Benchmarks on synthetic captures only. Publish numbers only with method,
   hardware, input size, Blood version and commands.
-- README *(started: install, build, usage, sample output, privacy notes)*:
-  add limitations and how to make comparable captures.
+- README *(done: an overview that links to harpeek.dev; limitations and
+  comparable captures live on the site)*.
 - Toolchain pinned *(done: `toolchain: "0.0.23"` in `package.blood`; CI
   reads the pin)*. Upgrade with `blood toolchain use X.Y.Z` and move the
   `setup-blood` tag in CI with it. Still to do: restrict package
@@ -1193,7 +1197,7 @@ Harpeek's dependencies. Until then this is an idea, not a commitment.
 4. Fix failures instead of bypassing them. Do not suppress lint without
    reason; wire unused code into real call paths or delete it.
 5. Update this plan and any docs for changed CLI or metric semantics
-   (the README now, and the docs site's pages once it exists).
+   (the docs site's pages, and the README's overview if it changes).
 6. Commit with Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`,
    `docs:`, `chore:`). Branches, pushes and PRs need the developer's approval.
 
