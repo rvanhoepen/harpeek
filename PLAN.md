@@ -1195,8 +1195,9 @@ Rules:
   - `harpeek-linux-x86_64.tar.gz`: ubuntu-24.04, `BLOOD_CPU=x86-64-v2`
     (no AVX2, about 15% slower `analyze` than v3), glibc 2.34 or newer.
   - `harpeek-macos-arm64.tar.gz`: macos-15, `BLOOD_CPU=apple-m1`,
-    `MACOSX_DEPLOYMENT_TARGET=13.0` (the build machine's version
-    otherwise): every Mac with Apple silicon on macOS 13 or newer; ad-hoc
+    `MACOSX_DEPLOYMENT_TARGET=14.4` (Blood's floor, for
+    `os_sync_wait_on_address`; lower values are ignored and leave its
+    default, 15.0): every Mac with Apple silicon on macOS 14.4 or newer; ad-hoc
     signed by the linker, not notarized
     (`curl` downloads run as is; browser downloads need the quarantine
     flag cleared once, as Getting started explains).
@@ -1206,7 +1207,7 @@ Rules:
     Linux job runs on ubuntu-24.04 like the release, since ubuntu-latest's
     newer glibc raised the floor to 2.42): the
     version, the text commands on the examples, scan's exit 3, no AVX2 and
-    the glibc floor on Linux, arm64, a valid signature and the macOS 13
+    the glibc floor on Linux, arm64, a valid signature and the macOS 14.4
     floor on macOS, and
     both full-screen views drawing and quitting in tmux.
   - Not yet: Intel Macs, Windows and Linux on ARM. Blood has no compiler

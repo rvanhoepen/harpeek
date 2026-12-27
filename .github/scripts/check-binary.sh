@@ -45,10 +45,10 @@ Darwin)
     test "$(lipo -archs "$bin")" = arm64
     codesign --verify --strict "$bin"
     echo "== signed: $(codesign -dv "$bin" 2>&1 | grep '^Signature=' || true)"
-    # The install docs promise macOS 13.
+    # The install docs promise macOS 14.4, the oldest Blood builds for.
     minos=$(vtool -show-build "$bin" | awk '/minos/ { print $2 }')
     echo "== needs macOS $minos"
-    test "$(printf '%s\n' "$minos" 13.0 | sort -V | tail -1)" = 13.0
+    test "$(printf '%s\n' "$minos" 14.4 | sort -V | tail -1)" = 14.4
     ;;
 esac
 

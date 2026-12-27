@@ -84,11 +84,13 @@ jobs:
       - name: blood test
         run: blood test
 
-      # As in the release: any Apple silicon Mac on macOS 13 or newer.
+      # As in the release: any Apple silicon Mac on macOS 14.4 or newer.
+      # Blood's runtime needs 14.4 (os_sync_wait_on_address); lower values
+      # are ignored, leaving its default of 15.0, which the check catches.
       - name: blood build
         env:
           BLOOD_CPU: apple-m1
-          MACOSX_DEPLOYMENT_TARGET: "13.0"
+          MACOSX_DEPLOYMENT_TARGET: "14.4"
         run: blood build harpeek.main -o harpeek
 
       - name: Check the binary
