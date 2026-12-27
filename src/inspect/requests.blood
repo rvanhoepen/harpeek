@@ -170,11 +170,11 @@ priv fn columns(width: u16) -> Vec<Col> {
     cols
 }
 
-priv fn field_text(r: harpeek.analysis.RequestInfo, field: Field) -> str {
+priv fn field_text(r: harpeek.analysis.RequestInfo, field: Field, hosts: bool = false) -> str {
     match field {
         .Number => "#${r.entry_number}",
         .Method => r.method.clone(),
-        .Path => r.path.clone(),
+        .Path => request_path(r, hosts),
         .Status => status_text(r.status),
         .Kind => r.kind.clone(),
         .Origin => origin_short(r.origin),
@@ -255,7 +255,7 @@ priv fn scroll_detail(mut s: State, down: bool) -> tui.Action {
         return .None
     }
     let r = s.report.requests[index]
-    let count = detail_lines(r, s.report.options, pane_inner_width(s.screen_cols)).len()
+    let count = detail_lines(r, s.report.options, pane_inner_width(s.screen_cols), s.hosts).len()
     let rows = pane_body_rows(content_rows(body_rows(s, s.screen_rows)))
     let top = max_scroll(count, rows)
     let current = std.num.min(s.detail_scroll, top)
@@ -349,7 +349,7 @@ priv fn list_and_summary(s: State, width: u16, screen_rows: u16, summary: bool, 
             v.indexed(i) { mut v =>
                 v.row_keyed("request", width: .Fill, height: .fixed(1), gap: 1, background: background) { mut v =>
                     for c in cols {
-                        let text = field_text(r, c.field)
+                        let text = field_text(r, c.field, s.hosts)
 
                         if is_capture_text(c.field) {
                             untrusted_cell(mut v, text, c)

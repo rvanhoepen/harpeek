@@ -215,13 +215,13 @@ priv fn marker_cells(markers: Vec<harpeek.analysis.PageMarker>, axis: Axis) -> V
 }
 
 /// One request's row: number, path, bar and duration.
-priv fn waterfall_line(r: harpeek.analysis.RequestInfo, axis: Axis, marks: Vec<Option<harpeek.analysis.PageEvent>>, path: bool) -> Line {
+priv fn waterfall_line(r: harpeek.analysis.RequestInfo, axis: Axis, marks: Vec<Option<harpeek.analysis.PageEvent>>, path: bool, hosts: bool = false) -> Line {
     let line = Line {
         spans: [Span { text: "#${r.entry_number}", width: WF_NUMBER + 1 }],
     }
 
     if path {
-        line.spans.push(Span { text: r.path.clone(), untrusted: true, width: WF_PATH })
+        line.spans.push(Span { text: request_path(r, hosts), untrusted: true, width: WF_PATH })
         line.spans.push(Span { text: " ", width: 1 })
     }
 
@@ -363,7 +363,7 @@ priv fn waterfall_view(s: State, mut v: tui.View<Msg>) {
         draw_line(axis_line(axis, path), mut v)
 
         for i in first..end {
-            let line = waterfall_line(requests[shown[i]], axis, marks, path)
+            let line = waterfall_line(requests[shown[i]], axis, marks, path, s.hosts)
             let background = if i == st.selected { selected_bg } else { tui.Color {} }
 
             v.indexed(i) { mut v =>

@@ -14,7 +14,7 @@ priv const LABEL_WIDTH: u16 = 15
 /// The whole screen: header, tabs, the active view and the key hints.
 pub fn draw(s: State, mut v: tui.View<Msg>) {
     v.col(width: .Fill, height: .Fill) { mut v =>
-        header_row(s.ascii_glyphs, "", s.file_name, mut v)
+        header_row(s.ascii_glyphs, "", s.file_name, hosts_flag(s.hosts), mut v)
         tui.kit.tabs(mut v, "tabs", tab_items(), s.tab.index())
 
         v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
@@ -51,8 +51,9 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
 }
 
 /// The icon and title, then `mode` (such as "COMPARE") in the accent, and
-/// `right` (a sanitized file name) at the right edge; either may be empty.
-priv fn header_row(ascii: bool, mode: str, right: str, mut v: tui.View<Msg>) {
+/// `right` (a sanitized file name) at the right edge, after `flag` (such
+/// as "hosts shown") as a warning; any may be empty.
+priv fn header_row(ascii: bool, mode: str, right: str, flag: str, mut v: tui.View<Msg>) {
     let th = v.theme()
     let title = th.title
     let quiet = th.quiet
@@ -69,6 +70,11 @@ priv fn header_row(ascii: bool, mode: str, right: str, mut v: tui.View<Msg>) {
         }
 
         v.spacer(.Fill, .fixed(1))
+
+        if !flag.is_empty() {
+            let warn = th.warn
+            v.text(flag, foreground: warn.foreground, attributes: warn.attributes, bold: true)
+        }
 
         if !right.is_empty() {
             v.text_untrusted(right, foreground: quiet.foreground, attributes: quiet.attributes)

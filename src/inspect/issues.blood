@@ -235,13 +235,13 @@ priv fn findings_header() -> Line {
 
 /// One evidence request: a marker when chosen, number, method, path and
 /// duration.
-priv fn evidence_line(r: harpeek.analysis.RequestInfo, chosen: bool) -> Line {
+priv fn evidence_line(r: harpeek.analysis.RequestInfo, chosen: bool, hosts: bool = false) -> Line {
     Line {
         spans: [
             Span { text: if chosen { "›" } else { "" }, tone: .Heading, width: 2 },
             Span { text: "#${r.entry_number}", tone: if chosen { .Heading } else { .Text }, width: ISSUE_NUMBER + 1 },
             Span { text: r.method.clone(), untrusted: true, width: ISSUE_METHOD + 1 },
-            Span { text: r.path.clone(), untrusted: true, fill: true },
+            Span { text: request_path(r, hosts), untrusted: true, fill: true },
             Span { text: " ", width: 1 },
             Span { text: harpeek.fmt.pad_left(optional_ms(r.duration_ms), 10), tone: .Quiet, width: 10 },
         ],
@@ -291,7 +291,7 @@ priv fn finding_panel(s: State, f: harpeek.analysis.Finding, layout: IssuesLayou
             let index = f.requests[k]
 
             if index < s.report.requests.len() {
-                draw_line(evidence_line(s.report.requests[index], k == chosen), mut v)
+                draw_line(evidence_line(s.report.requests[index], k == chosen, s.hosts), mut v)
             }
         }
     }

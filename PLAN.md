@@ -38,7 +38,8 @@ before and after a change.
 - **Private by default.** Harpeek never uploads, phones home or prints URLs,
   headers, cookies, tokens or bodies by default. Requests are identified by
   their one-based entry number. The inspector also shows redacted paths
-  (no host, query or IDs; see "Paths" in section 4).
+  (no host, query or IDs; see "Paths" in section 4). Hosts appear only on
+  screen, after the user presses `H` in that session (see "Hosts").
 - **HAR input is untrusted.** Handle malformed input, missing fields, absurd
   values and large files gracefully. Never print raw input text that could
   carry terminal control characters.
@@ -394,9 +395,9 @@ Matching (`analysis/endpoints.blood`, `findings_diff.blood`):
 - An endpoint is the method plus the URL's origin (scheme and host,
   lowercased, without credentials) and redacted path, so IDs collapse and
   queries are ignored. `RequestInfo.endpoint` holds only an FNV-1a hash of
-  that; hosts are never stored or shown. Endpoints that share a method and
-  path across origins are labeled "(origin 1)", "(origin 2)" in first-seen
-  order.
+  that. Endpoints that share a method and path across origins are labeled
+  "(origin 1)", "(origin 2)" in first-seen order (or by host while hosts
+  show; `EndpointDiff.hosts` lists them).
 - `compare --ignore-origin` (any format, and `--interactive`) matches by
   method and redacted path alone (`RequestInfo.route`, swapped into
   `endpoint` by `Report.ignoring_origins`), for a local capture against a
@@ -450,6 +451,19 @@ either direction, and ties keep file order. The sort applies after the
 filter, keeps the selected request selected, and is shown as an arrow
 after the sorted column's title (shortened to fit, e.g. "Transferr ▼")
 and in the footer ("s sort: slowest"). While typing a filter, `s` is text.
+
+**Hosts**
+
+`inspect/hosts.blood`. `RequestInfo.host` keeps "host[:port]" (lowercased,
+no scheme or credentials; `analysis.host_of`). It is hidden by default:
+`H` (in every view of the inspector and the compare, not while typing a
+filter) shows it until pressed again, and every session starts hidden.
+While shown, the header says "hosts shown" (warning tone), paths read
+"host/path" in Requests, details, Waterfall, Issues evidence, and the
+compare's Endpoints, Resources and Waterfall, and the filter matches the
+host too (toggling refilters). An endpoint matched across several hosts
+(`--ignore-origin`) reads "/path (host1, host2)". Text, Markdown and JSON
+output never contain hosts.
 
 **Help**
 
@@ -640,6 +654,7 @@ Mark items done here when they land.
 - Sample sizes in the compare's Endpoints: "~" on changes from fewer than
   3 timed requests a side
 - `compare --ignore-origin`
+- Showing hosts on screen with `H` (see "Hosts" in section 4)
 - Reading a capture from stdin with `-`
 - Copying the compare's Markdown to the clipboard (OSC 52) from the export
   dialog
@@ -665,7 +680,8 @@ milestone by default.
 - Redacted paths in text, Markdown or JSON output (they are shown only in
   the inspector today). Decide per format; Markdown is shared more widely
   than a local terminal.
-- Host display (for example first-party vs third-party). Not shown today.
+- Hosts in reports (opt-in) and first-party vs third-party. Hosts show
+  only on screen today (`H`).
 - Split service worker responses by `_serviceWorkerResponseSource`
   (network, HTTP cache, Cache Storage) once captures with SW-served
   responses are available to verify against.
@@ -750,8 +766,8 @@ Rules:
 - File names are shown as base names only, never full local paths, and all
   capture-derived text goes through `text_untrusted`.
 - The same privacy rules as text output apply: requests are identified by
-  entry number, method, status and type, plus the redacted path. Hosts,
-  queries and full URLs never appear.
+  entry number, method, status and type, plus the redacted path. Queries
+  and full URLs never appear; hosts only after `H` (see "Hosts").
 - Without an interactive terminal, the command fails with exit code 2 and a
   message pointing to `analyze`/`compare`.
 

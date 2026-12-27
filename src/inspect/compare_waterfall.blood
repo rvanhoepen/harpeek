@@ -52,6 +52,7 @@ priv fn half_lines(
     report: harpeek.analysis.Report,
     axis: Axis,
     path: bool,
+    hosts: bool,
     first: u64,
     rows: u64
 ) {
@@ -62,7 +63,7 @@ priv fn half_lines(
 
     for k in first..first + rows {
         if k < report.requests.len() {
-            lines.push(waterfall_line(report.requests[k], axis, marks, path))
+            lines.push(waterfall_line(report.requests[k], axis, marks, path, hosts))
         } else if k == report.requests.len() && k > 0 {
             lines.push(toned("(end of capture)", .Quiet))
         } else if report.requests.is_empty() && k == first {
@@ -81,9 +82,9 @@ priv fn compare_waterfall_view(s: CompareState, mut v: tui.View<Msg>) {
     let path = shows_path(cols)
     let lines: Vec<Line> = []
 
-    half_lines(mut lines, "Before", s.before_name, s.before, axis, path, first, rows)
+    half_lines(mut lines, "Before", s.before_name, s.before, axis, path, s.hosts, first, rows)
     lines.push(blank())
-    half_lines(mut lines, "After", s.after_name, s.after, axis, path, first, rows)
+    half_lines(mut lines, "After", s.after_name, s.after, axis, path, s.hosts, first, rows)
 
     let markers = s.before.markers.clone()
 

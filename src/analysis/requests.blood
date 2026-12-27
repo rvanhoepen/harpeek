@@ -31,6 +31,10 @@ pub struct RequestInfo {
     /// The same without the origin: method and redacted path only. It
     /// replaces `endpoint` when origins are ignored (Report.ignoring_origins).
     pub route: u64 = 0,
+    /// "host" or "host:port", lowercased, without scheme or credentials;
+    /// empty when the URL has none. Hidden unless the user asks to show
+    /// hosts (inspector `H`); display it as untrusted text.
+    pub host: str = "",
 }
 
 pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<RequestInfo> {
@@ -66,6 +70,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<Re
             detail: RequestDetail.of(capture, index, i, o, options),
             endpoint: endpoint_key(entry.request.method, entry.request.url),
             route: route_key(entry.request.method, entry.request.url),
+            host: host_of(entry.request.url),
         })
     }
 

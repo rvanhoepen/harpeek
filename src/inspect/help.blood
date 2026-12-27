@@ -43,7 +43,7 @@ priv fn request_filter_section() -> HelpSection {
     HelpSection {
         title: "Filter (/)",
         rows: [
-            help_row("words", "All must match the method, path, type, origin or status"),
+            help_row("words", "All must match the method, path, type, origin or status (or host, when shown)"),
             help_row("4xx  5xx", "A status class"),
             help_row("404", "An exact status"),
             help_row("failed", "No response, a network error, or 4xx/5xx"),
@@ -61,6 +61,7 @@ priv fn inspect_help(tab: Tab) -> Vec<HelpSection> {
             rows: [
                 help_row("Tab  Shift+Tab", "Next, previous view"),
                 help_row("1-4", "Jump to a view"),
+                help_row("H", "Show or hide hosts on screen"),
                 help_row("?", "Show or hide this help"),
                 help_row("q", "Quit"),
                 help_row("Esc", "Close the details or clear the filter, else quit"),
@@ -110,6 +111,7 @@ priv fn compare_help(tab: CompareTab) -> Vec<HelpSection> {
                 help_row("Tab  Shift+Tab", "Next, previous view"),
                 help_row("1-5", "Jump to a view"),
                 help_row("e", "Export as Markdown or JSON, or copy the Markdown"),
+                help_row("H", "Show or hide hosts on screen"),
                 help_row("?", "Show or hide this help"),
                 help_row("q  Esc", "Quit (Esc clears a filter first)"),
             ],

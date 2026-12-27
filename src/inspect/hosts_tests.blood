@@ -1,0 +1,139 @@
+namespace harpeek.inspect
+
+priv fn screen_text(app: tui.TestApp<Msg>, rows: u64) -> str {
+    let out = ""
+
+    for r in 0..rows {
+        out.push(app.row(r))
+        out.push("\n")
+    }
+
+    out
+}
+
+test "hides hosts until H shows them" {
+    let s = troubled()
+
+    hit(mut s, '2')
+    assert !screen_text(frame(s, 140, 30), 30).contains("secret.example")
+    assert !frame(s, 140, 30).contains("hosts shown")
+
+    assert hit(mut s, 'H') == .Redraw
+    assert s.hosts
+
+    let app = frame(s, 140, 30)
+
+    assert app.contains("hosts shown")
+    assert app.contains("secret.example/api/orders")
+    assert !app.contains("token")
+
+    // Pressed again, they go.
+    hit(mut s, 'H')
+    assert !screen_text(frame(s, 140, 30), 30).contains("secret.example")
+}
+
+test "shows hosts in the details, waterfall and issues" {
+    let s = troubled()
+
+    s.hosts = true
+    hit(mut s, '2')
+
+    let r = s.report.requests[s.requests.selected]
+
+    let found: u64 = 0
+
+    for l in detail_lines(r, s.report.options, 40, true) {
+        if line_text(l).contains("secret.example/") {
+            found += 1
+        }
+    }
+
+    assert found == 1
+
+    hit(mut s, '3')
+    assert frame(s, 160, 30).contains("secret.example/")
+
+    hit(mut s, '4')
+    assert frame(s, 140, 30).contains("secret.example/")
+}
+
+test "filters on hosts only while they show" {
+    let s = troubled()
+
+    assert shown_requests(s).len() == s.report.requests.len()
+    s.filter.text = "secret"
+    assert shown_requests(s).is_empty()
+
+    hit(mut s, 'H')
+    assert shown_requests(s).len() == s.report.requests.len()
+}
+
+test "never shows hosts in a new session" {
+    assert !troubled().hosts
+    assert !rich().hosts
+}
+
+test "shows hosts in the compare" {
+    let s = rich()
+
+    compare_hit(mut s, '2')
+    assert !screen_text(compare_frame(s, 120, 32), 32).contains("secret.example")
+
+    assert compare_hit(mut s, 'H') == .Redraw
+
+    let app = compare_frame(s, 120, 32)
+
+    assert app.contains("hosts shown")
+    assert app.contains("secret.example/app.js")
+
+    compare_hit(mut s, '4')
+    assert compare_frame(s, 160, 32).contains("secret.example/")
+}
+
+test "lists every host of an endpoint matched across origins" {
+    let s = CompareState.new(
+        served_from("http://localhost:3000", 100).ignoring_origins(),
+        served_from("https://staging.example", 80).ignoring_origins(),
+        "local.har",
+        "staging.har",
+    )
+
+    s.hosts = true
+
+    let labels = [endpoint_label(d, true) for d in s.endpoints]
+
+    assert labels.contains("/api/cart (localhost:3000, staging.example)")
+    assert [endpoint_label(d) for d in s.endpoints].contains("/api/cart")
+}
+
+test "names the host instead of the origin number" {
+    let s = CompareState.new(served_from("http://localhost:3000", 100), served_from("https://staging.example", 80), "local.har", "staging.har")
+    let hidden = [endpoint_label(d) for d in s.endpoints]
+    let shown = [endpoint_label(d, true) for d in s.endpoints]
+
+    assert hidden.contains("/api/cart (origin 1)")
+    assert shown.contains("localhost:3000/api/cart")
+    assert shown.contains("staging.example/api/cart")
+}
+
+test "lists H in help" {
+    assert [r.key.clone() for r in inspect_help(.Overview)[0].rows].contains("H")
+    assert [r.key.clone() for r in compare_help(.Overview)[0].rows].contains("H")
+}
+
+test "types H into the filter and the export name" {
+    let s = troubled()
+
+    hit(mut s, '2')
+    hit(mut s, '/')
+    hit(mut s, 'H')
+    assert s.filter.text == "H"
+    assert !s.hosts
+
+    let c = rich()
+
+    c.export.open = true
+    compare_hit(mut c, 'H')
+    assert c.export.name == "H"
+    assert !c.hosts
+}

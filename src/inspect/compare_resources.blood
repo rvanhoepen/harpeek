@@ -140,7 +140,7 @@ priv fn resource_lines(s: CompareState) -> Vec<Line> {
         lines.push(Line {
             spans: [
                 Span { text: d.method.clone(), untrusted: true, width: RES_METHOD },
-                Span { text: endpoint_label(d), untrusted: true, fill: true },
+                Span { text: endpoint_label(d, s.hosts), untrusted: true, fill: true },
                 Span { text: " ", width: 1 },
                 Span { text: d.kind.clone(), width: RES_TYPE - 1 },
                 right(size_text(d.before.largest_decoded), RES_VALUE),

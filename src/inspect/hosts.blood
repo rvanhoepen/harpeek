@@ -1,0 +1,46 @@
+namespace harpeek.inspect
+
+// Hosts are hidden by default: requests show only their redacted path.
+// `H` shows them on screen in either view, with "hosts shown" in the
+// header, until pressed again or the session ends. It is never remembered.
+// Paths then read "host/path"; the filter matches hosts too.
+
+/// `H`, typed with or without Shift.
+priv fn hosts_pressed(ev: terminal.Event) -> bool {
+    pressed(ev, 'H', 0) || pressed(ev, 'H', terminal.MOD_SHIFT)
+}
+
+/// The header's marker while hosts show.
+priv fn hosts_flag(hosts: bool) -> str {
+    if hosts { "hosts shown" } else { "" }
+}
+
+/// The request's redacted path, after its host when hosts show.
+priv fn request_path(r: harpeek.analysis.RequestInfo, hosts: bool) -> str {
+    if hosts && !r.host.is_empty() { "${r.host}${r.path}" } else { r.path.clone() }
+}
+
+/// The endpoint's path. Hidden hosts: its origin number when another
+/// origin shares it. Shown hosts: after its host, or followed by them when
+/// several were matched together (`--ignore-origin`).
+priv fn endpoint_label(d: harpeek.analysis.EndpointDiff, hosts: bool = false) -> str {
+    if hosts && d.hosts.len() == 1 {
+        return "${d.hosts[0]}${d.path}"
+    }
+
+    if hosts && d.hosts.len() > 1 {
+        let list = ""
+
+        for i in 0..d.hosts.len() {
+            if i > 0 {
+                list.push(", ")
+            }
+
+            list.push(d.hosts[i])
+        }
+
+        return "${d.path} ($list)"
+    }
+
+    if d.origin_number > 0 { "${d.path} (origin ${d.origin_number})" } else { d.path.clone() }
+}

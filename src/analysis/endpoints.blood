@@ -71,6 +71,20 @@ priv fn origin_of(url: str) -> str {
     out
 }
 
+/// "host[:port]" from the URL's origin; empty when it has no authority.
+pub fn host_of(url: str) -> str {
+    let o = origin_of(url)
+    let b: [u8] = o
+
+    for i in 0..b.len() {
+        if i + 2 < b.len() && b[i] == ':' && b[i + 1] == '/' && b[i + 2] == '/' {
+            return o[i + 3..b.len()].clone()
+        }
+    }
+
+    ""
+}
+
 priv fn ascii_lower(c: u8) -> u8 {
     if c >= 'A' && c <= 'Z' { c + 32 } else { c }
 }
@@ -131,6 +145,9 @@ pub struct EndpointDiff {
     /// 1, 2, ... when several origins share this method and path, so rows
     /// that would read the same can be told apart; 0 otherwise.
     pub origin_number: u64 = 0,
+    /// The distinct hosts of its requests in first-seen order: one, unless
+    /// origins are ignored. Shown only when the user asks for hosts.
+    pub hosts: Vec<str> = [],
     pub before: EndpointSide,
     pub after: EndpointSide,
 }
@@ -195,6 +212,10 @@ priv fn gather(mut out: Vec<EndpointDiff>, mut at: std.Map<u64, u64>, requests: 
                 before: EndpointSide {},
                 after: EndpointSide {},
             })
+        }
+
+        if !r.host.is_empty() && !out[slot].hosts.contains(r.host) {
+            out[slot].hosts.push(r.host.clone())
         }
 
         if is_before {

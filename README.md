@@ -35,7 +35,8 @@ Its output never includes URLs, headers, cookies, page titles or bodies:
 
 - Requests are identified by their entry number in the file (`#12`).
 - The inspector shows paths with the host, query string and ID-like
-  segments removed (`/api/users/:id/orders`).
+  segments removed (`/api/users/:id/orders`). Press `H` to show hosts on
+  screen for that session; they are hidden again at the next start.
 - Request details show only an allowlist of cache-related header values.
 - Text from the capture is cleaned of terminal control sequences before it
   is drawn.
@@ -195,6 +196,7 @@ Opens a full-screen inspector in the terminal:
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
 | s / S | Sort Requests and Waterfall: file order, slowest, most transferred, largest, highest status; S reverses |
+| H | Show or hide hosts on screen ("hosts shown" in the header); off at every start |
 | ? | Show the keys for the current view (any key closes it) |
 | Esc / q | Close the details pane on narrow terminals; Esc also clears a filter; otherwise quit |
 

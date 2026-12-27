@@ -75,6 +75,8 @@ pub struct CompareState {
     pub help: bool = false,
     /// Endpoints are matched by method and path alone (`--ignore-origin`).
     pub origins_ignored: bool = false,
+    /// Paths show their host (`H`); off at every start.
+    pub hosts: bool = false,
     /// How to reach the terminal's clipboard: the multiplexer to pass
     /// through, and whether the terminal is known to accept OSC 52. Set by
     /// run_compare from the terminal's capabilities.
@@ -170,6 +172,17 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
 
     if help_pressed(ev) {
         s.help = true
+        return .Redraw
+    }
+
+    if hosts_pressed(ev) {
+        s.hosts = !s.hosts
+
+        // What matches may change with the hosts.
+        if !s.filter.text.is_empty() {
+            compare_refilter(mut s)
+        }
+
         return .Redraw
     }
 
@@ -288,7 +301,7 @@ priv fn scroll_by_key(ev: terminal.Event, scroll: u64, max: u64, window: u64) ->
 /// The whole compare screen: header, file line, tabs, view and key hints.
 pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
     v.col(width: .Fill, height: .Fill) { mut v =>
-        header_row(s.ascii_glyphs, "COMPARE", "", mut v)
+        header_row(s.ascii_glyphs, "COMPARE", "", hosts_flag(s.hosts), mut v)
         files_row(s, mut v)
         tui.kit.tabs(mut v, "tabs", [tui.kit.TabItem { label: t.label() } for t in compare_tabs()], s.tab.index())
 

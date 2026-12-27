@@ -103,7 +103,7 @@ priv fn phase_values(t: harpeek.har.Timings) -> Vec<f64> {
 
 /// Every line of the pane for one request. bar_width is the room for the
 /// timing bar.
-priv fn detail_lines(r: harpeek.analysis.RequestInfo, options: harpeek.analysis.Options, bar_width: u64) -> Vec<Line> {
+priv fn detail_lines(r: harpeek.analysis.RequestInfo, options: harpeek.analysis.Options, bar_width: u64, hosts: bool = false) -> Vec<Line> {
     let d = r.detail
     let lines: Vec<Line> = []
 
@@ -121,7 +121,7 @@ priv fn detail_lines(r: harpeek.analysis.RequestInfo, options: harpeek.analysis.
     }
 
     lines.push(first)
-    lines.push(Line { spans: [Span { text: r.path.clone(), untrusted: true }] })
+    lines.push(Line { spans: [Span { text: request_path(r, hosts), untrusted: true }] })
     lines.push(blank())
     lines.push(labeled("Type", join_nonempty([r.kind.clone(), d.mime.clone()], ", ")))
 
@@ -405,7 +405,7 @@ priv fn max_scroll(line_count: u64, rows: u64) -> u64 {
 }
 
 priv fn detail_pane(s: State, r: harpeek.analysis.RequestInfo, width: tui.Sizing, inner_width: u64, height: u64, mut v: tui.View<Msg>) {
-    let lines = detail_lines(r, s.report.options, inner_width)
+    let lines = detail_lines(r, s.report.options, inner_width, s.hosts)
     let rows = pane_body_rows(height)
     let first = std.num.min(s.detail_scroll, max_scroll(lines.len(), rows))
     let end = std.num.min(first + rows, lines.len())

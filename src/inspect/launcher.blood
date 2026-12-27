@@ -266,7 +266,7 @@ priv fn pick(mut s: LaunchState) -> tui.Action {
 
 pub fn draw_launcher(s: LaunchState, mut v: tui.View<Msg>) {
     v.col(width: .Fill, height: .Fill) { mut v =>
-        header_row(s.ascii_glyphs, "", "", mut v)
+        header_row(s.ascii_glyphs, "", "", "", mut v)
 
         v.col(width: .Fill, height: .Fill, padding: .xy(1, 1), gap: 1) { mut v =>
             if s.step == .Mode {

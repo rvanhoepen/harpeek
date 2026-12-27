@@ -87,7 +87,7 @@ priv fn request_failed(r: harpeek.analysis.RequestInfo) -> bool {
 }
 
 /// Whether one word (already lowercased, without "-") matches a request.
-priv fn word_matches_request(word: str, r: harpeek.analysis.RequestInfo) -> bool {
+priv fn word_matches_request(word: str, r: harpeek.analysis.RequestInfo, hosts: bool) -> bool {
     let b: [u8] = word
 
     if b.len() == 3 && is_digit(b[0]) && b[1] == 'x' && b[2] == 'x' {
@@ -104,7 +104,7 @@ priv fn word_matches_request(word: str, r: harpeek.analysis.RequestInfo) -> bool
 
     let fields = [
         r.method.clone(),
-        r.path.clone(),
+        request_path(r, hosts),
         r.kind.clone(),
         r.detail.resource_type.clone(),
         origin_short(r.origin),
@@ -138,20 +138,20 @@ priv fn all_words(words: Vec<str>, matches: str -> bool) -> bool {
     true
 }
 
-priv fn request_matches(text: str, r: harpeek.analysis.RequestInfo) -> bool {
-    all_words(query_words(text)) { w => word_matches_request(w, r) }
+priv fn request_matches(text: str, r: harpeek.analysis.RequestInfo, hosts: bool = false) -> bool {
+    all_words(query_words(text)) { w => word_matches_request(w, r, hosts) }
 }
 
 /// An endpoint matches on method, path, type, "new" (no before requests)
 /// and "gone" (no after requests).
-priv fn endpoint_matches(text: str, d: harpeek.analysis.EndpointDiff) -> bool {
+priv fn endpoint_matches(text: str, d: harpeek.analysis.EndpointDiff, hosts: bool = false) -> bool {
     all_words(query_words(text)) { w =>
         if w == "new" {
             d.before.count() == 0
         } else if w == "gone" {
             d.after.count() == 0
         } else {
-            contains_text(lowered(d.method), w) || contains_text(lowered(endpoint_label(d)), w) || contains_text(lowered(d.kind), w)
+            contains_text(lowered(d.method), w) || contains_text(lowered(endpoint_label(d, hosts)), w) || contains_text(lowered(d.kind), w)
         }
     }
 }
@@ -257,7 +257,7 @@ priv fn shown_requests(s: State) -> Vec<u64> {
     let shown = if s.filter.text.is_empty() {
         all_positions(n)
     } else {
-        [i for i in 0..n if request_matches(s.filter.text, s.report.requests[i])]
+        [i for i in 0..n if request_matches(s.filter.text, s.report.requests[i], s.hosts)]
     }
 
     sort_positions(mut shown, s.report.requests, s.sort)
@@ -312,7 +312,7 @@ priv fn shown_endpoints(s: CompareState) -> Vec<u64> {
         return all_positions(s.endpoints.len())
     }
 
-    [i for i in 0..s.endpoints.len() if endpoint_matches(s.filter.text, s.endpoints[i])]
+    [i for i in 0..s.endpoints.len() if endpoint_matches(s.filter.text, s.endpoints[i], s.hosts)]
 }
 
 /// Indices into s.types the filter lets through.

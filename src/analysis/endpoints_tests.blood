@@ -112,3 +112,11 @@ test "keys routes without the origin" {
     assert route_key("GET", "https://a.example/x") != route_key("POST", "https://a.example/x")
     assert endpoint_key("GET", "http://localhost:3000/x") != endpoint_key("GET", "https://staging.example/x")
 }
+
+test "keeps the host without scheme, credentials or path" {
+    assert host_of("https://Shop.Example.com/a?b=1") == "shop.example.com"
+    assert host_of("http://user:pw@localhost:3000/x") == "localhost:3000"
+    assert host_of("https://[::1]:8443/") == "[::1]:8443"
+    assert host_of("/relative") == ""
+    assert host_of("data:text/plain,hi") == ""
+}
