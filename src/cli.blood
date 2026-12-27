@@ -2,7 +2,7 @@ namespace harpeek.cli
 
 pub const USAGE: str = "Usage:
   harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
-  harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive]
+  harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--ignore-origin]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 
 Options:
@@ -10,6 +10,8 @@ Options:
   --format <format>      Output as text (default), markdown (for pull
                          requests) or json (for automation)
   --interactive          Explore the comparison full screen
+  --ignore-origin        Match endpoints by method and path only (compare
+                         localhost with staging)
   --slow-ms <ms>         Requests taking at least this long are slow (default 500)
   --oversized-kib <KiB>  Decoded resources at least this large are oversized (default 512)
 "
@@ -29,9 +31,9 @@ pub enum Command {
     Analyze { path: str, color: bool, options: harpeek.analysis.Options, format: Format },
     /// Interactive full-screen view of one capture.
     Inspect { path: str, options: harpeek.analysis.Options },
-    Compare { before: str, after: str, color: bool, format: Format },
+    Compare { before: str, after: str, color: bool, format: Format, ignore_origin: bool },
     /// `compare --interactive`: the comparison full screen.
-    CompareInteractive { before: str, after: str },
+    CompareInteractive { before: str, after: str, ignore_origin: bool },
 }
 
 /// Parses command-line arguments; None means invalid usage. Flags may
@@ -58,6 +60,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
     let operands: Vec<str> = []
     let color = false
     let interactive = false
+    let ignore_origin = false
     let format: Option<Format> = .None
     let options = harpeek.analysis.Options {}
     let i: u64 = 1
@@ -69,6 +72,8 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
             color = true
         } else if arg == "--interactive" && !analyze {
             interactive = true
+        } else if arg == "--ignore-origin" && !analyze {
+            ignore_origin = true
         } else if arg == "--format" && !inspect && i + 1 < n && format.is_none() {
             let .Some(f) = parse_format(args[i + 1]) else {
                 return .None
@@ -129,7 +134,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
             return .None
         }
 
-        return .Some(.CompareInteractive { before: operands[0].clone(), after: operands[1].clone() })
+        return .Some(.CompareInteractive { before: operands[0].clone(), after: operands[1].clone(), ignore_origin })
     }
 
     if !analyze && operands.len() == 2 {
@@ -138,6 +143,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
             after: operands[1].clone(),
             color,
             format,
+            ignore_origin,
         })
     }
 

@@ -1,0 +1,53 @@
+namespace harpeek.inspect
+
+/// The same two endpoints served from `origin`.
+priv fn served_from(origin: str, ms: u64) -> harpeek.analysis.Report {
+    let entries: Vec<str> = [
+        json_entry("2026-12-26T14:46:30.000Z", ms, "GET", "${origin}/api/items/42", 200, "", ""),
+        json_entry("2026-12-26T14:46:31.000Z", ms, "POST", "${origin}/api/cart", 200, "", ""),
+    ]
+
+    harpeek.analysis.Report.from_capture(capture_of(entries), .{})
+}
+
+test "keeps origins apart by default" {
+    let s = CompareState.new(served_from("http://localhost:3000", 100), served_from("https://staging.example", 80), "local.har", "staging.har")
+
+    // Each endpoint appears twice: gone from one origin, new on the other.
+    assert s.endpoints.len() == 4
+}
+
+test "matches by method and path when origins are ignored" {
+    let s = CompareState.new(
+        served_from("http://localhost:3000", 100).ignoring_origins(),
+        served_from("https://staging.example", 80).ignoring_origins(),
+        "local.har",
+        "staging.har",
+    )
+
+    assert s.endpoints.len() == 2
+
+    for d in s.endpoints {
+        assert d.before.count() == 1
+        assert d.after.count() == 1
+        assert d.origin_number == 0
+    }
+
+    let paths = [d.path.clone() for d in s.endpoints]
+
+    assert paths.contains("/api/items/:id")
+    assert paths.contains("/api/cart")
+}
+
+test "shows that origins are ignored" {
+    let s = CompareState.new(served_from("http://localhost:3000", 100), served_from("https://staging.example", 80), "local.har", "staging.har")
+
+    assert !compare_frame(s, 100, 30).contains("origins ignored")
+    s.origins_ignored = true
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("local.har -> staging.har · origins ignored")
+    assert !app.contains("localhost")
+    assert !app.contains("staging.example")
+}

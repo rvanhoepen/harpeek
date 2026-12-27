@@ -235,6 +235,9 @@ priv struct JsonComparison {
     kind: str,
     before: JsonSide,
     after: JsonSide,
+    /// How requests pair up across the captures: "method_origin_path", or
+    /// "method_path" with `--ignore-origin`.
+    endpoint_matching: str,
     metrics: Vec<JsonMetric>,
     cache: JsonCacheComparison,
     warnings: Vec<JsonWarning>,
@@ -315,7 +318,8 @@ pub fn json_comparison(
     c: harpeek.analysis.Comparison,
     diffs: Vec<harpeek.analysis.FindingDiff>,
     before_name: str,
-    after_name: str
+    after_name: str,
+    ignore_origin: bool = false
 ) -> str {
     let warnings: Vec<JsonWarning> = []
 
@@ -329,6 +333,7 @@ pub fn json_comparison(
         kind: "comparison",
         before: JsonSide { file: before_name.clone() },
         after: JsonSide { file: after_name.clone() },
+        endpoint_matching: if ignore_origin { "method_path" } else { "method_origin_path" },
         metrics: [json_metric(m) for m in c.metrics],
         cache: JsonCacheComparison {
             before: JsonCache { recorded: c.before_cache.recorded, requests: json_origins(c.before_cache.counts) },

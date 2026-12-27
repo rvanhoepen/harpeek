@@ -138,3 +138,12 @@ test "rejects invalid output formats" {
         assert parse(args).is_none()
     }
 }
+
+test "parses ignoring origins for compare" {
+    assert parse(["compare", "a.har", "b.har", "--ignore-origin"]) is .Some(.Compare { ignore_origin: true, .. })
+    assert parse(["compare", "a.har", "b.har"]) is .Some(.Compare { ignore_origin: false, .. })
+    assert parse(["compare", "--ignore-origin", "a.har", "b.har", "--format", "json"]) is .Some(.Compare { ignore_origin: true, format: .Json, .. })
+    assert parse(["compare", "a.har", "b.har", "--interactive", "--ignore-origin"]) is .Some(.CompareInteractive { ignore_origin: true, .. })
+    assert parse(["analyze", "a.har", "--ignore-origin"]).is_none()
+    assert parse(["inspect", "a.har", "--ignore-origin"]).is_none()
+}

@@ -65,7 +65,7 @@ before and after a change.
 harpeek
 harpeek --help
 harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color | --format text|markdown|json]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown|json] [--ignore-origin]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> --interactive
 ```
@@ -394,6 +394,13 @@ Matching (`analysis/endpoints.blood`, `findings_diff.blood`):
   that; hosts are never stored or shown. Endpoints that share a method and
   path across origins are labeled "(origin 1)", "(origin 2)" in first-seen
   order.
+- `compare --ignore-origin` (any format, and `--interactive`) matches by
+  method and redacted path alone (`RequestInfo.route`, swapped into
+  `endpoint` by `Report.ignoring_origins`), for a local capture against a
+  deployed one. Only cross-capture matching changes (Endpoints, Resources,
+  the findings pairing); the text metrics do not use it. The compare's file
+  line adds "· origins ignored", Markdown adds a footnote sentence, and JSON
+  says `"endpoint_matching": "method_path"` (else `"method_origin_path"`).
 - `EndpointDiff.all`: per endpoint and side, the requests, total and median
   duration, `timed` (requests with a duration: the median's sample size),
   cache hits and largest decoded size; ordered by the largest change in
@@ -547,7 +554,8 @@ renaming or changing a field's meaning does.
   `duration_ms` stats), `findings` (kind, impact, confidence, the prose,
   `estimated_saving_ms`/`_bytes` or null, `cost_ms`/`_bytes`, `requests`)
   and `slowest`.
-- Comparison: `before`/`after` (`file`), `metrics` (each with a stable
+- Comparison: `before`/`after` (`file`), `endpoint_matching`
+  ("method_origin_path", or "method_path" with `--ignore-origin`), `metrics` (each with a stable
   `key` such as `mean_latency_ms`, `name`, `unit` "count"/"ms"/"bytes",
   `before`, `after`, `delta`, `change_percent`, and `change`: "measured",
   "zero_baseline" (before 0, after not: no percentage) or "unavailable";
@@ -620,6 +628,7 @@ Mark items done here when they land.
 - Sorting Requests and Waterfall with `s` / `S` (see "Sort" in section 4)
 - Sample sizes in the compare's Endpoints: "~" on changes from fewer than
   3 timed requests a side
+- `compare --ignore-origin`
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five

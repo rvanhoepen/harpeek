@@ -83,6 +83,25 @@ pub fn endpoint_key(method: str, url: str) -> u64 {
     fnv_add(h, redacted_path(url))
 }
 
+/// Method and redacted path, without the origin: for matching a local
+/// capture against a deployed one (`compare --ignore-origin`).
+pub fn route_key(method: str, url: str) -> u64 {
+    fnv_add(fnv_add(FNV_OFFSET, method), redacted_path(url))
+}
+
+/// The report with every request matched by method and path alone, so
+/// the same endpoint on different origins (localhost and staging) pairs
+/// up across captures. Only matching changes; findings do not use the key.
+pub fn Report.ignoring_origins(move report: Report) -> Report {
+    let r = report
+
+    for q in mut r.requests {
+        q.endpoint = q.route
+    }
+
+    r
+}
+
 /// One endpoint's requests in one capture.
 pub struct EndpointSide {
     /// Indices into that report's requests, in file order.

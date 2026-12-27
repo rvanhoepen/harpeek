@@ -204,3 +204,11 @@ test "says when there are no findings" {
 
     assert markdown_comparison(harpeek.analysis.compare(b, b), [], "a.har", "a.har").contains("No findings in either capture.")
 }
+
+test "notes when origins are ignored" {
+    let b = md_before()
+    let a = md_after()
+
+    assert !md_compare().contains("ignoring origins")
+    assert markdown_comparison(harpeek.analysis.compare(b, a), harpeek.analysis.FindingDiff.all(b, a), "b.har", "a.har", true).contains("Endpoints are matched by method and path, ignoring origins.")
+}

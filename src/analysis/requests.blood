@@ -28,6 +28,9 @@ pub struct RequestInfo {
     /// Opaque key for matching requests across captures (see
     /// endpoints.blood); never shown.
     pub endpoint: u64 = 0,
+    /// The same without the origin: method and redacted path only. It
+    /// replaces `endpoint` when origins are ignored (Report.ignoring_origins).
+    pub route: u64 = 0,
 }
 
 pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<RequestInfo> {
@@ -62,6 +65,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<Re
             timings: entry.timings,
             detail: RequestDetail.of(capture, index, i, o, options),
             endpoint: endpoint_key(entry.request.method, entry.request.url),
+            route: route_key(entry.request.method, entry.request.url),
         })
     }
 

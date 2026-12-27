@@ -73,6 +73,8 @@ pub struct CompareState {
     pub export_step: ExportStep = .None,
     /// The `?` overlay is showing; the next key closes it.
     pub help: bool = false,
+    /// Endpoints are matched by method and path alone (`--ignore-origin`).
+    pub origins_ignored: bool = false,
     pub screen_rows: u16 = 24,
     pub screen_cols: u16 = 80,
     pub ascii_glyphs: bool = false,
@@ -326,7 +328,13 @@ priv fn files_row(s: CompareState, mut v: tui.View<Msg>) {
     v.row(width: .Fill, height: .fixed(1), gap: 1, padding: .x(1)) { mut v =>
         v.text_untrusted(s.before_name)
         v.text("->", foreground: quiet.foreground, attributes: quiet.attributes)
-        v.text_untrusted(s.after_name, width: .Fill)
+        v.text_untrusted(s.after_name)
+
+        if s.origins_ignored {
+            v.text("· origins ignored", foreground: quiet.foreground, attributes: quiet.attributes)
+        }
+
+        v.row(width: .Fill) { mut _v => }
     }
 }
 

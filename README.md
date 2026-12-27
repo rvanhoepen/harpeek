@@ -62,7 +62,7 @@ installing the compiler.
 ```text
 harpeek
 harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--ignore-origin]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 ```
 
@@ -72,6 +72,7 @@ harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 | `--format markdown` | Markdown for pull requests and issues: tables, findings, no URLs (default `text`) |
 | `--format json` | JSON for automation: raw numbers with units in the field names, `null` when unavailable |
 | `--interactive` | Explore the comparison full screen (`compare`) |
+| `--ignore-origin` | Match endpoints by method and path only, e.g. a localhost capture against staging (`compare`) |
 | `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
 | `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
 

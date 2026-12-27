@@ -57,23 +57,23 @@ pub fn run(args: Vec<str>) -> Outcome needs {
                     .Json => render.json_report(report, fmt.base_name(path)),
                 }
             },
-            .Compare { before, after, color, format } => {
-                let b = load(before, .{})?
-                let a = load(after, .{})?
+            .Compare { before, after, color, format, ignore_origin } => {
+                let b = matching(load(before, .{})?, ignore_origin)
+                let a = matching(load(after, .{})?, ignore_origin)
 
                 match format {
                     .Text => render.comparison(analysis.compare(b, a), color),
-                    .Markdown => render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after)),
-                    .Json => render.json_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after)),
+                    .Markdown => render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after), ignore_origin),
+                    .Json => render.json_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after), ignore_origin),
                 }
             },
             .Inspect { path, options } => {
                 return .Inspect { state: inspect.State.new(load(path, options)?, path) }
             },
-            .CompareInteractive { before, after } => {
-                let state = inspect.CompareState.new(load(before, .{})?, load(after, .{})?, before, after)
+            .CompareInteractive { before, after, ignore_origin } => {
+                let state = inspect.CompareState.new(matching(load(before, .{})?, ignore_origin), matching(load(after, .{})?, ignore_origin), before, after)
 
-                return .Compare { state: exportable(move state, before, after) }
+                return .Compare { state: exportable(move state, before, after, ignore_origin) }
             },
         }
 
@@ -165,7 +165,7 @@ priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
 
                 let a = load(after, .{})?
 
-                return .Compare { state: exportable(inspect.CompareState.new(move b, move a, before, after), before, after) }
+                return .Compare { state: exportable(inspect.CompareState.new(move b, move a, before, after), before, after, false) }
             },
         }
     } catch {
@@ -175,13 +175,19 @@ priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
     }
 }
 
+/// The report, matched by method and path alone when origins are ignored.
+priv fn matching(move report: analysis.Report, ignore_origin: bool) -> analysis.Report {
+    if ignore_origin { report.ignoring_origins() } else { report }
+}
+
 /// Gives the interactive compare its Markdown and JSON for `e`, the same
 /// as `compare --format markdown` and `--format json` write.
-priv fn exportable(move state: inspect.CompareState, before: str, after: str) -> inspect.CompareState {
+priv fn exportable(move state: inspect.CompareState, before: str, after: str, ignore_origin: bool) -> inspect.CompareState {
     let s = state
 
-    s.markdown = render.markdown_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after))
-    s.json = render.json_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after))
+    s.origins_ignored = ignore_origin
+    s.markdown = render.markdown_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after), ignore_origin)
+    s.json = render.json_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after), ignore_origin)
     s
 }
 

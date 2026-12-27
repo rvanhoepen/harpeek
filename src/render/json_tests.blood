@@ -243,6 +243,7 @@ priv const JSON_COMPARE_GOLDEN: str = r#"{
   "after": {
     "file": "after.har"
   },
+  "endpoint_matching": "method_origin_path",
   "metrics": [
     {
       "key": "requests",
@@ -533,4 +534,12 @@ test "assesses an empty comparison" {
     assert out.contains("\"distance_percent\": null")
     assert out.contains("\"warnings\": []")
     assert out.contains("\"findings\": []")
+}
+
+test "says how endpoints were matched" {
+    let b = md_before()
+    let a = md_after()
+
+    assert js_compare().contains("\"endpoint_matching\": \"method_origin_path\"")
+    assert json_comparison(harpeek.analysis.compare(b, a), harpeek.analysis.FindingDiff.all(b, a), "b.har", "a.har", true).contains("\"endpoint_matching\": \"method_path\"")
 }

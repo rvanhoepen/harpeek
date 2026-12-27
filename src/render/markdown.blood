@@ -24,7 +24,8 @@ pub fn markdown_comparison(
     c: harpeek.analysis.Comparison,
     diffs: Vec<harpeek.analysis.FindingDiff>,
     before_name: str,
-    after_name: str
+    after_name: str,
+    ignore_origin: bool = false
 ) -> str {
     let out = "## Harpeek comparison: ${md_text(before_name)} → ${md_text(after_name)}\n\n"
 
@@ -78,7 +79,10 @@ pub fn markdown_comparison(
     })
 
     out.push(md_finding_diffs(diffs))
-    out.push("\n<sub>Requests are numbered by their position in each HAR file; URLs are not shown.</sub>\n")
+
+    let matching = if ignore_origin { " Endpoints are matched by method and path, ignoring origins." } else { "" }
+
+    out.push("\n<sub>Requests are numbered by their position in each HAR file; URLs are not shown.$matching</sub>\n")
     out
 }
 
