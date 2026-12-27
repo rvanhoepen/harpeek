@@ -1,0 +1,219 @@
+namespace harpeek.inspect
+
+// The `?` help overlay, shared by the inspector and the compare: the keys
+// that work everywhere, then those of the current view, then the filter
+// syntax where `/` works. Any key closes it.
+
+pub struct HelpRow {
+    pub key: str,
+    pub text: str,
+}
+
+pub struct HelpSection {
+    pub title: str,
+    pub rows: Vec<HelpRow> = [],
+}
+
+priv fn help_row(key: str, text: str) -> HelpRow {
+    HelpRow { key: key.clone(), text: text.clone() }
+}
+
+/// Whether the key opens help: `?`, typed with or without Shift.
+priv fn help_pressed(ev: terminal.Event) -> bool {
+    pressed(ev, '?', 0) || pressed(ev, '?', terminal.MOD_SHIFT)
+}
+
+priv fn moving_rows(what: str) -> Vec<HelpRow> {
+    [
+        help_row("↑↓  j k", "Select $what"),
+        help_row("PgUp PgDn", "Page (also Ctrl+U, Ctrl+D)"),
+        help_row("Home End  g G", "First, last"),
+    ]
+}
+
+priv fn scrolling_rows() -> Vec<HelpRow> {
+    [
+        help_row("↑↓  j k", "Scroll"),
+        help_row("PgUp PgDn", "Page"),
+        help_row("Home End  g G", "Top, bottom"),
+    ]
+}
+
+priv fn request_filter_section() -> HelpSection {
+    HelpSection {
+        title: "Filter (/)",
+        rows: [
+            help_row("words", "All must match the method, path, type, origin or status"),
+            help_row("4xx  5xx", "A status class"),
+            help_row("404", "An exact status"),
+            help_row("failed", "No response, a network error, or 4xx/5xx"),
+            help_row("-word", "Leave out what matches"),
+            help_row("Enter  Esc", "Keep or cancel; Esc again clears a kept filter"),
+        ],
+    }
+}
+
+/// Help for `harpeek inspect` on `tab`.
+priv fn inspect_help(tab: Tab) -> Vec<HelpSection> {
+    let sections: Vec<HelpSection> = [
+        HelpSection {
+            title: "Everywhere",
+            rows: [
+                help_row("Tab  Shift+Tab", "Next, previous view"),
+                help_row("1-4", "Jump to a view"),
+                help_row("?", "Show or hide this help"),
+                help_row("q", "Quit"),
+                help_row("Esc", "Close the details or clear the filter, else quit"),
+            ],
+        },
+    ]
+
+    match tab {
+        .Overview => {},
+        .Requests => {
+            let rows = moving_rows("a request")
+
+            rows.push(help_row("Enter", "Show or hide the details"))
+            rows.push(help_row("PgUp PgDn", "Scroll the details while they cover the list"))
+            rows.push(help_row("/", "Filter the list"))
+            sections.push(HelpSection { title: "Requests", rows })
+            sections.push(request_filter_section())
+        },
+        .Waterfall => {
+            let rows = moving_rows("a request")
+
+            rows.push(help_row("Enter", "Open the request in Requests"))
+            rows.push(help_row("/", "Filter, shared with Requests"))
+            sections.push(HelpSection { title: "Waterfall", rows })
+            sections.push(request_filter_section())
+        },
+        .Issues => {
+            let rows = moving_rows("a finding")
+
+            rows.push(help_row("←→  h l", "Pick one of its requests"))
+            rows.push(help_row("Enter", "Open that request in Requests"))
+            sections.push(HelpSection { title: "Issues", rows })
+        },
+    }
+
+    sections
+}
+
+/// Help for the interactive compare on `tab`.
+priv fn compare_help(tab: CompareTab) -> Vec<HelpSection> {
+    let sections: Vec<HelpSection> = [
+        HelpSection {
+            title: "Everywhere",
+            rows: [
+                help_row("Tab  Shift+Tab", "Next, previous view"),
+                help_row("1-5", "Jump to a view"),
+                help_row("e", "Export as Markdown or JSON"),
+                help_row("?", "Show or hide this help"),
+                help_row("q  Esc", "Quit (Esc clears a filter first)"),
+            ],
+        },
+    ]
+
+    match tab {
+        .Overview => sections.push(HelpSection { title: "Overview", rows: scrolling_rows() }),
+        .Endpoints => {
+            let rows = moving_rows("an endpoint")
+
+            rows.push(help_row("/", "Filter, shared with Resources"))
+            sections.push(HelpSection { title: "Endpoints", rows })
+            sections.push(HelpSection {
+                title: "Filter (/)",
+                rows: [
+                    help_row("words", "All must match the method, path or type"),
+                    help_row("new  gone", "Only in the after, or only in the before capture"),
+                    help_row("-word", "Leave out what matches"),
+                    help_row("Enter  Esc", "Keep or cancel; Esc again clears a kept filter"),
+                ],
+            })
+        },
+        .Waterfall => sections.push(HelpSection { title: "Waterfall", rows: scrolling_rows() }),
+        .Resources => {
+            let rows = scrolling_rows()
+
+            rows.push(help_row("/", "Filter types and largest resources"))
+            sections.push(HelpSection { title: "Resources", rows })
+        },
+        .Issues => sections.push(HelpSection { title: "Issues", rows: moving_rows("a finding") }),
+    }
+
+    sections
+}
+
+/// Width of the key column: the widest key, plus a gap.
+priv fn help_key_width(sections: Vec<HelpSection>) -> u64 {
+    let w: u64 = 0
+
+    for s in sections {
+        for r in s.rows {
+            w = std.num.max(w, char_count(r.key))
+        }
+    }
+
+    w + 2
+}
+
+priv fn help_lines(sections: Vec<HelpSection>) -> Vec<Line> {
+    let key_width = help_key_width(sections).to_u16()
+    let lines: Vec<Line> = []
+
+    for i in 0..sections.len() {
+        if i > 0 {
+            lines.push(blank())
+        }
+
+        lines.push(toned(sections[i].title, .Heading))
+
+        for r in sections[i].rows {
+            lines.push(Line {
+                spans: [
+                    Span { text: r.key.clone(), tone: .Heading, width: key_width },
+                    Span { text: r.text.clone(), fill: true },
+                ],
+            })
+        }
+    }
+
+    lines
+}
+
+/// The overlay, over the middle of the screen. Lines that do not fit a
+/// short terminal are cut, with the closing hint kept.
+priv fn draw_help(sections: Vec<HelpSection>, mut v: tui.View<Msg>) {
+    let th = v.theme()
+    let cols = v.width()
+    let rows = v.height()
+    let width: u16 = if cols > 80 { 76 } else if cols > 8 { cols - 4 } else { cols }
+    let lines = help_lines(sections)
+    // Border (2), the title and its blank (2), the closing hint and its
+    // blank (2).
+    let room = if rows > 8 { (rows - 8).to_u64() } else { 1 }
+    let shown = std.num.min(lines.len(), room)
+
+    v.overlay(
+        "help",
+        tui.Overlay {
+            background: th.overlay,
+            border_color: th.border_focus,
+            border: .Rounded,
+            padding: .x(1),
+            width: .fixed(width),
+        },
+    ) { mut v =>
+        draw_line(toned("Keys", .Heading), mut v)
+        draw_line(blank(), mut v)
+
+        for i in 0..shown {
+            v.row(width: .Fill, height: .fixed(1)) { mut v =>
+                draw_spans(lines[i], mut v)
+            }
+        }
+
+        draw_line(blank(), mut v)
+        draw_line(toned("Any key closes this help.", .Quiet), mut v)
+    }
+}

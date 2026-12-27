@@ -69,6 +69,8 @@ pub struct State {
     pub ascii_glyphs: bool = false,
     /// Narrows Requests and Waterfall, which share it with the selection.
     pub filter: Filter = Filter {},
+    /// The `?` overlay is showing; the next key closes it.
+    pub help: bool = false,
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
@@ -119,6 +121,11 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
         return .Redraw
     }
 
+    if s.help {
+        s.help = false
+        return .Redraw
+    }
+
     let filters = s.tab == .Requests || s.tab == .Waterfall
 
     if filters && s.filter.editing {
@@ -132,6 +139,11 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
         if used {
             return .Redraw
         }
+    }
+
+    if help_pressed(ev) {
+        s.help = true
+        return .Redraw
     }
 
     if filters && !s.filter.editing && tui.matches_chord(tui.chord('/', 0), ev) && !s.report.requests.is_empty() {

@@ -38,7 +38,11 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
 
         let hints = key_hints(s.tab, is_split(cols), pane_visible(s, cols))
 
-        tui.kit.key_hints(mut v, "keys", fit_hints(hints, cols, ["page", "jump", "views"]))
+        tui.kit.key_hints(mut v, "keys", fit_hints(hints, cols, ["page", "jump", "views", "help"]))
+
+        if s.help {
+            draw_help(inspect_help(s.tab), mut v)
+        }
     }
 }
 
@@ -119,6 +123,7 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
         hints.push(tui.kit.KeyHint { key: "/", label: "filter" })
     }
 
+    hints.push(tui.kit.KeyHint { key: "?", label: "help" })
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })
     hints
 }

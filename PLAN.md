@@ -423,6 +423,16 @@ Views:
   entry numbers. The panel is sized for the tallest one; entry numbers
   belong to their own capture.
 
+**Help**
+
+`inspect/help.blood`. `?` (with or without Shift) opens an overlay in the
+inspector and the compare: keys that work everywhere, then those of the
+current view, then the filter syntax where `/` works. Any key closes it
+and does nothing else (q does not quit, Tab does not move). While typing a
+filter or naming an export, `?` is text; the export dialog stays above
+help. On short terminals the list is cut and the closing hint kept. The
+footer lists `? help`; it is dropped last, after paging, jump and views.
+
 **Filter**
 
 `inspect/filter.blood`. `/` opens a one-line bar above the footer in
@@ -587,6 +597,8 @@ Mark items done here when they land.
 - JSON export: `--format json` for `analyze` and `compare` (schema
   version 1, see "JSON output" in section 4), and JSON in the compare's
   export dialog (Tab switches the format).
+- `?` help overlay in the inspector and the compare (see "Help" in
+  section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five

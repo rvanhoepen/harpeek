@@ -1,0 +1,101 @@
+namespace harpeek.inspect
+
+test "opens help with ? and closes it with any key" {
+    let s = troubled()
+
+    s.tab = .Requests
+    assert hit(mut s, '?') == .Redraw
+    assert s.help
+
+    let app = frame(s, 100, 34)
+
+    assert app.contains("Keys")
+    assert app.contains("Select a request")
+    assert app.contains("4xx  5xx")
+    assert app.contains("Any key closes this help.")
+
+    // The closing key does nothing else: q does not quit, Tab does not move.
+    assert hit(mut s, 'q') == .Redraw
+    assert !s.help
+    hit(mut s, '?')
+    assert hit(mut s, terminal.KEY_TAB) == .Redraw
+    assert s.tab == .Requests
+    assert !s.help
+}
+
+test "shows the keys of the current view" {
+    let s = troubled()
+
+    s.tab = .Overview
+    hit(mut s, '?')
+
+    let overview = frame(s, 100, 34)
+
+    assert overview.contains("Everywhere")
+    assert !overview.contains("Filter (/)")
+    hit(mut s, 'x')
+
+    s.tab = .Issues
+    hit(mut s, '?')
+    assert frame(s, 100, 34).contains("Pick one of its requests")
+    hit(mut s, 'x')
+
+    s.tab = .Waterfall
+    hit(mut s, '?')
+    assert frame(s, 100, 34).contains("Open the request in Requests")
+}
+
+test "types ? into the filter instead of opening help" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, '/')
+    hit(mut s, '?')
+    assert !s.help
+    assert s.filter.text == "?"
+}
+
+test "lists help in the footer" {
+    let s = troubled()
+
+    s.tab = .Requests
+    assert frame(s, 80, 24).row(23).contains("? help")
+}
+
+test "opens help in the compare" {
+    let s = compared()
+
+    s.tab = .Endpoints
+    assert compare_frame(s, 80, 24).row(23).contains("? help")
+    assert compare_hit(mut s, '?') == .Redraw
+
+    let app = compare_frame(s, 100, 34)
+
+    assert app.contains("Export as Markdown or JSON")
+    assert app.contains("new  gone")
+    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Redraw
+    assert !s.help
+    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Quit
+}
+
+test "keeps the closing hint on a short terminal" {
+    let s = compared()
+
+    s.tab = .Endpoints
+    compare_hit(mut s, '?')
+
+    let app = compare_frame(s, 80, 20)
+
+    assert app.contains("Any key closes this help.")
+}
+
+test "keeps the export dialog above help" {
+    let s = compared()
+
+    compare_hit(mut s, 'e')
+    s.export_step = .None
+    s.export.open = true
+    compare_hit(mut s, '?')
+    assert !s.help
+    assert s.export.name == "?"
+}

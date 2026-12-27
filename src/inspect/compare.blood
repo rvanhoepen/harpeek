@@ -71,6 +71,8 @@ pub struct CompareState {
     pub export: ExportDialog = ExportDialog {},
     /// What the run loop does after this key (see export.blood).
     pub export_step: ExportStep = .None,
+    /// The `?` overlay is showing; the next key closes it.
+    pub help: bool = false,
     pub screen_rows: u16 = 24,
     pub screen_cols: u16 = 80,
     pub ascii_glyphs: bool = false,
@@ -140,6 +142,11 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
         return export_key(mut s, ev)
     }
 
+    if s.help {
+        s.help = false
+        return .Redraw
+    }
+
     let filters = compare_filters(s.tab)
 
     if filters && s.filter.editing {
@@ -152,6 +159,11 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
         if used {
             return .Redraw
         }
+    }
+
+    if help_pressed(ev) {
+        s.help = true
+        return .Redraw
     }
 
     if filters && !s.filter.editing && pressed(ev, '/', 0) {
@@ -297,10 +309,12 @@ pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
             }
         }
 
-        tui.kit.key_hints(mut v, "keys", fit_hints(compare_hints(s, v.width(), v.height()), v.width(), ["page", "jump", "views"]))
+        tui.kit.key_hints(mut v, "keys", fit_hints(compare_hints(s, v.width(), v.height()), v.width(), ["page", "jump", "views", "help"]))
 
         if s.export.open {
             draw_export(s, mut v)
+        } else if s.help {
+            draw_help(compare_help(s.tab), mut v)
         }
     }
 }
@@ -344,6 +358,7 @@ priv fn compare_hints(s: CompareState, cols: u16, rows: u16) -> Vec<tui.kit.KeyH
     }
 
     hints.push(tui.kit.KeyHint { key: "e", label: "export" })
+    hints.push(tui.kit.KeyHint { key: "?", label: "help" })
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })
     hints
 }
