@@ -27,3 +27,19 @@ pub fn pad_right(text: str, width: u64) -> str {
 
     output
 }
+
+/// The last segment of a path ("captures/run.har" -> "run.har"); local
+/// directories are never shown.
+pub fn base_name(path: str) -> str {
+    let bytes: [u8] = path
+    let start: u64 = 0
+
+    for i in 0..bytes.len() {
+        if bytes[i] == '/' || bytes[i] == '\\' {
+            start = i + 1
+        }
+    }
+
+    // Separators are ASCII, so start is a character boundary.
+    path[start..path.len()].clone()
+}

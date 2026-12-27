@@ -1,0 +1,206 @@
+namespace harpeek.render
+
+/// A Chrome capture: a 750 ms page, a failing API, a repeated script
+/// (once from the disk cache) and a 404.
+priv fn md_before() -> harpeek.analysis.Report {
+    let capture = harpeek.har.parse(r#"{"log":{"creator":{"name":"WebInspector"},
+        "pages":[{"id":"p","pageTimings":{"onContentLoad":800,"onLoad":1000}}],
+        "entries":[
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.000Z","time":750,"request":{"method":"GET","url":"https://secret.example/?token=s3cr3t"},
+         "response":{"status":200,"_transferSize":4096,"content":{"size":20000,"mimeType":"text/html"}},"timings":{"wait":700,"receive":50},"_resourceType":"document"},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.800Z","time":120,"request":{"method":"GET","url":"https://secret.example/app.js"},
+         "response":{"status":200,"_transferSize":30000,"headers":[{"name":"Content-Encoding","value":"br"}],"content":{"size":90000,"mimeType":"application/javascript"}}},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.900Z","time":2,"request":{"method":"GET","url":"https://secret.example/app.js"},
+         "response":{"status":200,"_transferSize":0,"content":{"size":90000,"mimeType":"application/javascript"}},"_fromCache":"disk"},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:39.000Z","time":60,"request":{"method":"POST","url":"https://secret.example/api/cart"},
+         "response":{"status":500,"_transferSize":300}}
+    ]}}"#) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+
+    harpeek.analysis.Report.from_capture(capture, .{})
+}
+
+/// The same page, faster, with the API fixed and the repeat gone, but a
+/// new 150 KiB stylesheet sent without compression.
+priv fn md_after() -> harpeek.analysis.Report {
+    let capture = harpeek.har.parse(r#"{"log":{"creator":{"name":"WebInspector"},
+        "pages":[{"id":"p","pageTimings":{"onContentLoad":500,"onLoad":600}}],
+        "entries":[
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.000Z","time":300,"request":{"method":"GET","url":"https://secret.example/?token=s3cr3t"},
+         "response":{"status":200,"_transferSize":4096,"content":{"size":20000,"mimeType":"text/html"}},"timings":{"wait":250,"receive":50},"_resourceType":"document"},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.350Z","time":110,"request":{"method":"GET","url":"https://secret.example/app.js"},
+         "response":{"status":200,"_transferSize":30000,"headers":[{"name":"Content-Encoding","value":"br"}],"content":{"size":90000,"mimeType":"application/javascript"}}},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.500Z","time":60,"request":{"method":"POST","url":"https://secret.example/api/cart"},
+         "response":{"status":200,"_transferSize":300}},
+        {"pageref":"p","startedDateTime":"2026-12-26T14:46:38.320Z","time":40,"request":{"method":"GET","url":"https://secret.example/site.css"},
+         "response":{"status":200,"_transferSize":153600,"bodySize":153600,"content":{"size":153600,"mimeType":"text/css"}}}
+    ]}}"#) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+
+    harpeek.analysis.Report.from_capture(capture, .{})
+}
+
+priv fn md_compare() -> str {
+    let b = md_before()
+    let a = md_after()
+
+    markdown_comparison(harpeek.analysis.compare(b, a), harpeek.analysis.FindingDiff.all(b, a), "before.har", "after.har")
+}
+
+priv const MD_ANALYZE_GOLDEN: str = r#"## Harpeek analysis: before.har
+
+| Metric                 |      Value |
+| ---------------------- | ---------: |
+| Requests               |          4 |
+| Failed requests        |          1 |
+| Mean latency           |  233.00 ms |
+| Median latency         |   90.00 ms |
+| P95 latency            |  750.00 ms |
+| Network median latency |  120.00 ms |
+| Network P95 latency    |  750.00 ms |
+| Transferred            |  33.59 KiB |
+| Decoded                | 195.31 KiB |
+| Page onContentLoad     |  800.00 ms |
+| Page onLoad            | 1000.00 ms |
+| Request window         | 1060.00 ms |
+
+### Cache origin
+
+| Origin            |   Requests |
+| ----------------- | ---------: |
+| Memory cache      |  0 (0.00%) |
+| Disk cache        | 1 (25.00%) |
+| Service worker    |  0 (0.00%) |
+| Revalidated (304) |  0 (0.00%) |
+| Network           | 3 (75.00%) |
+| Unknown           |  0 (0.00%) |
+
+### Findings
+
+**Failed requests**: High impact, high confidence, request #4
+
+One request failed with HTTP 500.
+
+- **Why:** The capture records each failure directly: no response, a browser network error, or an HTTP error status.
+- **Potential impact:** Not estimated, since the cost depends on what each request was for.
+- **Recommendation:** Check the failing endpoints; failed requests waste time and can break features.
+
+**Slow server response**: Medium impact, high confidence, request #1
+
+The main document waited 700 ms for its first byte (TTFB).
+
+- **Why:** Time to first byte is the recorded wait after the request was sent, so it points at the server rather than the network. The browser cannot parse the page or request its resources until it arrives.
+- **Potential impact:** Getting it to 200 ms would save about 500 ms on every load (estimate).
+- **Recommendation:** Check server processing, caching and redirects for the main document; everything else waits on it.
+
+**Repeated requests served from cache**: Low impact, medium confidence, requests #2, #3
+
+The same GET endpoint was requested twice within 100 ms; the repeats came from the browser cache.
+
+- **Why:** Cache hits cost almost no network time, but each repeat still runs the request and its handling code in the page.
+- **Potential impact:** Small, since the repeats did not use the network.
+- **Recommendation:** Usually cheap, but check whether every request is needed.
+
+### Slowest requests
+
+| Request | Status   |  Duration |
+| ------- | -------- | --------: |
+| #1      | HTTP 200 | 750.00 ms |
+| #2      | HTTP 200 | 120.00 ms |
+| #4      | HTTP 500 |  60.00 ms |
+| #3      | HTTP 200 |   2.00 ms |
+
+<sub>Thresholds: slow from 500.00 ms, oversized from 512.00 KiB. Requests are numbered by their position in the HAR file; URLs are not shown.</sub>
+"#
+
+priv const MD_COMPARE_GOLDEN: str = r#"## Harpeek comparison: before.har → after.har
+
+> [!WARNING]
+> Cache characteristics differ between captures. Request latency, page timings and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions.
+
+| Metric                 |     Before |      After |   Change |
+| ---------------------- | ---------: | ---------: | -------: |
+| Requests               |          4 |          4 |    0.00% |
+| Failed requests        |          1 |          0 | -100.00% |
+| Transferred            |  33.59 KiB | 183.59 KiB | +446.56% |
+| Mean latency           |  233.00 ms |  127.50 ms |  -45.28% |
+| Median latency         |   90.00 ms |   85.00 ms |   -5.56% |
+| P95 latency            |  750.00 ms |  300.00 ms |  -60.00% |
+| Network mean latency   |  310.00 ms |  127.50 ms |  -58.87% |
+| Network median latency |  120.00 ms |   85.00 ms |  -29.17% |
+| Network P95 latency    |  750.00 ms |  300.00 ms |  -60.00% |
+| Page onContentLoad     |  800.00 ms |  500.00 ms |  -37.50% |
+| Page onLoad            | 1000.00 ms |  600.00 ms |  -40.00% |
+| Request window         | 1060.00 ms |  560.00 ms |  -47.17% |
+
+Changes show direction, not cause.
+
+### Cache origin
+
+| Origin            |     Before |       After |
+| ----------------- | ---------: | ----------: |
+| Memory cache      |  0 (0.00%) |   0 (0.00%) |
+| Disk cache        | 1 (25.00%) |   0 (0.00%) |
+| Service worker    |  0 (0.00%) |   0 (0.00%) |
+| Revalidated (304) |  0 (0.00%) |   0 (0.00%) |
+| Network           | 3 (75.00%) | 4 (100.00%) |
+| Unknown           |  0 (0.00%) |   0 (0.00%) |
+
+Cache mix differs by 25.00% (warning threshold 10.00%).
+
+### Findings
+
+| Status   | Impact | Finding                             | Before |   After |
+| -------- | ------ | ----------------------------------- | -----: | ------: |
+| New      | Medium | Large uncompressed resource         |      - | 150 KiB |
+| Resolved | High   | Failed requests                     |    yes |       - |
+| Resolved | Medium | Slow server response                | 700 ms |       - |
+| Resolved | Low    | Repeated requests served from cache |    yes |       - |
+
+New in the after capture:
+
+- **Large uncompressed resource** (Medium impact, high confidence): A 150 KiB CSS resource was transferred without observed compression. Review Brotli or gzip configuration.
+
+<sub>Requests are numbered by their position in each HAR file; URLs are not shown.</sub>
+"#
+
+test "writes the analyze report as Markdown" {
+    assert markdown_report(md_before(), "before.har") == MD_ANALYZE_GOLDEN
+}
+
+test "writes the comparison as Markdown" {
+    assert md_compare() == MD_COMPARE_GOLDEN
+}
+
+test "never writes URLs, hosts, queries or color codes" {
+    for out in [markdown_report(md_before(), "before.har"), markdown_report(md_after(), "after.har"), md_compare()] {
+        assert !out.contains("secret")
+        assert !out.contains("token")
+        assert !out.contains("https")
+        assert !out.contains("\u{1b}")
+    }
+}
+
+test "escapes Markdown in file names" {
+    assert md_text("a|b") == "a\\|b"
+    assert md_text("[x](javascript:y)") == "\\[x\\](javascript:y)"
+    assert md_text("<img src=x>") == "\\<img src=x\\>"
+    assert md_text("*_`~\\") == "\\*\\_\\`\\~\\\\"
+    assert md_text("line\nbreak\ttab") == "line break tab"
+    assert md_text("café #1.har") == "café #1.har"
+
+    let out = markdown_report(md_before(), "x|y\n## z.har")
+
+    // The line break cannot start a new heading: it becomes a space.
+    assert out.starts_with("## Harpeek analysis: x\\|y ## z.har\n\n")
+}
+
+test "lines up table cells, counting characters" {
+    let out = md_table([Column { title: "A" }, Column { title: "B", right_align: true }], [["→", "1"], ["long", "22"]])
+
+    assert out == "| A    |   B |\n| ---- | --: |\n| →    |   1 |\n| long |  22 |\n"
+}
+
+test "says when there are no findings" {
+    let b = md_after()
+
+    assert markdown_comparison(harpeek.analysis.compare(b, b), [], "a.har", "a.har").contains("No findings in either capture.")
+}

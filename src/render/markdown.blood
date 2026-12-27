@@ -1,0 +1,376 @@
+namespace harpeek.render
+
+// Markdown output (`--format markdown`), for pasting into a pull request
+// or an issue. It carries the same numbers as the text output, never
+// ANSI codes, URLs, hosts or local paths: files appear by base name and
+// requests by entry number. Text from outside Harpeek (file names) has
+// control characters removed and Markdown syntax escaped.
+
+/// Markdown for the analyze command. `name` is the capture's file name.
+pub fn markdown_report(r: harpeek.analysis.Report, name: str) -> str {
+    let out = "## Harpeek analysis: ${md_text(name)}\n\n"
+
+    out.push(md_table([Column { title: "Metric" }, Column { title: "Value", right_align: true }], report_rows(r)))
+    out.push(md_cache(r.cache))
+    out.push(md_findings(harpeek.analysis.Finding.all(r)))
+    out.push(md_slowest(r.diagnostics))
+    out.push("\n<sub>Thresholds: slow from ${harpeek.fmt.ms(r.options.slow_request_ms)}, oversized from ${harpeek.fmt.bytes(r.options.oversized_bytes)}. Requests are numbered by their position in the HAR file; URLs are not shown.</sub>\n")
+    out
+}
+
+/// Markdown for the compare command: the comparison first, then cache
+/// context and the findings of both captures, paired.
+pub fn markdown_comparison(
+    c: harpeek.analysis.Comparison,
+    diffs: Vec<harpeek.analysis.FindingDiff>,
+    before_name: str,
+    after_name: str
+) -> str {
+    let out = "## Harpeek comparison: ${md_text(before_name)} → ${md_text(after_name)}\n\n"
+
+    if c.cache_mix is .Different { .. } {
+        // The alert has its own "Warning" title.
+        let w = harpeek.analysis.CACHE_WARNING
+        let text = if w.starts_with("Warning: ") { w[9..w.len()].clone() } else { w.clone() }
+
+        out.push("> [!WARNING]\n> $text\n\n")
+    }
+
+    let rows: Vec<Vec<str>> = []
+
+    for m in c.metrics {
+        let delta = match (m.before, m.after) {
+            (.Some(b), .Some(a)) => change(b, a),
+            _ => "N/A",
+        }
+
+        rows.push([m.name.clone(), value(m.before, m.unit), value(m.after, m.unit), delta])
+    }
+
+    out.push(md_table([
+        Column { title: "Metric" },
+        Column { title: "Before", right_align: true },
+        Column { title: "After", right_align: true },
+        Column { title: "Change", right_align: true },
+    ], rows))
+    out.push("\nChanges show direction, not cause.\n")
+
+    out.push("\n### Cache origin\n\n")
+
+    let origin_rows: Vec<Vec<str>> = []
+
+    for o in harpeek.analysis.origins() {
+        origin_rows.push([origin_label(o), origin_share(c.before_cache.counts, o), origin_share(c.after_cache.counts, o)])
+    }
+
+    out.push(md_table([
+        Column { title: "Origin" },
+        Column { title: "Before", right_align: true },
+        Column { title: "After", right_align: true },
+    ], origin_rows))
+
+    let threshold = harpeek.fmt.permille(harpeek.analysis.CACHE_MIX_WARNING_PERMILLE)
+
+    out.push(match c.cache_mix {
+        .Different { distance_permille } => "\nCache mix differs by ${harpeek.fmt.permille(distance_permille)} (warning threshold $threshold).\n",
+        .Similar { distance_permille } => "\nCache mix differs by ${harpeek.fmt.permille(distance_permille)} (below the $threshold warning threshold).\n",
+        .Unassessed => "\nCache use is not recorded for every request in one or both captures, so comparability could not be assessed.\n",
+    })
+
+    out.push(md_finding_diffs(diffs))
+    out.push("\n<sub>Requests are numbered by their position in each HAR file; URLs are not shown.</sub>\n")
+    out
+}
+
+priv fn report_rows(r: harpeek.analysis.Report) -> Vec<Vec<str>> {
+    let rows: Vec<Vec<str>> = [
+        ["Requests", "${r.stats.total_requests}"],
+        ["Failed requests", "${r.stats.failed_requests}"],
+    ]
+
+    if r.stats.latency is .Some(l) {
+        rows.push(["Mean latency", harpeek.fmt.ms(l.mean)])
+        rows.push(["Median latency", harpeek.fmt.ms(l.median)])
+        rows.push(["P95 latency", harpeek.fmt.ms(l.p95)])
+    }
+
+    if r.cache.network_latency is .Some(l) {
+        rows.push(["Network median latency", harpeek.fmt.ms(l.median)])
+        rows.push(["Network P95 latency", harpeek.fmt.ms(l.p95)])
+    }
+
+    let t = r.transfer
+
+    rows.push(["Transferred", if t.known_total() is .Some(b) { harpeek.fmt.bytes(b) } else { "${harpeek.fmt.bytes(t.transferred_bytes)} + ${t.unknown_transfer} unknown" }])
+    rows.push(["Decoded", harpeek.fmt.bytes(t.decoded_bytes)])
+
+    if r.timeline.only_page() is .Some(page) {
+        rows.push(["Page onContentLoad", optional_ms(page.content_load_ms)])
+        rows.push(["Page onLoad", optional_ms(page.load_ms)])
+    }
+
+    rows.push(["Request window", optional_ms(r.timeline.window_ms)])
+    rows
+}
+
+priv fn md_cache(c: harpeek.analysis.CacheStats) -> str {
+    let out = "\n### Cache origin\n\n"
+
+    if !c.recorded {
+        out.push("This capture does not record cache use (not a Chrome DevTools export).\n")
+        return out
+    }
+
+    let rows: Vec<Vec<str>> = []
+
+    for o in harpeek.analysis.origins() {
+        rows.push([origin_label(o), origin_share(c.counts, o)])
+    }
+
+    out.push(md_table([Column { title: "Origin" }, Column { title: "Requests", right_align: true }], rows))
+    out
+}
+
+/// "High impact, high confidence".
+priv fn md_rating(f: harpeek.analysis.Finding) -> str {
+    "${f.impact.label()} impact, ${lowercase_label(f.confidence.label())} confidence"
+}
+
+priv fn md_findings(found: Vec<harpeek.analysis.Finding>) -> str {
+    let out = "\n### Findings\n"
+
+    if found.is_empty() {
+        out.push("\nNo findings.\n")
+        return out
+    }
+
+    for f in found {
+        out.push("\n**${f.title}**: ${md_rating(f)}")
+
+        if !f.requests.is_empty() {
+            out.push(if f.requests.len() == 1 { ", request " } else { ", requests " })
+            out.push(findings_entry_list(f.entries()))
+        }
+
+        out.push("\n\n${f.description}\n\n")
+
+        if !f.explanation.is_empty() {
+            out.push("- **Why:** ${f.explanation}\n")
+        }
+
+        if !f.potential.is_empty() {
+            out.push("- **Potential impact:** ${f.potential}\n")
+        }
+
+        out.push("- **Recommendation:** ${f.recommendation}\n")
+    }
+
+    out
+}
+
+priv fn md_slowest(d: harpeek.analysis.Diagnostics) -> str {
+    if d.slowest.is_empty() {
+        return ""
+    }
+
+    let rows: Vec<Vec<str>> = []
+
+    for e in d.slowest {
+        rows.push(["#${e.entry_number}", "HTTP ${e.status}", harpeek.fmt.ms(e.duration)])
+    }
+
+    let out = "\n### Slowest requests\n\n"
+
+    out.push(md_table([
+        Column { title: "Request" },
+        Column { title: "Status" },
+        Column { title: "Duration", right_align: true },
+    ], rows))
+    out
+}
+
+/// What was at stake, for a findings table cell.
+priv fn md_stake(f: Option<harpeek.analysis.Finding>) -> str {
+    let .Some(x) = f else {
+        return "-"
+    }
+
+    if x.cost_ms > 0.0 {
+        harpeek.fmt.short_ms(x.cost_ms)
+    } else if x.cost_bytes > 0 {
+        harpeek.fmt.short_bytes(x.cost_bytes)
+    } else {
+        "yes"
+    }
+}
+
+priv fn md_finding_diffs(diffs: Vec<harpeek.analysis.FindingDiff>) -> str {
+    let out = "\n### Findings\n\n"
+
+    if diffs.is_empty() {
+        out.push("No findings in either capture.\n")
+        return out
+    }
+
+    let rows: Vec<Vec<str>> = []
+
+    for d in diffs {
+        let f = d.current()
+        let impact = if d.before is .Some(b) && d.after.is_some() && b.impact != f.impact {
+            "${b.impact.label()} → ${f.impact.label()}"
+        } else {
+            f.impact.label()
+        }
+
+        rows.push([d.status.label(), impact, f.title.clone(), md_stake(d.before), md_stake(d.after)])
+    }
+
+    out.push(md_table([
+        Column { title: "Status" },
+        Column { title: "Impact" },
+        Column { title: "Finding" },
+        Column { title: "Before", right_align: true },
+        Column { title: "After", right_align: true },
+    ], rows))
+
+    let news = [d.current() for d in diffs if d.status == .New]
+
+    if !news.is_empty() {
+        out.push("\nNew in the after capture:\n\n")
+
+        for f in news {
+            out.push("- **${f.title}** (${md_rating(f)}): ${f.description} ${f.recommendation}\n")
+        }
+    }
+
+    out
+}
+
+// Tables and escaping ---------------------------------------------------------
+
+/// A pipe table with cells padded so the raw Markdown lines up too.
+/// Numbers are right-aligned where the column says so.
+priv fn md_table(columns: Vec<Column>, rows: Vec<Vec<str>>) -> str {
+    let n = columns.len()
+    let widths: Vec<u64> = []
+
+    for i in 0..n {
+        let w = std.num.max(md_width(md_cell(columns[i].title)), 3)
+
+        for row in rows {
+            if i < row.len() {
+                w = std.num.max(w, md_width(md_cell(row[i])))
+            }
+        }
+
+        widths.push(w)
+    }
+
+    let out = md_row([md_cell(c.title) for c in columns], columns, widths)
+
+    out.push("|")
+
+    for i in 0..n {
+        out.push(" ")
+
+        let dashes = if columns[i].right_align { widths[i] - 1 } else { widths[i] }
+
+        for _ in 0..dashes {
+            out.push("-")
+        }
+
+        out.push(if columns[i].right_align { ": |" } else { " |" })
+    }
+
+    out.push("\n")
+
+    for row in rows {
+        out.push(md_row([md_cell(c) for c in row], columns, widths))
+    }
+
+    out
+}
+
+priv fn md_row(cells: Vec<str>, columns: Vec<Column>, widths: Vec<u64>) -> str {
+    let out = "|"
+
+    for i in 0..columns.len() {
+        let text = if i < cells.len() { cells[i].clone() } else { "" }
+        let pad = if widths[i] > md_width(text) { widths[i] - md_width(text) } else { 0 }
+
+        out.push(" ")
+
+        if columns[i].right_align {
+            for _ in 0..pad {
+                out.push(" ")
+            }
+
+            out.push(text)
+        } else {
+            out.push(text)
+
+            for _ in 0..pad {
+                out.push(" ")
+            }
+        }
+
+        out.push(" |")
+    }
+
+    out.push("\n")
+    out
+}
+
+/// Characters, for padding: every byte that does not continue a UTF-8
+/// sequence.
+priv fn md_width(text: str) -> u64 {
+    let bytes: [u8] = text
+    let n: u64 = 0
+
+    for b in bytes {
+        if b & 0xC0 != 0x80 {
+            n += 1
+        }
+    }
+
+    n
+}
+
+/// Text for a table cell (md_text escapes pipes too).
+priv fn md_cell(text: str) -> str {
+    md_text(text)
+}
+
+/// Outside text made safe for Markdown: control characters (line breaks
+/// included) become spaces, and characters with Markdown meaning get a
+/// backslash, so a file name cannot add links, emphasis, HTML or table
+/// cells. Harpeek never starts a line with outside text, so `#` stays as
+/// it is.
+pub fn md_text(text: str) -> str {
+    let bytes: [u8] = text
+    let out = ""
+    let start: u64 = 0
+
+    for k in 0..bytes.len() {
+        let b = bytes[k]
+        let control = b < 32 || b == 127
+        let special = b == '\\' || b == '`' || b == '*' || b == '_' || b == '[' || b == ']' || b == '<' || b == '>' || b == '|' || b == '~'
+
+        if control || special {
+            // ASCII bytes are character boundaries.
+            out.push(text[start..k].clone())
+
+            if control {
+                out.push(" ")
+            } else {
+                out.push("\\")
+                out.push_byte(b & 127)
+            }
+
+            start = k + 1
+        }
+    }
+
+    out.push(text[start..text.len()].clone())
+    out
+}

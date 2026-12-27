@@ -31,3 +31,10 @@ test "padding handles zero width" {
     assert pad_left("", 0) == ""
     assert pad_right("", 0) == ""
 }
+
+test "keeps only the last path segment" {
+    assert base_name("captures/run.har") == "run.har"
+    assert base_name("/home/x/y.har") == "y.har"
+    assert base_name("C:\\caps\\z.har") == "z.har"
+    assert base_name("plain.har") == "plain.har"
+}

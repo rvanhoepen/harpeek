@@ -115,3 +115,25 @@ test "rejects invalid interactive compare usage" {
         assert parse(args).is_none()
     }
 }
+
+test "parses the output format" {
+    assert parse(["analyze", "a.har", "--format", "markdown"]) is .Some(.Analyze { format: .Markdown, .. })
+    assert parse(["analyze", "--format", "text", "a.har"]) is .Some(.Analyze { format: .Text, .. })
+    assert parse(["analyze", "a.har"]) is .Some(.Analyze { format: .Text, .. })
+    assert parse(["compare", "a.har", "b.har", "--format", "markdown"]) is .Some(.Compare { format: .Markdown, .. })
+}
+
+test "rejects invalid output formats" {
+    let invalid: Vec<Vec<str>> = [
+        ["analyze", "a.har", "--format"],
+        ["analyze", "a.har", "--format", "json"],
+        ["analyze", "a.har", "--format", "markdown", "--format", "text"],
+        ["compare", "a.har", "b.har", "--format", "markdown", "--interactive"],
+        ["inspect", "a.har", "--format", "markdown"],
+        ["analyze", "a.har", "--format", "markdown", "--color"],
+    ]
+
+    for args in invalid {
+        assert parse(args).is_none()
+    }
+}

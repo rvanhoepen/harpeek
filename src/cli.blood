@@ -1,23 +1,32 @@
 namespace harpeek.cli
 
 pub const USAGE: str = "Usage:
-  harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
-  harpeek compare <before.har> <after.har> [--color | --interactive]
+  harpeek analyze <file.har> [--color | --format text|markdown] [--slow-ms <ms>] [--oversized-kib <KiB>]
+  harpeek compare <before.har> <after.har> [--color | --format text|markdown | --interactive]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 
 Options:
   --color                Color terminal output
+  --format <format>      Output as text (default) or markdown, for pull requests
   --interactive          Explore the comparison full screen
   --slow-ms <ms>         Requests taking at least this long are slow (default 500)
   --oversized-kib <KiB>  Decoded resources at least this large are oversized (default 512)
 "
 
+/// How a report is written.
+@derive(Copy, Eq)
+pub enum Format {
+    Text,
+    /// For pull requests and issues; never colored.
+    Markdown,
+}
+
 pub enum Command {
     Help,
-    Analyze { path: str, color: bool, options: harpeek.analysis.Options },
+    Analyze { path: str, color: bool, options: harpeek.analysis.Options, format: Format },
     /// Interactive full-screen view of one capture.
     Inspect { path: str, options: harpeek.analysis.Options },
-    Compare { before: str, after: str, color: bool },
+    Compare { before: str, after: str, color: bool, format: Format },
     /// `compare --interactive`: the comparison full screen.
     CompareInteractive { before: str, after: str },
 }
@@ -46,6 +55,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
     let operands: Vec<str> = []
     let color = false
     let interactive = false
+    let format: Option<Format> = .None
     let options = harpeek.analysis.Options {}
     let i: u64 = 1
 
@@ -56,6 +66,13 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
             color = true
         } else if arg == "--interactive" && !analyze {
             interactive = true
+        } else if arg == "--format" && !inspect && i + 1 < n && format.is_none() {
+            let .Some(f) = parse_format(args[i + 1]) else {
+                return .None
+            }
+
+            format = .Some(f)
+            i += 1
         } else if analyze && arg == "--slow-ms" && i + 1 < n {
             let .Some(ms) = positive(args[i + 1]) else {
                 return .None
@@ -83,12 +100,24 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
         i += 1
     }
 
+    // The full-screen views pick their own presentation.
+    if interactive && format.is_some() {
+        return .None
+    }
+
+    let format = format ?? .Text
+
+    // Markdown is never colored.
+    if color && format == .Markdown {
+        return .None
+    }
+
     if inspect && operands.len() == 1 {
         return .Some(.Inspect { path: operands[0].clone(), options })
     }
 
     if analyze && operands.len() == 1 {
-        return .Some(.Analyze { path: operands[0].clone(), color, options })
+        return .Some(.Analyze { path: operands[0].clone(), color, options, format })
     }
 
     if !analyze && operands.len() == 2 && interactive {
@@ -105,10 +134,22 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
             before: operands[0].clone(),
             after: operands[1].clone(),
             color,
+            format,
         })
     }
 
     .None
+}
+
+/// "text" or "markdown"; JSON comes later (roadmap 3).
+priv fn parse_format(text: str) -> Option<Format> {
+    if text == "text" {
+        .Some(.Text)
+    } else if text == "markdown" {
+        .Some(.Markdown)
+    } else {
+        .None
+    }
 }
 
 priv fn positive(text: str) -> Option<u64> {

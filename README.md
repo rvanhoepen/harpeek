@@ -61,14 +61,15 @@ installing the compiler.
 
 ```text
 harpeek
-harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color | --interactive]
+harpeek analyze <file.har> [--color | --format text|markdown] [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown | --interactive]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--color` | Color terminal output |
+| `--format markdown` | Markdown for pull requests and issues: tables, findings, no URLs (default `text`) |
 | `--interactive` | Explore the comparison full screen (`compare`) |
 | `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
 | `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
@@ -119,6 +120,21 @@ Metric                     Before      After    Change
 Requests                        4          2   -50.00%
 Failed requests                 3          0  -100.00%
 Median latency           61.80 ms  490.00 ms  +692.88%
+```
+
+### Markdown
+
+`--format markdown` writes the same report as Markdown, ready to paste into
+a pull request or issue. Files appear by name and requests by number; URLs,
+hosts and local folders never do. In a comparison, findings are paired as
+new, persisting or resolved:
+
+```markdown
+| Status   | Impact | Finding                     | Before |   After |
+| -------- | ------ | --------------------------- | -----: | ------: |
+| New      | Medium | Large uncompressed resource |      - | 150 KiB |
+| Resolved | High   | Failed requests             |    yes |       - |
+| Resolved | Medium | Slow server response        | 700 ms |       - |
 ```
 
 ### `inspect`

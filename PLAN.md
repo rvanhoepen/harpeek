@@ -64,8 +64,8 @@ before and after a change.
 ```sh
 harpeek
 harpeek --help
-harpeek analyze <file.har> [--color] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color]
+harpeek analyze <file.har> [--color | --format text|markdown] [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> --interactive
 ```
@@ -75,7 +75,9 @@ text (exit code 2) without one. `inspect` and `compare --interactive` open
 full-screen views (see the
 roadmap); both need a terminal and exit with code 2 and a pointer to the
 text command when there is none. `--interactive` does not combine with
-`--color`. `inspect` opens the interactive inspector (see the roadmap); it needs a
+`--color` or `--format`. `--format markdown` does not combine with
+`--color` (Markdown is never colored); `--format` is given at most once.
+`inspect` opens the interactive inspector (see the roadmap); it needs a
 terminal and exits with code 2 and a pointer to `analyze` when there is none.
 Flags may appear anywhere after the command. Thresholds take positive
 integers and apply to `analyze` only; `compare` rejects them because no
@@ -84,8 +86,8 @@ compared metric depends on them.
 Planned (not implemented):
 
 ```sh
-harpeek analyze <file.har> --format markdown
-harpeek compare <before.har> <after.har> --format markdown|json
+harpeek analyze <file.har> --format json
+harpeek compare <before.har> <after.har> --format json
 ```
 
 Color is explicit opt-in. Exit codes:
@@ -450,6 +452,33 @@ the compare's Endpoints and Resources (one filter for both):
 - Footer hints that do not fit the width are dropped in order: paging,
   jump, views.
 
+**Markdown output**
+
+`render/markdown.blood` (`markdown_report`, `markdown_comparison`), for
+pull requests and issues. It reuses the text renderers' number formatting
+(`value`, `change`, `origin_share`), so both outputs agree:
+- `analyze`: a `## Harpeek analysis: <file>` heading, a Metric/Value table
+  (the summary metrics), the cache-origin table (or a sentence when not
+  recorded), findings (bold title, rating, requests, description, then
+  Why / Potential impact / Recommendation bullets), the slowest requests,
+  and a `<sub>` footnote with the thresholds.
+- `compare`: a `## Harpeek comparison: <before> → <after>` heading, the
+  cache warning as a GitHub `> [!WARNING]` alert when the mix differs, the
+  metric table with signed changes, "Changes show direction, not cause.",
+  the cache-origin table with the mix distance, and a findings table
+  (`FindingDiff.all`: status, impact or "Medium → High", title, and what
+  was at stake in each capture) followed by the new findings' description
+  and recommendation.
+- Files appear by base name (`fmt.base_name`), requests by entry number;
+  never URLs, hosts, paths or headers. Text from outside Harpeek goes
+  through `md_text`: control characters become spaces, and backslash,
+  backtick, `*`, `_`, `[`, `]`, `<`, `>`, `|` and `~` get a backslash. Harpeek never starts a line with outside text, so
+  `#` stays.
+- Tables are padded to character width (UTF-8 aware) so the raw Markdown
+  lines up; numeric columns are right-aligned (`---:`).
+- Golden tests in `render/markdown_tests.blood` freeze both outputs for
+  two synthetic captures.
+
 **Launcher**
 
 `harpeek` with no arguments lists the regular `*.har` files (any case)
@@ -498,6 +527,8 @@ Mark items done here when they land.
 - Inspector step 8: filters (see "Filter" in section 4)
 - Inspector step 9: the compare's `e` key, a notice until export exists.
   The interactive inspector milestone is complete.
+- Markdown step 1: `--format markdown` for `analyze` and `compare` (see
+  "Markdown output" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -655,12 +686,17 @@ Steps, each a separate commit:
 
 ### 2. Markdown export (next)
 
+1. **`--format markdown`.** *(done)* For both commands; see "Markdown
+   output" in section 4.
+2. **Export from the compare.** `e` writes the same Markdown to a file
+   instead of showing the notice.
+
 - `--format markdown` for both commands, comparison first, suitable for
   pasting into a PR: a heading, an aligned table, signed deltas, cache context
   and warnings. Keep it concise.
-- No ANSI codes, even with `--color`. Escape table delimiters, line breaks and
-  control characters in any externally influenced text. No raw HAR content,
-  URLs or local paths by default.
+- No ANSI codes: `--color` is rejected with it. Escape table delimiters, line
+  breaks and control characters in any externally influenced text. No raw
+  HAR content, URLs or local paths by default.
 - Golden tests.
 
 ### 3. JSON export
