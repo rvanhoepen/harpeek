@@ -381,3 +381,34 @@ test "spells small counts" {
     assert capitalized("three") == "Three"
     assert capitalized("12 requests") == "12 requests"
 }
+
+/// Finds waterfalls among many API requests within a step budget that a
+/// search over every pair of requests (as it once was) far exceeds.
+@budget(max_steps: 40000000)
+priv fn waterfalls_within_budget(r: Vec<RequestInfo>) -> u64 {
+    let found: Vec<Finding> = []
+
+    api_waterfalls(mut found, r)
+    found.len()
+}
+
+test "finds waterfalls among thousands of requests without comparing every pair" {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    // Parallel bursts of 5 requests every 400 ms: no chains, and every
+    // request is a candidate.
+    for i in 0u64..20000 {
+        entries.push(api_call((i / 5 * 400).to_f64(), 50.0, "https://example.com/api/$i"))
+    }
+
+    // One real chain at the end.
+    let tail: f64 = 20000.0 / 5.0 * 400.0 + 1000.0
+
+    entries.push(api_call(tail, 100.0, "https://example.com/api/a"))
+    entries.push(api_call(tail + 110.0, 100.0, "https://example.com/api/b"))
+    entries.push(api_call(tail + 220.0, 100.0, "https://example.com/api/c"))
+
+    let report = Report.from_capture(chrome_capture(move entries), .{})
+
+    assert waterfalls_within_budget(report.requests) == 1
+}

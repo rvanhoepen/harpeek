@@ -211,6 +211,21 @@ priv fn end_ms(r: RequestInfo) -> f64 {
 /// Chains of API requests where each starts within CHAIN_GAP_MS after the
 /// previous one ends. Built greedily in start order, taking the earliest
 /// next start; a request joins at most one chain.
+/// The first index whose start is at least `at`, in starts sorted
+/// ascending; starts.len() when there is none.
+priv fn first_starting_at(starts: Vec<f64>, at: f64) -> u64 {
+    let lo: u64 = 0
+    let hi = starts.len()
+
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+
+        if starts[mid] < at { lo = mid + 1 } else { hi = mid }
+    }
+
+    lo
+}
+
 priv fn api_waterfalls(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
     let candidates: Vec<u64> = []
 
@@ -227,7 +242,10 @@ priv fn api_waterfalls(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         if sa < sb { .Less } else if sa > sb { .Greater } else { a.cmp(b) }
     }
 
+    let starts: Vec<f64> = [r[c].start_ms ?? 0.0 for c in candidates]
     let used: Vec<bool> = [false for _ in 0..candidates.len()]
+    // in_chain[k] == c + 1 while candidate k is in the chain started at c.
+    let in_chain: Vec<u64> = [0 for _ in 0..candidates.len()]
 
     for c in 0..candidates.len() {
         if used[c] {
@@ -238,28 +256,30 @@ priv fn api_waterfalls(mut found: Vec<Finding>, r: Vec<RequestInfo>) {
         let end = end_ms(r[candidates[c]])
         let extending = true
 
+        in_chain[c] = c + 1
+
         while extending {
             extending = false
 
+            // The next link is the earliest free request starting within
+            // the window after `end`. Candidates are sorted by start, so
+            // it is the first free one from the window's lower bound.
             let best: Option<u64> = .None
+            let k = first_starting_at(starts, end - CHAIN_TOLERANCE_MS)
 
-            for k in 0..candidates.len() {
-                let start = r[candidates[k]].start_ms ?? 0.0
-
-                if !used[k] && !chain.contains(k) && start >= end - CHAIN_TOLERANCE_MS && start <= end + CHAIN_GAP_MS {
-                    if best is .Some(b) {
-                        if start < (r[candidates[b]].start_ms ?? 0.0) {
-                            best = .Some(k)
-                        }
-                    } else {
-                        best = .Some(k)
-                    }
+            while k < starts.len() && starts[k] <= end + CHAIN_GAP_MS {
+                if !used[k] && in_chain[k] != c + 1 {
+                    best = .Some(k)
+                    break
                 }
+
+                k += 1
             }
 
-            if best is .Some(k) {
-                chain.push(k)
-                end = end_ms(r[candidates[k]])
+            if best is .Some(next) {
+                chain.push(next)
+                in_chain[next] = c + 1
+                end = end_ms(r[candidates[next]])
                 extending = true
             }
         }
