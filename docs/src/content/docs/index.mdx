@@ -16,32 +16,10 @@ hero:
       variant: minimal
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import FeatureTabs from '../../components/FeatureTabs.astro';
 import Output from '../../components/Output.astro';
 
-<CardGrid stagger>
-	<Card title="Analyze" icon="magnifier">
-		Latency, failures, transfer sizes, cache use and page timing for one
-		capture, with findings ranked by impact: slow server responses, API
-		waterfalls, repeated, uncompressed or oversized requests.
-	</Card>
-	<Card title="Compare fairly" icon="random">
-		Before and after side by side, with a verdict that uses only numbers
-		that are fair to compare, and a warning when different cache use
-		makes them unfair.
-	</Card>
-	<Card title="Scan before you share" icon="warning">
-		Find the tokens, session cookies, API keys and personal data a HAR
-		would leak to a vendor, a support desk or an AI chat. Named, never
-		printed.
-	</Card>
-	<Card title="Inspect in the terminal" icon="laptop">
-		A full-screen inspector with requests, a waterfall, findings and
-		exposures, down to a single request's phases and cache headers.
-	</Card>
-</CardGrid>
-
-![harpeek inspect: the request list beside one request's details, timing phases and sizes](../../assets/screens/inspect-requests.svg)
+<FeatureTabs />
 
 ## A verdict you can trust
 

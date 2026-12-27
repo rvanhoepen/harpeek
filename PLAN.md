@@ -1058,6 +1058,10 @@ As built:
   package files: build harpeek, `npm ci`, `snippets:check`,
   `screens:check` (installs tmux if the runner lacks it), `astro check`,
   `astro build` (link validation) and `wrangler deploy --dry-run`.
+- The landing page's features are `FeatureTabs.astro`: four cards that
+  work as ARIA tabs (click, arrow keys, Home/End) and swap the screenshot
+  below them (Issues, compare Overview, Exposure, Requests); a small
+  first-party script, and without JavaScript the first screenshot shows.
 - Pages: landing (splash), Getting started, Capturing comparable HARs;
   guides for analyze, compare, scan, the inspector, the interactive compare
   and reports; reference for commands and options, keys, metrics, findings
