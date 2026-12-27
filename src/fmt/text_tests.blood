@@ -38,3 +38,9 @@ test "keeps only the last path segment" {
     assert base_name("C:\\caps\\z.har") == "z.har"
     assert base_name("plain.har") == "plain.har"
 }
+
+test "pads by characters, not bytes" {
+    assert char_width("15 → 13") == 7
+    assert pad_left("15 → 13", 9) == "  15 → 13"
+    assert pad_right("é", 3) == "é  "
+}

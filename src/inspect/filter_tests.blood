@@ -232,9 +232,9 @@ test "filters compare resources by type and endpoint" {
 
     let app = compare_frame(s, 100, 40)
 
-    assert app.contains("JavaScript   1 → 1")
-    assert !app.contains("Images     12 → 12")
-    assert app.contains("Shown        1 → 1")
+    assert app.contains("JavaScript     1 → 1")
+    assert !app.contains("Images       12 → 12")
+    assert app.contains("Shown          1 → 1")
     assert app.contains("/app.js")
     assert !app.contains("/img/0.png")
     assert app.contains("Filter: java")

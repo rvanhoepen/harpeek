@@ -287,11 +287,11 @@ priv fn md_table(columns: Vec<Column>, rows: Vec<Vec<str>>) -> str {
     let widths: Vec<u64> = []
 
     for i in 0..n {
-        let w = std.num.max(md_width(md_cell(columns[i].title)), 3)
+        let w = std.num.max(harpeek.fmt.char_width(md_cell(columns[i].title)), 3)
 
         for row in rows {
             if i < row.len() {
-                w = std.num.max(w, md_width(md_cell(row[i])))
+                w = std.num.max(w, harpeek.fmt.char_width(md_cell(row[i])))
             }
         }
 
@@ -328,7 +328,7 @@ priv fn md_row(cells: Vec<str>, columns: Vec<Column>, widths: Vec<u64>) -> str {
 
     for i in 0..columns.len() {
         let text = if i < cells.len() { cells[i].clone() } else { "" }
-        let pad = if widths[i] > md_width(text) { widths[i] - md_width(text) } else { 0 }
+        let pad = if widths[i] > harpeek.fmt.char_width(text) { widths[i] - harpeek.fmt.char_width(text) } else { 0 }
 
         out.push(" ")
 
@@ -351,21 +351,6 @@ priv fn md_row(cells: Vec<str>, columns: Vec<Column>, widths: Vec<u64>) -> str {
 
     out.push("\n")
     out
-}
-
-/// Characters, for padding: every byte that does not continue a UTF-8
-/// sequence.
-priv fn md_width(text: str) -> u64 {
-    let bytes: [u8] = text
-    let n: u64 = 0
-
-    for b in bytes {
-        if b & 0xC0 != 0x80 {
-            n += 1
-        }
-    }
-
-    n
 }
 
 /// Text for a table cell (md_text escapes pipes too).

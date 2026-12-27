@@ -38,10 +38,10 @@ pub fn table_styled(
     let widths: Vec<u64> = []
 
     for i in 0..columns.len() {
-        let width = columns[i].title.len()
+        let width = harpeek.fmt.char_width(columns[i].title)
 
         for row in rows {
-            width = std.num.max(width, row[i].len())
+            width = std.num.max(width, harpeek.fmt.char_width(row[i]))
         }
 
         widths.push(width)
