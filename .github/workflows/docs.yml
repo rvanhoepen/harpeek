@@ -24,9 +24,10 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels a pull request's run, but never a deploy halfway.
 concurrency:
   group: docs-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   docs:
@@ -75,3 +76,12 @@ jobs:
         env:
           WRANGLER_SEND_METRICS: 'false'
         run: npx wrangler deploy --dry-run
+
+      # Only main deploys, and only after every check above has passed.
+      - name: Deploy to harpeek.dev
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx wrangler deploy

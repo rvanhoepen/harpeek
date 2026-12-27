@@ -4,6 +4,7 @@ import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import markdownPages from './integrations/markdown-pages.mjs';
 
+const site = 'https://harpeek.dev';
 const title = 'Harpeek';
 const description = 'A fast, local CLI for HAR files: analyze, compare and scan browser network captures.';
 
@@ -48,6 +49,7 @@ const sidebar = [
 // A static site: no adapter, no on-demand rendering, no analytics or
 // third-party scripts. Cloudflare serves dist/ (see wrangler.jsonc).
 export default defineConfig({
+	site,
 	integrations: [
 		starlight({
 			title,
@@ -63,6 +65,7 @@ export default defineConfig({
 			sidebar,
 		}),
 		markdownPages({
+			site,
 			sidebar,
 			title,
 			description,

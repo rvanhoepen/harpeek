@@ -50,5 +50,10 @@ order). Each HTML page links its Markdown version from `<head>`.
 
 ## Deploying
 
-`npm run build` writes `dist/`; `npx wrangler deploy` uploads it as the
-`harpeek-docs` Worker's static assets (`wrangler.jsonc`).
+The site is https://harpeek.dev. `npm run build` writes `dist/`;
+`npx wrangler deploy` uploads it as the `harpeek-docs` Worker's static
+assets on the harpeek.dev custom domain (`wrangler.jsonc`). CI deploys
+every push to `main` that passes the checks, using the repository secrets
+`CLOUDFLARE_API_TOKEN` (an "Edit Cloudflare Workers" token) and
+`CLOUDFLARE_ACCOUNT_ID`. To deploy by hand: `npx wrangler login`, then
+`npm run build && npx wrangler deploy`.

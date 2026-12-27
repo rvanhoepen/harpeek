@@ -1022,10 +1022,11 @@ A documentation site built with [Astro](https://astro.build) and its
 repository so docs change in the same commit as the behavior they describe.
 
 Status: the site, its content, the examples, generated snippets, the docs
-workflow and the Cloudflare config are in. Not yet: deploying (needs the
-Cloudflare account, an API token in repository secrets, and the domain,
-which also sets Astro's `site` for the sitemap), and shrinking the README
-to an overview with links.
+workflow and the deploy are in. The site is https://harpeek.dev (Astro's
+`site`, a Workers custom domain; the workers.dev and preview URLs are off),
+and CI deploys each push to `main` that passes the checks, with the
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Not
+yet: shrinking the README to an overview with links.
 
 As built:
 - Astro 7 with Starlight 0.43, Node 26 (`docs/.nvmrc`),
@@ -1057,7 +1058,8 @@ As built:
 - `.github/workflows/docs.yml` runs on `docs/**`, `src/**` and the Blood
   package files: build harpeek, `npm ci`, `snippets:check`,
   `screens:check` (installs tmux if the runner lacks it), `astro check`,
-  `astro build` (link validation) and `wrangler deploy --dry-run`.
+  `astro build` (link validation), `wrangler deploy --dry-run`, and on
+  `main` the real deploy.
 - The landing page's features are `FeatureTabs.astro`: four cards that
   work as ARIA tabs (click, arrow keys, Home/End) and swap the screenshot
   below them (Issues, compare Overview, Exposure, Requests); a small

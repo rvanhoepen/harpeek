@@ -125,7 +125,7 @@ function pageMarkdown(html) {
 }
 
 /**
- * @param {{ sidebar: any[], title: string, description: string, details?: string }} options
+ * @param {{ site: string, sidebar: any[], title: string, description: string, details?: string }} options
  */
 export default function markdownPages(options) {
 	return {
@@ -143,21 +143,23 @@ export default function markdownPages(options) {
 					writeFileSync(join(root, markdownPath(slug).slice(1)), markdown);
 				}
 
+				// llms.txt is often fetched on its own, so its links are absolute.
+				const url = (path) => new URL(path, options.site).href;
 				const index = [
 					`# ${options.title}`,
 					'',
 					`> ${options.description}`,
 					'',
 					...(options.details ? [options.details, ''] : []),
-					`- [Overview](${markdownPath('')}): what Harpeek does, in short`,
-					`- [Everything in one file](/llms-full.txt): every page below, in this order`,
+					`- [Overview](${url(markdownPath(''))}): what Harpeek does, in short`,
+					`- [Everything in one file](${url('/llms-full.txt')}): every page below, in this order`,
 					'',
 					...sidebarGroups(options.sidebar).flatMap((group) => [
 						`## ${group.label}`,
 						'',
 						...group.pages.map((p) => {
 							const description = pages.get(p.slug)?.match(/^> (.*)$/m)?.[1];
-							return `- [${p.label}](${markdownPath(p.slug)})${description ? `: ${description}` : ''}`;
+							return `- [${p.label}](${url(markdownPath(p.slug))})${description ? `: ${description}` : ''}`;
 						}),
 						'',
 					]),
