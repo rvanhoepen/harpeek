@@ -119,3 +119,26 @@ test "shows only the length of what a person chose" {
 
     assert key.preview == "AKIA…ZZ (20 chars)"
 }
+
+test "names the field a value was found in" {
+    let r = leaky()
+    let .Some(email) = exposure(r, .Email, .ResponseBody) else {
+        assert false
+        return
+    }
+    let .Some(key) = exposure(r, .AwsKey, .ResponseBody) else {
+        assert false
+        return
+    }
+
+    assert email.name == "email"
+    assert key.name == "aws"
+
+    // In free text there is no field.
+    let .Some(token) = exposure(r, .GitHubToken, .ResponseBody) else {
+        assert false
+        return
+    }
+
+    assert token.name.is_empty()
+}

@@ -1,0 +1,263 @@
+namespace harpeek.inspect
+
+// The Exposure view: what `harpeek scan` found (scan.ScanReport), worst
+// first. The selected exposure's meaning, advice and requests show in a
+// panel below the list; ←/→ pick a request and Enter opens it in the
+// Requests view. Values are never shown: names and masked previews only.
+
+priv const EXP_SEVERITY: u16 = 11
+priv const EXP_FOUND: u16 = 21
+priv const EXP_WHERE: u16 = 18
+priv const EXP_VALUES: u16 = 7
+priv const EXP_REQUESTS: u16 = 10
+// Requests listed in the panel at once, at most.
+priv const EXP_EVIDENCE_ROWS: u64 = 3
+// Exposure rows kept visible above the panel, at least.
+priv const EXP_MIN_ROWS: u64 = 3
+
+priv fn severity_tone(s: harpeek.scan.Severity) -> Tone {
+    match s {
+        .Credential => .Danger,
+        .Session => .Warn,
+        .Personal => .Warn,
+        .Low => .Quiet,
+    }
+}
+
+priv fn severity_meaning(s: harpeek.scan.Severity) -> str {
+    match s {
+        .Credential => "Lets someone act as the user or the service until it is revoked.",
+        .Session => "Identifies a logged-in session, which may still be valid.",
+        .Personal => "Personal data about someone.",
+        .Low => "Unlikely to matter alone.",
+    }
+}
+
+priv fn exposure_advice(k: harpeek.scan.ExposureKind) -> str {
+    match k {
+        .Cookie | .SetCookie => "Log out before sharing, or remove the cookie headers.",
+        .Email | .IpAddress => "Remove or replace it if the recipient should not see it.",
+        .AwsKey | .GitHubToken | .StripeKey | .SlackToken | .GoogleApiKey | .PrivateKey => "Revoke the key: once the file is shared, removing it is too late.",
+        _ => "Remove it from the file, or revoke it, before sharing.",
+    }
+}
+
+/// "1 value, seen 3 times · Example: eyJh…x9 (812 chars)".
+priv fn exposure_facts(e: harpeek.scan.Exposure) -> str {
+    let values = if e.distinct_values == 1 { "1 value" } else { "${e.distinct_values} values" }
+    let times = if e.occurrences == 1 { "seen once" } else { "seen ${e.occurrences} times" }
+
+    "$values, $times · Example: ${e.preview}"
+}
+
+priv fn exposure_texts(e: harpeek.scan.Exposure) -> Vec<str> {
+    ["${severity_meaning(e.severity)} ${exposure_advice(e.kind)}", exposure_facts(e)]
+}
+
+priv fn exposure_title(e: harpeek.scan.Exposure) -> str {
+    let place = "${e.kind.label()} in ${e.location.label()}"
+
+    if e.name.is_empty() { "${e.severity.label()} · $place" } else { "${e.severity.label()} · $place · ${e.name}" }
+}
+
+@derive(Copy)
+priv struct ExposureLayout {
+    list: u64,
+    panel: u64,
+    evidence: u64,
+}
+
+/// Sized for the tallest exposure, so the list keeps its height while the
+/// selection moves (as in Issues).
+priv fn exposure_layout(s: State, cols: u16, screen_rows: u16) -> ExposureLayout {
+    let content = content_rows(screen_rows)
+    let width = if cols.to_u64() > PANEL_INSET * 2 { cols.to_u64() - PANEL_INSET * 2 } else { 1 }
+    let text: u64 = 0
+    let evidence: u64 = 1
+
+    for e in s.scan.exposures {
+        let rows: u64 = 0
+
+        for t in exposure_texts(e) {
+            rows += wrapped_rows(t, width)
+        }
+
+        text = std.num.max(text, rows)
+        evidence = std.num.max(evidence, std.num.min(e.entries.len(), EXP_EVIDENCE_ROWS))
+    }
+
+    // The verdict, the column titles and the gap above the panel.
+    let room = if content > EXP_MIN_ROWS + 3 { content - EXP_MIN_ROWS - 3 } else { 0 }
+
+    if PANEL_CHROME_ROWS + text + evidence > room {
+        evidence = 1
+    }
+
+    let panel = std.num.min(PANEL_CHROME_ROWS + text + evidence, std.num.max(room, PANEL_CHROME_ROWS + 1))
+    let list = if content > panel + 3 { content - panel - 3 } else { 1 }
+
+    ExposureLayout { list, panel, evidence }
+}
+
+priv fn exposure_rows(s: State) -> u64 {
+    exposure_layout(s, s.screen_cols, s.screen_rows).list
+}
+
+priv fn exposure_line(e: harpeek.scan.Exposure) -> Line {
+    let n = e.entries.len()
+
+    Line {
+        spans: [
+            Span { text: e.severity.label(), tone: severity_tone(e.severity), width: EXP_SEVERITY },
+            Span { text: e.kind.label(), width: EXP_FOUND },
+            Span { text: e.location.label(), tone: .Quiet, width: EXP_WHERE },
+            Span { text: if e.name.is_empty() { "-" } else { e.name.clone() }, untrusted: true, fill: true },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left("${e.distinct_values}", EXP_VALUES.to_u64()), width: EXP_VALUES },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left(if n == 1 { "1 request" } else { "$n requests" }, EXP_REQUESTS.to_u64()), tone: .Quiet, width: EXP_REQUESTS },
+        ],
+    }
+}
+
+priv fn exposures_header() -> Line {
+    Line {
+        spans: [
+            Span { text: "Severity", tone: .Quiet, width: EXP_SEVERITY },
+            Span { text: "Found", tone: .Quiet, width: EXP_FOUND },
+            Span { text: "Where", tone: .Quiet, width: EXP_WHERE },
+            Span { text: "Name", tone: .Quiet, fill: true },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left("Values", EXP_VALUES.to_u64()), tone: .Quiet, width: EXP_VALUES },
+            Span { text: " ", width: 1 },
+            Span { text: harpeek.fmt.pad_left("Requests", EXP_REQUESTS.to_u64()), tone: .Quiet, width: EXP_REQUESTS },
+        ],
+    }
+}
+
+/// The request index (into report.requests) of a one-based entry number,
+/// when the report has it.
+priv fn entry_index(s: State, entry: u64) -> Option<u64> {
+    if entry >= 1 && entry <= s.report.requests.len() { .Some(entry - 1) } else { .None }
+}
+
+priv fn exposure_panel(s: State, e: harpeek.scan.Exposure, layout: ExposureLayout, mut v: tui.View<Msg>) {
+    let n = e.entries.len()
+    let chosen = std.num.min(s.exposure_pick, if n > 0 { n - 1 } else { 0 })
+    let title = if n > 1 { "${exposure_title(e)} · request ${chosen + 1} of $n" } else { exposure_title(e) }
+    let width = if v.width().to_u64() > PANEL_INSET * 2 { v.width().to_u64() - PANEL_INSET * 2 } else { 1 }
+
+    tui.kit.panel(mut v, "exposure", title, .{ width: .Fill, height: .fixed(layout.panel.to_u16()) }) { mut v =>
+        for t in exposure_texts(e) {
+            v.text(t, width: .Fill, height: .fixed(wrapped_rows(t, width).to_u16()), wrap: true)
+        }
+
+        let first = evidence_window(chosen, n, layout.evidence)
+
+        for k in first..std.num.min(first + layout.evidence, n) {
+            if entry_index(s, e.entries[k]) is .Some(index) {
+                draw_line(evidence_line(s.report.requests[index], k == chosen, s.hosts), mut v)
+            }
+        }
+    }
+}
+
+/// The scan's one-line answer, above the list.
+priv fn exposure_verdict(s: State) -> Line {
+    let tone: Tone = if s.scan.exposed() { .Danger } else if s.scan.count(.Low) > 0 { .Warn } else { .Good }
+
+    toned(s.scan.verdict(), tone)
+}
+
+priv fn exposure_view(s: State, mut v: tui.View<Msg>) {
+    let n = s.scan.exposures.len()
+
+    if n == 0 {
+        draw_line(exposure_verdict(s), mut v)
+        v.text("Harpeek checks URLs, headers, cookies, text bodies and WebSocket messages.")
+        return
+    }
+
+    let layout = exposure_layout(s, v.width(), v.height())
+    let rows = layout.list
+    let st = s.exposures_table
+
+    st.clamp(n, rows)
+
+    let (first, end) = st.visible_bounds(n, rows)
+    let selected_bg = v.theme().selected
+
+    v.col(width: .Fill, height: .Fill) { mut v =>
+        draw_line(exposure_verdict(s), mut v)
+        draw_line(exposures_header(), mut v)
+
+        for i in first..end {
+            let line = exposure_line(s.scan.exposures[i])
+            let background = if i == st.selected { selected_bg } else { tui.Color {} }
+
+            v.indexed(i) { mut v =>
+                v.row_keyed("exposure", width: .Fill, height: .fixed(1), background: background) { mut v =>
+                    draw_spans(line, mut v)
+                }
+                v.on_click(.SelectExposure { index: i })
+            }
+        }
+    }
+
+    exposure_panel(s, s.scan.exposures[st.selected], layout, mut v)
+}
+
+/// ↑/↓ pick an exposure; ←/→ (h/l) one of its requests; Enter opens that
+/// request in Requests with the pane showing.
+priv fn exposure_key(mut s: State, ev: terminal.Event) -> tui.Action {
+    let n = s.scan.exposures.len()
+
+    if n == 0 {
+        return .None
+    }
+
+    let entries = s.scan.exposures[s.exposures_table.selected].entries.clone()
+    let count = entries.len()
+
+    if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
+        if count == 0 {
+            return .None
+        }
+
+        let .Some(index) = entry_index(s, entries[std.num.min(s.exposure_pick, count - 1)]) else {
+            return .None
+        }
+
+        open_in_requests(mut s, index)
+        return .Redraw
+    }
+
+    let right = tui.matches_chord(tui.chord(terminal.KEY_RIGHT, 0), ev) || tui.matches_chord(tui.chord('l', 0), ev)
+    let left = tui.matches_chord(tui.chord(terminal.KEY_LEFT, 0), ev) || tui.matches_chord(tui.chord('h', 0), ev)
+
+    if right || left {
+        let current = std.num.min(s.exposure_pick, if count > 0 { count - 1 } else { 0 })
+        let next = if right {
+            if current + 1 < count { current + 1 } else { current }
+        } else if current > 0 {
+            current - 1
+        } else {
+            0
+        }
+
+        s.exposure_pick = next
+        return if next != current { .Redraw } else { .None }
+    }
+
+    let before = s.exposures_table.selected
+
+    if s.exposures_table.handle_key(ev, n, exposure_rows(s)) {
+        if s.exposures_table.selected != before {
+            s.exposure_pick = 0
+        }
+
+        .Redraw
+    } else {
+        .None
+    }
+}

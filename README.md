@@ -225,16 +225,21 @@ Opens a full-screen inspector in the terminal:
   finding's confidence, explanation, potential impact and recommendation
   and lists its requests; ←/→
   pick one and Enter opens it in Requests.
+- **Exposure:** what the capture would leak if shared, as `harpeek scan`
+  reports it: the verdict, then each exposure by severity with where it
+  sits and its field name. The panel says what it means and what to do,
+  and lists its requests; ←/→ pick one and Enter opens it in Requests.
+  Values are never shown.
 
 | Key | Action |
 | --- | --- |
-| Tab / Shift+Tab, 1-4 | Switch views |
+| Tab / Shift+Tab, 1-5 | Switch views |
 | ↑/↓, j/k, Home/End, g/G | Move the selection |
-| ←/→, h/l | In Issues, pick a request of the selected finding |
+| ←/→, h/l | In Issues and Exposure, pick a request of the selected row |
 | / | Filter Requests and Waterfall (or Endpoints and Resources in the compare): words like `js`, `post`, `4xx`, `404`, `failed`, `-png`; Enter keeps it, Esc clears it |
 | e | In the compare, save it as Markdown or JSON, or copy the Markdown to the clipboard (Tab switches): edit the suggested `harpeek-compare-<date>-<time>` name (the extension is added), ↑/↓ includes hosts (off each time), Enter saves (never over an existing file), Esc cancels |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
-| Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
+| Enter | Show or hide the details pane; in Waterfall, Issues and Exposure, open the request in Requests |
 | s / S | Sort Requests and Waterfall: file order, slowest, most transferred, largest, highest status; S reverses |
 | H | Show or hide hosts on screen ("hosts shown" in the header); off at every start |
 | ? | Show the keys for the current view (any key closes it) |

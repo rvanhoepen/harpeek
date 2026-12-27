@@ -7,10 +7,11 @@ pub enum Tab {
     Requests,
     Waterfall,
     Issues,
+    Exposure,
 }
 
 pub fn tabs() -> Vec<Tab> {
-    [.Overview, .Requests, .Waterfall, .Issues]
+    [.Overview, .Requests, .Waterfall, .Issues, .Exposure]
 }
 
 pub fn Tab.label(tab: Tab) -> str {
@@ -19,6 +20,7 @@ pub fn Tab.label(tab: Tab) -> str {
         .Requests => "Requests",
         .Waterfall => "Waterfall",
         .Issues => "Issues",
+        .Exposure => "Exposure",
     }
 }
 
@@ -28,6 +30,7 @@ pub fn Tab.index(tab: Tab) -> u64 {
         .Requests => 1,
         .Waterfall => 2,
         .Issues => 3,
+        .Exposure => 4,
     }
 }
 
@@ -39,6 +42,8 @@ pub enum Msg {
     Select { index: u64 },
     /// Select a finding by its index in State.findings.
     SelectFinding { index: u64 },
+    /// Select an exposure by its index in State.scan.exposures.
+    SelectExposure { index: u64 },
 }
 
 pub struct State {
@@ -75,6 +80,12 @@ pub struct State {
     pub sort: RequestSort = RequestSort {},
     /// Paths show their host (`H`); off at every start.
     pub hosts: bool = false,
+    /// What the capture would leak if shared, for the Exposure view (main
+    /// scans the same text the report came from).
+    pub scan: harpeek.scan.ScanReport = harpeek.scan.ScanReport {},
+    /// Selection in the Exposure view, and the request picked in it (←/→).
+    pub exposures_table: tui.kit.TableState = tui.kit.TableState {},
+    pub exposure_pick: u64 = 0,
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
@@ -112,10 +123,18 @@ pub fn update(mut s: State, msg: Msg) -> tui.Action {
             s.findings_table.select(index, s.findings.len(), finding_rows(s))
             .Redraw
         },
+        .SelectExposure { index } => {
+            if index != s.exposures_table.selected {
+                s.exposure_pick = 0
+            }
+
+            s.exposures_table.select(index, s.scan.exposures.len(), exposure_rows(s))
+            .Redraw
+        },
     }
 }
 
-/// Global keys: Tab / Shift+Tab cycle views, 1-4 jump, q / Esc quit.
+/// Global keys: Tab / Shift+Tab cycle views, 1-5 jump, q / Esc quit.
 /// Other keys go to the active view. When the details pane covers the list
 /// (narrow terminals), q / Esc close it first.
 pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
@@ -200,6 +219,7 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
         .Requests => requests_key(mut s, ev),
         .Waterfall => waterfall_key(mut s, ev),
         .Issues => issues_key(mut s, ev),
+        .Exposure => exposure_key(mut s, ev),
         _ => .None,
     }
 }

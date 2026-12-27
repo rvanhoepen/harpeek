@@ -252,12 +252,14 @@ priv fn scan_field(mut c: Collector, name: str, value: str, location: Location, 
         return
     }
 
-    scan_free_text(mut c, v, true, location, number)
+    scan_free_text(mut c, v, true, location, number, name)
 }
 
-priv fn scan_free_text(mut c: Collector, text: str, emails: bool, location: Location, number: u64) {
+/// Values found by format; `name` is the field they sit in, if any, so
+/// the report says where to look without showing them.
+priv fn scan_free_text(mut c: Collector, text: str, emails: bool, location: Location, number: u64, name: str = "") {
     for f in find_formats(text, emails) {
-        c.add(f.severity, f.kind, location, "", f.value, number)
+        c.add(f.severity, f.kind, location, name, f.value, number)
     }
 }
 
@@ -289,7 +291,7 @@ priv fn scan_headers(mut c: Collector, headers: Vec<std.json.Value>, location: L
                 c.add(rule.severity, .SecretHeader, location, name, value.trim(), number)
             }
         } else {
-            scan_free_text(mut c, value, true, location, number)
+            scan_free_text(mut c, value, true, location, number, name)
         }
     }
 }

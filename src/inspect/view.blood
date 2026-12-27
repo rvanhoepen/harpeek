@@ -24,6 +24,7 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
                 .Requests => requests_view(s, mut v),
                 .Waterfall => waterfall_view(s, mut v),
                 .Issues => issues_view(s, mut v),
+                .Exposure => exposure_view(s, mut v),
             }
         }
 
@@ -101,9 +102,9 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
         return hints
     }
 
-    hints.push(tui.kit.KeyHint { key: "1-4", label: "jump" })
+    hints.push(tui.kit.KeyHint { key: "1-5", label: "jump" })
 
-    if tab == .Issues {
+    if tab == .Issues || tab == .Exposure {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "finding" })
         hints.push(tui.kit.KeyHint { key: "←→", label: "request" })
         hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })

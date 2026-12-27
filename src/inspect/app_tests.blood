@@ -44,8 +44,9 @@ test "draws the header, tabs and key hints" {
     assert app.row(1).contains("Requests")
     assert app.row(1).contains("Waterfall")
     assert app.row(1).contains("Issues")
+    assert app.row(1).contains("Exposure")
     assert app.contains("Tab/Shift+Tab views")
-    assert app.contains("1-4 jump")
+    assert app.contains("1-5 jump")
     assert app.contains("q quit")
     assert !app.contains("PgUp/PgDn")
 }
@@ -87,9 +88,11 @@ test "cycles views with Tab and Shift+Tab" {
     on_key(mut s, key(terminal.KEY_TAB, 0))
     assert s.tab == .Issues
     on_key(mut s, key(terminal.KEY_TAB, 0))
+    assert s.tab == .Exposure
+    on_key(mut s, key(terminal.KEY_TAB, 0))
     assert s.tab == .Overview
     on_key(mut s, key(terminal.KEY_TAB, terminal.MOD_SHIFT))
-    assert s.tab == .Issues
+    assert s.tab == .Exposure
 }
 
 test "jumps to views with number keys" {
@@ -100,7 +103,9 @@ test "jumps to views with number keys" {
     assert on_key(mut s, key('3', 0)) == .None
     on_key(mut s, key('1', 0))
     assert s.tab == .Overview
-    assert on_key(mut s, key('5', 0)) == .None
+    assert on_key(mut s, key('5', 0)) == .Redraw
+    assert s.tab == .Exposure
+    assert on_key(mut s, key('6', 0)) == .None
 }
 
 test "quits with q and Escape" {

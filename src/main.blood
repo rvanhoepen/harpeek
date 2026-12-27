@@ -83,7 +83,7 @@ pub fn run(args: Vec<str>) -> Outcome needs {
                 }
             },
             .Inspect { path, options } => {
-                return .Inspect { state: inspect.State.new(load(path, options)?, path) }
+                return .Inspect { state: inspectable(path, options)? }
             },
             .CompareInteractive { before, after, ignore_origin } => {
                 let state = inspect.CompareState.new(matching(load(before, .{})?, ignore_origin), matching(load(after, .{})?, ignore_origin), before, after)
@@ -170,7 +170,7 @@ priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
         match choice {
             .Inspect { path } => {
                 current = path.clone()
-                return .Inspect { state: inspect.State.new(load(path, .{})?, path) }
+                return .Inspect { state: inspectable(path, .{})? }
             },
             .Compare { before, after } => {
                 current = before.clone()
@@ -296,6 +296,23 @@ priv fn load(path: str, options: analysis.Options) -> analysis.Report needs {
     std.json.Bad,
 } {
     analysis.Report.from_capture(har.parse(read_capture(path)?)?, options)
+}
+
+/// The inspector's state: the report and, for the Exposure view, a scan
+/// of the same text.
+priv fn inspectable(path: str, options: analysis.Options) -> inspect.State needs {
+    std.sys.Fs,
+    std.sys.Stdio,
+} fails {
+    std.sys.IoError,
+    std.Malformed,
+    std.json.Bad,
+} {
+    let source = read_capture(path)?
+    let state = inspect.State.new(analysis.Report.from_capture(har.parse(source)?, options), path)
+
+    state.scan = scan.scan_text(source)?
+    state
 }
 
 /// A capture's text; `-` reads stdin.

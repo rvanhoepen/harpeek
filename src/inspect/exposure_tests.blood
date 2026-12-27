@@ -1,0 +1,113 @@
+namespace harpeek.inspect
+
+/// The inspector over the scan fixture, as main builds it.
+priv fn exposed() -> State {
+    let source = harpeek.scan.leaky_har()
+    let capture = harpeek.har.parse(source) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }
+    let s = State.new(harpeek.analysis.Report.from_capture(capture, .{}), "leaky.har")
+
+    s.scan = harpeek.scan.scan_text(source) ?? harpeek.scan.ScanReport {}
+    s
+}
+
+priv fn screen_of(app: tui.TestApp<Msg>, rows: u64) -> str {
+    let out = ""
+
+    for r in 0..rows {
+        out.push(app.row(r))
+        out.push("\n")
+    }
+
+    out
+}
+
+test "lists exposures worst first with the verdict" {
+    let s = exposed()
+
+    assert hit(mut s, '5') == .Redraw
+    assert s.tab == .Exposure
+
+    let app = frame(s, 120, 34)
+
+    assert app.contains("Not safe to share as it is:")
+    assert app.contains("Severity")
+    assert app.contains("Authorization header")
+    assert app.contains("request header")
+    assert app.contains("sessionid")
+    assert app.contains("↑↓ finding")
+}
+
+test "never shows a planted value" {
+    let s = exposed()
+
+    hit(mut s, '5')
+
+    for i in 0..s.scan.exposures.len() {
+        s.exposures_table.selected = i
+
+        let text = screen_of(frame(s, 160, 40), 40)
+
+        for secret in harpeek.scan.secrets() {
+            assert !text.contains(secret)
+        }
+    }
+}
+
+test "explains the selected exposure in the panel" {
+    let s = exposed()
+
+    hit(mut s, '5')
+
+    let app = frame(s, 120, 34)
+
+    assert app.contains("Credential · Authorization header in request header · Authorization")
+    assert app.contains("Lets someone act as the user or the service until it is revoked.")
+    assert app.contains("Example: (86 chars)")
+    assert app.contains("#1")
+}
+
+test "opens an exposure's request in Requests" {
+    let s = exposed()
+
+    hit(mut s, '5')
+
+    // The password in the login form, request #2.
+    let target = [i for i in 0..s.scan.exposures.len() if s.scan.exposures[i].kind == .SecretField && s.scan.exposures[i].location == .RequestBody][0]
+
+    for _ in 0..target {
+        hit(mut s, terminal.KEY_DOWN)
+    }
+
+    assert s.exposures_table.selected == target
+    assert hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.tab == .Requests
+    assert selected_request(s) is .Some(1)
+}
+
+test "picks among an exposure's requests with left and right" {
+    let s = exposed()
+
+    s.scan.exposures[0].entries = [1, 4]
+    hit(mut s, '5')
+    assert hit(mut s, terminal.KEY_RIGHT) == .Redraw
+    assert s.exposure_pick == 1
+    assert frame(s, 120, 34).contains("request 2 of 2")
+    assert hit(mut s, terminal.KEY_RIGHT) == .None
+    hit(mut s, terminal.KEY_DOWN)
+    assert s.exposure_pick == 0
+}
+
+test "says when nothing was found" {
+    let s = troubled()
+
+    hit(mut s, '5')
+
+    let app = frame(s, 120, 30)
+
+    assert app.contains("Nothing found in the places Harpeek checks.")
+    assert hit(mut s, terminal.KEY_ENTER) == .None
+}
+
+test "lists the Exposure keys in help" {
+    assert [r.key.clone() for r in inspect_help(.Exposure)[1].rows].contains("←→  h l")
+}

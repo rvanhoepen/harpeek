@@ -517,6 +517,18 @@ low-risk values only, green when nothing was found), the Severity column
 when anything worse than Low was found, so scripts can gate an upload.
 Tests plant secrets and assert none appears in any format.
 
+The inspector's Exposure view (`inspect/exposure.blood`, tab 5) shows the
+same scan: `main.inspectable` reads the file once, builds the report and
+scans the same text into `State.scan`. The verdict line, then a list
+(Severity in its tone, Found, Where, Name, Values, Requests), then a panel
+sized for the tallest exposure: "Severity · Kind in location · name", what
+the severity means and what to do (revoke keys; log out for cookies;
+remove personal data), "N values, seen M times · Example: preview", and the
+exposure's requests (←/→ pick, Enter opens it in Requests, as in Issues).
+`ScanReport.verdict` lives in `scan` so `inspect` does not call `render`.
+Values found by format inside a named field (JSON key, parameter,
+header) carry that field's name; values in free text have none.
+
 **Hosts**
 
 `inspect/hosts.blood`. `RequestInfo.host` keeps "host[:port]" (lowercased,
@@ -751,7 +763,8 @@ Mark items done here when they land.
   option
 - Reading a capture from stdin with `-`
 - `harpeek scan`: what a capture would leak if shared (see "Scan" in
-  section 4), exit code 3
+  section 4), exit code 3; colored with `--color`
+- The inspector's Exposure view (tab 5) over the same scan
 - Copying the compare's Markdown to the clipboard (OSC 52) from the export
   dialog
 - Request counts and latency statistics
@@ -792,10 +805,10 @@ changes what `analyze` and `compare` print.
 Layout for `harpeek inspect <file.har>`:
 
 ```text
-⣏⠤⣹ harpeek                                                   capture.har
- Overview   Requests   Waterfall   Issues
+⠻⠟⠯⠓⠉ harpeek                                                 capture.har
+ Overview   Requests   Waterfall   Issues   Exposure
  ...view content...
- Tab/Shift+Tab views  1-4 jump  ...view keys...  q quit
+ Tab/Shift+Tab views  1-5 jump  ...view keys...  q quit
 ```
 
 Layout for `harpeek compare <before> <after> --interactive`:

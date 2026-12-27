@@ -60,7 +60,7 @@ priv fn inspect_help(tab: Tab) -> Vec<HelpSection> {
             title: "Everywhere",
             rows: [
                 help_row("Tab  Shift+Tab", "Next, previous view"),
-                help_row("1-4", "Jump to a view"),
+                help_row("1-5", "Jump to a view"),
                 help_row("H", "Show or hide hosts on screen"),
                 help_row("?", "Show or hide this help"),
                 help_row("q", "Quit"),
@@ -96,6 +96,13 @@ priv fn inspect_help(tab: Tab) -> Vec<HelpSection> {
             rows.push(help_row("←→  h l", "Pick one of its requests"))
             rows.push(help_row("Enter", "Open that request in Requests"))
             sections.push(HelpSection { title: "Issues", rows })
+        },
+        .Exposure => {
+            let rows = moving_rows("an exposure")
+
+            rows.push(help_row("←→  h l", "Pick one of its requests"))
+            rows.push(help_row("Enter", "Open that request in Requests"))
+            sections.push(HelpSection { title: "Exposure", rows })
         },
     }
 
