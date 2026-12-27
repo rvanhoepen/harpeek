@@ -2,6 +2,10 @@ namespace harpeek.cli
 
 test "parses help" {
     assert parse(["--help"]) is .Some(.Help)
+    assert parse(["--version"]) is .Some(.Version)
+    assert parse(["-V"]) is .Some(.Version)
+    assert parse(["--version", "analyze"]) is .None
+    assert parse(["analyze", "a.har", "--version"]) is .None
 }
 
 test "parses analyze with default options" {

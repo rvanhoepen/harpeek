@@ -5,6 +5,7 @@ pub const USAGE: str = "Usage:
   harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--include-hosts] [--ignore-origin]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
   harpeek scan <file.har> [--color | --format text|markdown|json]
+  harpeek --help | --version
 
 Options:
   --color                Color terminal output
@@ -36,6 +37,8 @@ pub enum Format {
 
 pub enum Command {
     Help,
+    /// `--version` or `-V`.
+    Version,
     Analyze { path: str, color: bool, options: harpeek.analysis.Options, format: Format, include_hosts: bool },
     /// Interactive full-screen view of one capture.
     Inspect { path: str, options: harpeek.analysis.Options },
@@ -98,6 +101,10 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
 
     if n == 1 && args[0] == "--help" {
         return .Some(.Help)
+    }
+
+    if n == 1 && (args[0] == "--version" || args[0] == "-V") {
+        return .Some(.Version)
     }
 
     if args[0] == "scan" {

@@ -61,6 +61,7 @@ pub fn run(args: Vec<str>) -> Outcome needs {
 
         let output = match command {
             .Help => cli.USAGE,
+            .Version => "harpeek $VERSION\n",
             .Scan { .. } => "",
             .Analyze { path, color, options, format, include_hosts } => {
                 let report = load(path, options)?

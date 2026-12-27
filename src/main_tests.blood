@@ -98,6 +98,17 @@ test "prints help" {
     }
 }
 
+test "prints the version" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        assert exit_code(run(["--version"])) == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "harpeek $VERSION\n"
+        assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+    }
+}
+
 test "rejects invalid usage" {
     provide {
         std.sys.MemFs,

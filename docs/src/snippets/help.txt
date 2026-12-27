@@ -4,6 +4,7 @@ Usage:
   harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--include-hosts] [--ignore-origin]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
   harpeek scan <file.har> [--color | --format text|markdown|json]
+  harpeek --help | --version
 
 Options:
   --color                Color terminal output
