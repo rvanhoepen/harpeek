@@ -459,7 +459,9 @@ and in the footer ("s sort: slowest"). While typing a filter, `s` is text.
 no scheme or credentials; `analysis.host_of`). It is hidden by default:
 `H` (in every view of the inspector and the compare, not while typing a
 filter) shows it until pressed again, and every session starts hidden.
-While shown, the header says "hosts shown" (warning tone), paths read
+The footer offers "H show hosts" (the first hint dropped when space runs
+out) or, while shown, "H hide hosts" (never dropped, so the way to hide
+them stays in view). While shown, the header says "hosts shown" (warning tone), paths read
 "host/path" in Requests, details, Waterfall, Issues evidence, and the
 compare's Endpoints, Resources and Waterfall, and the filter matches the
 host too (toggling refilters). An endpoint matched across several hosts

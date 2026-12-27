@@ -332,7 +332,7 @@ pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
             }
         }
 
-        tui.kit.key_hints(mut v, "keys", fit_hints(compare_hints(s, v.width(), v.height()), v.width(), ["page", "jump", "views", "help"]))
+        tui.kit.key_hints(mut v, "keys", fit_hints(compare_hints(s, v.width(), v.height()), v.width(), ["show hosts", "page", "jump", "views", "help"]))
 
         if s.export.open {
             draw_export(s, mut v)
@@ -389,5 +389,6 @@ priv fn compare_hints(s: CompareState, cols: u16, rows: u16) -> Vec<tui.kit.KeyH
     hints.push(tui.kit.KeyHint { key: "e", label: "export" })
     hints.push(tui.kit.KeyHint { key: "?", label: "help" })
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })
+    add_hosts_hint(mut hints, s.hosts)
     hints
 }

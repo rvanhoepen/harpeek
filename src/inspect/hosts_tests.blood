@@ -137,3 +137,22 @@ test "types H into the filter and the export name" {
     assert c.export.name == "H"
     assert !c.hosts
 }
+
+test "offers H in the footer, and always the way back" {
+    let s = troubled()
+
+    assert frame(s, 160, 30).contains("H show hosts")
+
+    // Narrow: showing is the first hint to go.
+    assert !frame(s, 60, 30).contains("show hosts")
+
+    hit(mut s, 'H')
+    assert frame(s, 160, 30).contains("H hide hosts")
+    assert frame(s, 60, 30).contains("H hide hosts")
+
+    let c = rich()
+
+    assert compare_frame(c, 160, 32).contains("H show hosts")
+    compare_hit(mut c, 'H')
+    assert compare_frame(c, 60, 32).contains("H hide hosts")
+}

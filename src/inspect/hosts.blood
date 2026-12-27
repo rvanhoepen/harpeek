@@ -44,3 +44,27 @@ priv fn endpoint_label(d: harpeek.analysis.EndpointDiff, hosts: bool = false) ->
 
     if d.origin_number > 0 { "${d.path} (origin ${d.origin_number})" } else { d.path.clone() }
 }
+
+/// "H show hosts" or "H hide hosts", before the help hint. Footers drop
+/// "show hosts" first when space runs out, but never "hide hosts": with
+/// hosts on screen, the way to hide them stays in view.
+priv fn add_hosts_hint(mut hints: Vec<tui.kit.KeyHint>, hosts: bool) {
+    let hint = tui.kit.KeyHint { key: "H", label: if hosts { "hide hosts" } else { "show hosts" } }
+    let out: Vec<tui.kit.KeyHint> = []
+    let added = false
+
+    for h in hints {
+        if h.key == "?" && !added {
+            out.push(hint.clone())
+            added = true
+        }
+
+        out.push(h.clone())
+    }
+
+    if !added {
+        out.push(hint.clone())
+    }
+
+    hints = out
+}
