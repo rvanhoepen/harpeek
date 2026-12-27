@@ -14,9 +14,14 @@ priv const RES_LARGEST: u64 = 10
 
 /// Endpoint indices with a decoded size, largest on either side first.
 priv fn largest_endpoints(endpoints: Vec<harpeek.analysis.EndpointDiff>) -> Vec<u64> {
+    largest_endpoints_of(endpoints, all_positions(endpoints.len()))
+}
+
+/// The largest of the endpoints at `among`.
+priv fn largest_endpoints_of(endpoints: Vec<harpeek.analysis.EndpointDiff>, among: Vec<u64>) -> Vec<u64> {
     let picked: Vec<u64> = []
 
-    for i in 0..endpoints.len() {
+    for i in among {
         if biggest(endpoints[i]) > 0 {
             picked.push(i)
         }
@@ -87,9 +92,11 @@ priv fn resource_lines(s: CompareState) -> Vec<Line> {
             ],
         },
     ]
-    let total = harpeek.analysis.TypeDiff { kind: "Total" }
+    let total = harpeek.analysis.TypeDiff { kind: if s.filter.text.is_empty() { "Total" } else { "Shown" } }
 
-    for t in s.types {
+    for k in shown_types(s) {
+        let t = s.types[k]
+
         lines.push(type_line(t.kind, t, .Text))
         total.before_count += t.before_count
         total.after_count += t.after_count
@@ -99,13 +106,15 @@ priv fn resource_lines(s: CompareState) -> Vec<Line> {
         total.after_decoded += t.after_decoded
     }
 
-    lines.push(type_line("Total", total, .Heading))
+    lines.push(type_line(total.kind, total, .Heading))
     lines.push(toned("Transferred counts known sizes only.", .Quiet))
     lines.push(blank())
     lines.push(toned("Largest resources (decoded size)", .Heading))
 
-    if s.largest.is_empty() {
-        lines.push(toned("No decoded sizes recorded.", .Quiet))
+    let largest = shown_largest(s)
+
+    if largest.is_empty() {
+        lines.push(toned(if s.filter.text.is_empty() { "No decoded sizes recorded." } else { "No resources match the filter." }, .Quiet))
         return lines
     }
 
@@ -120,7 +129,7 @@ priv fn resource_lines(s: CompareState) -> Vec<Line> {
         ],
     })
 
-    for i in s.largest {
+    for i in largest {
         let d = s.endpoints[i]
         let change = match (d.before.largest_decoded, d.after.largest_decoded) {
             (.Some(b), .Some(a)) => bytes_change(b, a),
@@ -146,14 +155,14 @@ priv fn resource_lines(s: CompareState) -> Vec<Line> {
 
 priv fn resources_max_scroll(s: CompareState, screen_rows: u16) -> u64 {
     let n = resource_lines(s).len()
-    let window = compare_content_rows(screen_rows)
+    let window = compare_content_rows(compare_body_rows(s, screen_rows))
 
     if n > window { n - window } else { 0 }
 }
 
 priv fn resources_view(s: CompareState, mut v: tui.View<Msg>) {
     let lines = resource_lines(s)
-    let window = compare_content_rows(v.height())
+    let window = compare_content_rows(compare_body_rows(s, v.height()))
     let first = std.num.min(s.resources_scroll, resources_max_scroll(s, v.height()))
     let end = std.num.min(first + window, lines.len())
 
@@ -171,7 +180,7 @@ priv fn resources_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
         return .None
     }
 
-    if scroll_by_key(ev, s.resources_scroll, max, compare_content_rows(s.screen_rows)) is .Some(next) {
+    if scroll_by_key(ev, s.resources_scroll, max, compare_content_rows(compare_body_rows(s, s.screen_rows))) is .Some(next) {
         let changed = next != std.num.min(s.resources_scroll, max)
 
         s.resources_scroll = next

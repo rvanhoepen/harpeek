@@ -193,7 +193,7 @@ priv fn is_capture_text(field: Field) -> bool {
 /// shows, PgUp/PgDn scroll it and the other list keys still move the
 /// selection, which the pane follows.
 priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
-    let n = s.report.requests.len()
+    let n = shown_requests(s).len()
 
     if n == 0 {
         return .None
@@ -221,7 +221,7 @@ priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
         }
     }
 
-    if s.requests.handle_key(ev, n, list_rows(s.screen_rows, !visible)) {
+    if s.requests.handle_key(ev, n, list_rows(body_rows(s, s.screen_rows), !visible)) {
         .Redraw
     } else {
         .None
@@ -230,9 +230,12 @@ priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
 
 /// Scrolls the pane by a page less one line, so a line stays in view.
 priv fn scroll_detail(mut s: State, down: bool) -> tui.Action {
-    let r = s.report.requests[s.requests.selected]
+    let .Some(index) = selected_request(s) else {
+        return .None
+    }
+    let r = s.report.requests[index]
     let count = detail_lines(r, s.report.options, pane_inner_width(s.screen_cols)).len()
-    let rows = pane_body_rows(content_rows(s.screen_rows))
+    let rows = pane_body_rows(content_rows(body_rows(s, s.screen_rows)))
     let top = max_scroll(count, rows)
     let current = std.num.min(s.detail_scroll, top)
     let step = if rows > 1 { rows - 1 } else { 1 }
@@ -261,9 +264,14 @@ priv fn requests_view(s: State, mut v: tui.View<Msg>) {
         return
     }
 
+    let .Some(index) = selected_request(s) else {
+        v.text("No requests match the filter. Esc clears it.")
+        return
+    }
+
     let screen_cols = v.width()
-    let screen_rows = v.height()
-    let selected = requests[std.num.min(s.requests.selected, requests.len() - 1)]
+    let screen_rows = body_rows(s, v.height())
+    let selected = requests[index]
     let height = content_rows(screen_rows)
 
     if !pane_visible(s, screen_cols) {
@@ -287,7 +295,8 @@ priv fn requests_view(s: State, mut v: tui.View<Msg>) {
 /// hidden, so nothing else shows the selected request).
 priv fn list_and_summary(s: State, width: u16, screen_rows: u16, summary: bool, mut v: tui.View<Msg>) {
     let requests = s.report.requests
-    let n = requests.len()
+    let shown = shown_requests(s)
+    let n = shown.len()
     let rows = list_rows(screen_rows, summary)
     let st = s.requests
 
@@ -308,7 +317,7 @@ priv fn list_and_summary(s: State, width: u16, screen_rows: u16, summary: bool, 
         }
 
         for i in first..end {
-            let r = requests[i]
+            let r = requests[shown[i]]
             let selected = i == st.selected
             let background = if selected {
                 selected_bg
@@ -340,7 +349,7 @@ priv fn list_and_summary(s: State, width: u16, screen_rows: u16, summary: bool, 
     let hint = if is_split(v.width()) { "Enter to show details" } else { "Enter for details" }
 
     v.row(width: .Fill, height: .fixed(1), gap: 2) { mut v =>
-        v.text(summary_text(requests[st.selected]), width: .Fill)
+        v.text(summary_text(requests[shown[st.selected]]), width: .Fill)
         v.text(hint, foreground: quiet.foreground, attributes: quiet.attributes)
     }
 }

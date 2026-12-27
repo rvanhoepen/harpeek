@@ -60,6 +60,8 @@ pub struct CompareState {
     pub waterfall_scroll: u64 = 0,
     pub finding_diffs: Vec<harpeek.analysis.FindingDiff> = [],
     pub issues_table: tui.kit.TableState = tui.kit.TableState {},
+    /// Narrows Endpoints and Resources.
+    pub filter: Filter = Filter {},
     pub screen_rows: u16 = 24,
     pub screen_cols: u16 = 80,
     pub ascii_glyphs: bool = false,
@@ -100,7 +102,7 @@ pub fn compare_observe(mut s: CompareState, cols: u16, rows: u16) {
 pub fn compare_update(mut s: CompareState, msg: Msg) -> tui.Action {
     match msg {
         .Select { index } => {
-            s.endpoints_table.select(index, s.endpoints.len(), endpoint_rows(s.screen_rows))
+            s.endpoints_table.select(index, shown_endpoints(s).len(), endpoint_rows(compare_body_rows(s, s.screen_rows)))
             .Redraw
         },
         .SelectFinding { index } => {
@@ -117,6 +119,31 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
     if ev is .Resize { cols, rows, .. } {
         s.screen_cols = std.num.min(cols, 65535).to_u16()
         s.screen_rows = std.num.min(rows, 65535).to_u16()
+        return .Redraw
+    }
+
+    let filters = compare_filters(s.tab)
+
+    if filters && s.filter.editing {
+        let (used, changed) = filter_edit_key(mut s.filter, ev)
+
+        if changed {
+            compare_refilter(mut s)
+        }
+
+        if used {
+            return .Redraw
+        }
+    }
+
+    if filters && !s.filter.editing && pressed(ev, '/', 0) {
+        s.filter.editing = true
+        return .Redraw
+    }
+
+    if filters && !s.filter.text.is_empty() && pressed(ev, terminal.KEY_ESCAPE, 0) {
+        s.filter.text = ""
+        compare_refilter(mut s)
         return .Redraw
     }
 
@@ -144,7 +171,7 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
 
     match s.tab {
         .Overview => overview_scroll_key(mut s, ev),
-        .Endpoints => list_key(mut s.endpoints_table, ev, s.endpoints.len(), endpoint_rows(s.screen_rows)),
+        .Endpoints => list_key(mut s.endpoints_table, ev, shown_endpoints(s).len(), endpoint_rows(compare_body_rows(s, s.screen_rows))),
         .Resources => resources_key(mut s, ev),
         .Waterfall => compare_waterfall_key(mut s, ev),
         .Issues => list_key(mut s.issues_table, ev, s.finding_diffs.len(), diff_rows(s, s.screen_cols, s.screen_rows)),
@@ -161,6 +188,7 @@ priv fn compare_show(mut s: CompareState, tab: CompareTab) -> tui.Action {
     }
 
     s.tab = tab
+    s.filter.editing = false
     .Redraw
 }
 
@@ -227,7 +255,19 @@ pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
             }
         }
 
-        tui.kit.key_hints(mut v, "keys", compare_hints(s, v.width(), v.height()))
+        if compare_body_rows(s, v.height()) < v.height() {
+            let line = if s.tab == .Endpoints {
+                filter_line(s.filter, shown_endpoints(s).len(), s.endpoints.len(), "endpoints")
+            } else {
+                filter_line(s.filter, shown_types(s).len(), s.types.len(), "types")
+            }
+
+            v.row(width: .Fill, height: .fixed(1), padding: .x(1)) { mut v =>
+                draw_spans(line, mut v)
+            }
+        }
+
+        tui.kit.key_hints(mut v, "keys", fit_hints(compare_hints(s, v.width(), v.height()), v.width(), ["page", "jump", "views"]))
     }
 }
 
@@ -263,6 +303,10 @@ priv fn compare_hints(s: CompareState, cols: u16, rows: u16) -> Vec<tui.kit.KeyH
     } else if scrolls {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "scroll" })
         hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
+    }
+
+    if compare_filters(s.tab) {
+        hints.push(tui.kit.KeyHint { key: "/", label: "filter" })
     }
 
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })

@@ -1,0 +1,347 @@
+namespace harpeek.inspect
+
+// Filters for list views. `/` starts editing; typed text narrows the list
+// as it changes; Enter keeps it, Esc while editing cancels, and Esc on a
+// kept filter clears it. A query is space-separated words, all of which
+// must match: "4xx", "5xx" (any digit), "failed" and a three-digit status
+// match the status; "-word" excludes; any other word matches the method,
+// redacted path, type, Chrome type or origin, ignoring case. Only text the
+// screen can show is matched, never a URL.
+
+pub struct Filter {
+    pub text: str = "",
+    /// The filter bar has the keyboard.
+    pub editing: bool = false,
+}
+
+priv fn filter_shown(f: Filter) -> bool {
+    f.editing || !f.text.is_empty()
+}
+
+/// Rows the filter bar takes above the footer.
+priv fn filter_bar_rows(f: Filter) -> u16 {
+    if filter_shown(f) { 1 } else { 0 }
+}
+
+priv fn lowered(text: str) -> str {
+    let bytes: [u8] = text
+    let out = ""
+
+    for b in bytes {
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte((b + 32) & 127)
+        } else if b < 128 {
+            out.push_byte(b & 127)
+        } else {
+            // Non-ASCII bytes stay as they are, a whole sequence at a time.
+            out.push_byte('?')
+        }
+    }
+
+    out
+}
+
+/// The query's words, lowercased.
+priv fn query_words(text: str) -> Vec<str> {
+    [w.clone() for w in wrap_words(lowered(text), 1) if !w.is_empty()]
+}
+
+priv fn contains_text(haystack: str, needle: str) -> bool {
+    let h: [u8] = haystack
+    let n: [u8] = needle
+
+    if n.len() == 0 {
+        return true
+    }
+
+    if n.len() > h.len() {
+        return false
+    }
+
+    for i in 0..h.len() - n.len() + 1 {
+        let same = for k in 0..n.len() {
+            if h[i + k] != n[k] {
+                break false
+            }
+        } else {
+            true
+        }
+
+        if same {
+            return true
+        }
+    }
+
+    false
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn request_failed(r: harpeek.analysis.RequestInfo) -> bool {
+    r.status == 0 || r.status >= 400 || !r.detail.error.is_empty()
+}
+
+/// Whether one word (already lowercased, without "-") matches a request.
+priv fn word_matches_request(word: str, r: harpeek.analysis.RequestInfo) -> bool {
+    let b: [u8] = word
+
+    if b.len() == 3 && is_digit(b[0]) && b[1] == 'x' && b[2] == 'x' {
+        return r.status / 100 == (b[0] - '0').to_u64()
+    }
+
+    if b.len() == 3 && is_digit(b[0]) && is_digit(b[1]) && is_digit(b[2]) {
+        return "${r.status}" == word
+    }
+
+    if word == "failed" {
+        return request_failed(r)
+    }
+
+    let fields = [
+        r.method.clone(),
+        r.path.clone(),
+        r.kind.clone(),
+        r.detail.resource_type.clone(),
+        origin_short(r.origin),
+        origin_name(r.origin),
+        status_text(r.status),
+    ]
+
+    for f in fields {
+        if contains_text(lowered(f), word) {
+            return true
+        }
+    }
+
+    false
+}
+
+/// Every word matches; "-word" must not.
+priv fn all_words(words: Vec<str>, matches: str -> bool) -> bool {
+    for w in words {
+        let b: [u8] = w
+
+        if b.len() > 1 && b[0] == '-' {
+            if matches(w[1..w.len()].clone()) {
+                return false
+            }
+        } else if !matches(w) {
+            return false
+        }
+    }
+
+    true
+}
+
+priv fn request_matches(text: str, r: harpeek.analysis.RequestInfo) -> bool {
+    all_words(query_words(text)) { w => word_matches_request(w, r) }
+}
+
+/// An endpoint matches on method, path, type, "new" (no before requests)
+/// and "gone" (no after requests).
+priv fn endpoint_matches(text: str, d: harpeek.analysis.EndpointDiff) -> bool {
+    all_words(query_words(text)) { w =>
+        if w == "new" {
+            d.before.count() == 0
+        } else if w == "gone" {
+            d.after.count() == 0
+        } else {
+            contains_text(lowered(d.method), w) || contains_text(lowered(endpoint_label(d)), w) || contains_text(lowered(d.kind), w)
+        }
+    }
+}
+
+/// A resource type row matches on its name.
+priv fn type_matches(text: str, kind: str) -> bool {
+    all_words(query_words(text)) { w => contains_text(lowered(kind), w) }
+}
+
+/// Positions shown by a filter over `n` items.
+priv fn all_positions(n: u64) -> Vec<u64> {
+    [i for i in 0..n]
+}
+
+/// Keys while the filter bar has the keyboard: printable ASCII adds to the
+/// text, Backspace removes, Enter keeps the filter, Esc cancels it. Other
+/// keys (arrows, paging) pass through, so the list can still move.
+/// Returns whether the key was used and whether the text changed.
+priv fn filter_edit_key(mut f: Filter, ev: terminal.Event) -> (bool, bool) {
+    if pressed(ev, terminal.KEY_ESCAPE, 0) {
+        let changed = !f.text.is_empty()
+
+        f.text = ""
+        f.editing = false
+        return (true, changed)
+    }
+
+    if pressed(ev, terminal.KEY_ENTER, 0) {
+        f.editing = false
+        return (true, false)
+    }
+
+    if pressed(ev, terminal.KEY_BACKSPACE, 0) {
+        let n = f.text.len()
+
+        if n == 0 {
+            return (true, false)
+        }
+
+        // The text is ASCII only, so dropping one byte drops one character.
+        f.text = f.text[0..n - 1].clone()
+        return (true, true)
+    }
+
+    if ev is .Key { code, mods, .. } {
+        let shift_only = mods == 0 || mods == terminal.MOD_SHIFT
+
+        if shift_only && code >= 32 && code < 127 {
+            f.text.push_byte(code.to_u8() & 127)
+            return (true, true)
+        }
+    }
+
+    (false, false)
+}
+
+/// The bar: the query being typed, or the kept filter with its count.
+priv fn filter_line(f: Filter, shown: u64, total: u64, noun: str) -> Line {
+    if f.editing {
+        return Line {
+            spans: [
+                Span { text: "/", tone: .Heading, width: 2 },
+                Span { text: "${f.text}▏", fill: true },
+                Span { text: "$shown of $total $noun", tone: .Quiet, width: (char_count("$shown of $total $noun") + 2).to_u16() },
+                Span { text: "Enter keep  Esc cancel", tone: .Quiet },
+            ],
+        }
+    }
+
+    Line {
+        spans: [
+            Span { text: "Filter: ", tone: .Quiet, width: 8 },
+            Span { text: f.text.clone(), tone: .Heading, fill: true },
+            Span { text: "$shown of $total $noun", tone: .Quiet, width: (char_count("$shown of $total $noun") + 2).to_u16() },
+            Span { text: "/ edit  Esc clear", tone: .Quiet },
+        ],
+    }
+}
+
+/// Key hints that fit `width` cells, dropping the ones listed in
+/// `droppable` (by label, least important first) until they do.
+priv fn fit_hints(hints: Vec<tui.kit.KeyHint>, width: u16, droppable: Vec<str>) -> Vec<tui.kit.KeyHint> {
+    let out = hints.clone()
+
+    for label in droppable {
+        if hints_width(out) <= width.to_u64() {
+            break
+        }
+
+        out = [h.clone() for h in out if h.label != label]
+    }
+
+    out
+}
+
+/// Cells tui.kit.key_hints takes: a leading space, "key label" pairs and
+/// two spaces between them.
+priv fn hints_width(hints: Vec<tui.kit.KeyHint>) -> u64 {
+    let total: u64 = 1
+
+    for i in 0..hints.len() {
+        total += char_count(hints[i].key) + 1 + char_count(hints[i].label)
+
+        if i > 0 {
+            total += 2
+        }
+    }
+
+    total
+}
+
+// The inspector's request filter ---------------------------------------------
+
+/// Indices into report.requests the filter lets through, in file order.
+priv fn shown_requests(s: State) -> Vec<u64> {
+    let n = s.report.requests.len()
+
+    if s.filter.text.is_empty() {
+        return all_positions(n)
+    }
+
+    [i for i in 0..n if request_matches(s.filter.text, s.report.requests[i])]
+}
+
+/// The selected request's index into report.requests, if any is shown.
+priv fn selected_request(s: State) -> Option<u64> {
+    let shown = shown_requests(s)
+
+    if shown.is_empty() {
+        return .None
+    }
+
+    .Some(shown[std.num.min(s.requests.selected, shown.len() - 1)])
+}
+
+/// The screen height the Requests and Waterfall layouts get: less the
+/// filter bar when it shows.
+priv fn body_rows(s: State, screen_rows: u16) -> u16 {
+    let bar = if s.tab == .Requests || s.tab == .Waterfall { filter_bar_rows(s.filter) } else { 0 }
+
+    if screen_rows > bar { screen_rows - bar } else { screen_rows }
+}
+
+/// After the filter changes, keep request `keep` selected when it is still
+/// shown; otherwise select the first row.
+priv fn refilter(mut s: State, keep: Option<u64>) {
+    let shown = shown_requests(s)
+    let position = if keep is .Some(index) { position_of(shown, index) ?? 0 } else { 0 }
+
+    s.requests.select(position, shown.len(), list_rows(body_rows(s, s.screen_rows), !pane_visible(s, s.screen_cols)))
+}
+
+// The compare's filter ---------------------------------------------------------
+
+priv fn compare_filters(tab: CompareTab) -> bool {
+    tab == .Endpoints || tab == .Resources
+}
+
+priv fn compare_body_rows(s: CompareState, screen_rows: u16) -> u16 {
+    let bar = if compare_filters(s.tab) { filter_bar_rows(s.filter) } else { 0 }
+
+    if screen_rows > bar { screen_rows - bar } else { screen_rows }
+}
+
+/// Indices into s.endpoints the filter lets through.
+priv fn shown_endpoints(s: CompareState) -> Vec<u64> {
+    if s.filter.text.is_empty() {
+        return all_positions(s.endpoints.len())
+    }
+
+    [i for i in 0..s.endpoints.len() if endpoint_matches(s.filter.text, s.endpoints[i])]
+}
+
+/// Indices into s.types the filter lets through.
+priv fn shown_types(s: CompareState) -> Vec<u64> {
+    if s.filter.text.is_empty() {
+        return all_positions(s.types.len())
+    }
+
+    [i for i in 0..s.types.len() if type_matches(s.filter.text, s.types[i].kind)]
+}
+
+/// The largest resources among the endpoints the filter lets through.
+priv fn shown_largest(s: CompareState) -> Vec<u64> {
+    if s.filter.text.is_empty() {
+        return s.largest.clone()
+    }
+
+    largest_endpoints_of(s.endpoints, shown_endpoints(s))
+}
+
+/// The filter changed: back to the top of both views.
+priv fn compare_refilter(mut s: CompareState) {
+    s.endpoints_table.select(0, shown_endpoints(s).len(), endpoint_rows(compare_body_rows(s, s.screen_rows)))
+    s.resources_scroll = 0
+}

@@ -28,7 +28,17 @@ pub fn draw(s: State, mut v: tui.View<Msg>) {
 
         let cols = v.width()
 
-        tui.kit.key_hints(mut v, "keys", key_hints(s.tab, is_split(cols), pane_visible(s, cols)))
+        if body_rows(s, v.height()) < v.height() {
+            let line = filter_line(s.filter, shown_requests(s).len(), s.report.requests.len(), "requests")
+
+            v.row(width: .Fill, height: .fixed(1), padding: .x(1)) { mut v =>
+                draw_spans(line, mut v)
+            }
+        }
+
+        let hints = key_hints(s.tab, is_split(cols), pane_visible(s, cols))
+
+        tui.kit.key_hints(mut v, "keys", fit_hints(hints, cols, ["page", "jump", "views"]))
     }
 }
 
@@ -103,6 +113,10 @@ priv fn key_hints(tab: Tab, split: bool, pane: bool) -> Vec<tui.kit.KeyHint> {
         hints.push(tui.kit.KeyHint { key: "↑↓", label: "select" })
         hints.push(tui.kit.KeyHint { key: "PgUp/Dn", label: "page" })
         hints.push(tui.kit.KeyHint { key: "Enter", label: "details" })
+    }
+
+    if tab == .Requests || tab == .Waterfall {
+        hints.push(tui.kit.KeyHint { key: "/", label: "filter" })
     }
 
     hints.push(tui.kit.KeyHint { key: "q", label: "quit" })

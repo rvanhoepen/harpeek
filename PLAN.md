@@ -425,6 +425,31 @@ Views:
   entry numbers. The panel is sized for the tallest one; entry numbers
   belong to their own capture.
 
+**Filter**
+
+`inspect/filter.blood`. `/` opens a one-line bar above the footer in
+Requests and Waterfall (one filter, shared with their selection) and in
+the compare's Endpoints and Resources (one filter for both):
+- The list narrows as you type. Enter keeps the filter, Esc while typing
+  cancels it, and Esc on a kept filter clears it before Esc quits. While
+  typing, printable keys (q and digits included) go to the text,
+  Backspace deletes, arrows and paging still move the list, and changing
+  views stops typing. The bar shows "N of M requests" (or endpoints,
+  types).
+- A query is space-separated words that must all match, ignoring case.
+  `2xx`-`5xx`, a three-digit status and `failed` (no response, a network
+  error, or 4xx/5xx) match the status; `-word` excludes; other words match
+  the method, redacted path, type, Chrome type, origin or status text.
+  Endpoints match method, path and type, plus `new` and `gone`; resource
+  types match their name, and the largest resources are recomputed among
+  the matching endpoints, with "Shown" totals. Only text the screen can
+  show is matched; the hidden URL never is.
+- The selection is a position in the filtered list. A filter change keeps
+  the selected request when it still matches, else selects the first row.
+  Opening a request the filter hides (Issues Enter) clears the filter.
+- Footer hints that do not fit the width are dropped in order: paging,
+  jump, views.
+
 **Launcher**
 
 `harpeek` with no arguments lists the regular `*.har` files (any case)
@@ -470,6 +495,7 @@ Mark items done here when they land.
 - Inspector step 6: the launcher (see "Launcher" in section 4)
 - Inspector step 7: the compare Endpoints, Resources, Waterfall and Issues
   views (see "Interactive compare" in section 4)
+- Inspector step 8: filters (see "Filter" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -616,9 +642,9 @@ Steps, each a separate commit:
 7. **Compare views.** *(done)* Endpoints, Resources (by type and largest),
    Waterfall (both timelines, one axis) and Issues (new, persisting and
    resolved findings); see "Interactive compare" in section 4.
-8. **Filter.** `/` opens a filter for list views (requests, endpoints,
-   resources) matching method, status, type and origin, plus URL once
-   URLs can be shown. Esc clears it.
+8. **Filter.** *(done)* `/` filters Requests and Waterfall in the
+   inspector, and Endpoints and Resources in the compare (see "Filter" in
+   section 4).
 9. **Export key.** `e` in compare is listed in the footer; until Markdown and
    JSON export exist it shows a notice saying so. The Markdown milestone
    wires it to a real export.

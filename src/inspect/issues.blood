@@ -395,5 +395,24 @@ priv fn open_in_requests(mut s: State, index: u64) {
         s.detail_open = true
     }
 
-    s.requests.select(index, s.report.requests.len(), list_rows(s.screen_rows, !pane_visible(s, s.screen_cols)))
+    // A request the filter hides clears the filter.
+    let position = position_of(shown_requests(s), index)
+
+    if position.is_none() {
+        s.filter.text = ""
+    }
+
+    let shown = shown_requests(s)
+
+    s.requests.select(position_of(shown, index) ?? 0, shown.len(), list_rows(body_rows(s, s.screen_rows), !pane_visible(s, s.screen_cols)))
+}
+
+priv fn position_of(shown: Vec<u64>, index: u64) -> Option<u64> {
+    for k in 0..shown.len() {
+        if shown[k] == index {
+            return .Some(k)
+        }
+    }
+
+    .None
 }

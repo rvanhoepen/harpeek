@@ -340,23 +340,30 @@ priv fn waterfall_view(s: State, mut v: tui.View<Msg>) {
         return
     }
 
+    let shown = shown_requests(s)
+
+    if shown.is_empty() {
+        v.text("No requests match the filter. Esc clears it.")
+        return
+    }
+
     let screen_cols = v.width()
-    let rows = list_rows(v.height(), true)
+    let rows = list_rows(body_rows(s, v.height()), true)
     let path = shows_path(screen_cols)
     let axis = axis_for(s.report, bar_cells(screen_cols))
     let marks = marker_cells(s.report.markers, axis)
     let st = s.requests
 
-    st.clamp(n, rows)
+    st.clamp(shown.len(), rows)
 
-    let (first, end) = st.visible_bounds(n, rows)
+    let (first, end) = st.visible_bounds(shown.len(), rows)
     let selected_bg = v.theme().selected
 
     v.col(width: .Fill, height: .Fill) { mut v =>
         draw_line(axis_line(axis, path), mut v)
 
         for i in first..end {
-            let line = waterfall_line(requests[i], axis, marks, path)
+            let line = waterfall_line(requests[shown[i]], axis, marks, path)
             let background = if i == st.selected { selected_bg } else { tui.Color {} }
 
             v.indexed(i) { mut v =>
@@ -374,18 +381,21 @@ priv fn waterfall_view(s: State, mut v: tui.View<Msg>) {
 /// List keys move the shared selection; Enter opens it in Requests with
 /// the details pane showing.
 priv fn waterfall_key(mut s: State, ev: terminal.Event) -> tui.Action {
-    let n = s.report.requests.len()
+    let n = shown_requests(s).len()
 
     if n == 0 {
         return .None
     }
 
     if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
-        open_in_requests(mut s, s.requests.selected)
+        if selected_request(s) is .Some(index) {
+            open_in_requests(mut s, index)
+        }
+
         return .Redraw
     }
 
-    if s.requests.handle_key(ev, n, list_rows(s.screen_rows, true)) {
+    if s.requests.handle_key(ev, n, list_rows(body_rows(s, s.screen_rows), true)) {
         .Redraw
     } else {
         .None

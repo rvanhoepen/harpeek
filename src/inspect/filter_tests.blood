@@ -1,0 +1,250 @@
+namespace harpeek.inspect
+
+priv fn type_text(mut s: State, text: str) {
+    let bytes: [u8] = text
+
+    for b in bytes {
+        hit(mut s, b.to_u32())
+    }
+}
+
+priv fn compare_type(mut s: CompareState, text: str) {
+    let bytes: [u8] = text
+
+    for b in bytes {
+        compare_hit(mut s, b.to_u32())
+    }
+}
+
+priv fn filtered(text: str) -> State {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, '/')
+    type_text(mut s, text)
+    hit(mut s, terminal.KEY_ENTER)
+    s
+}
+
+priv fn shown_numbers(s: State) -> Vec<u64> {
+    [i + 1 for i in shown_requests(s)]
+}
+
+test "matches status classes, statuses, failures and words" {
+    assert shown_numbers(filtered("5xx")) == [1]
+    assert shown_numbers(filtered("304")) == [3]
+    assert shown_numbers(filtered("failed")) == [1, 5]
+    assert shown_numbers(filtered("POST")) == [5]
+    assert shown_numbers(filtered("app.js")) == [2, 3]
+    assert shown_numbers(filtered("images")) == [4]
+    assert shown_numbers(filtered("get -app")) == [1, 4]
+    assert shown_numbers(filtered("GET 2xx")) == [2, 4]
+    assert shown_numbers(filtered("none")) == [5]
+}
+
+test "never matches the hidden URL" {
+    assert shown_requests(filtered("secret")).is_empty()
+    assert shown_requests(filtered("token")).is_empty()
+    assert shown_requests(filtered("https")).is_empty()
+}
+
+test "narrows the list while typing and keeps it with Enter" {
+    let s = troubled()
+
+    s.tab = .Requests
+    assert hit(mut s, '/') == .Redraw
+    assert s.filter.editing
+    type_text(mut s, "app")
+
+    let typing = frame(s, 80, 24)
+
+    assert typing.contains("/ app")
+    assert typing.contains("2 of 5 requests")
+    assert typing.contains("Enter keep  Esc cancel")
+    assert !typing.contains("/hero.png")
+
+    hit(mut s, terminal.KEY_ENTER)
+    assert !s.filter.editing
+
+    let kept = frame(s, 80, 24)
+
+    assert kept.contains("Filter: app")
+    assert kept.contains("/ edit  Esc clear")
+    assert kept.contains("#2    GET     /app.js")
+}
+
+test "types q and digits into the filter instead of acting on them" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, '/')
+    assert hit(mut s, 'q') == .Redraw
+    assert hit(mut s, '3') == .Redraw
+    assert s.filter.text == "q3"
+    assert s.tab == .Requests
+    assert hit(mut s, terminal.KEY_BACKSPACE) == .Redraw
+    assert s.filter.text == "q"
+}
+
+test "cancels while typing and clears a kept filter with Esc" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, '/')
+    type_text(mut s, "post")
+    assert hit(mut s, terminal.KEY_ESCAPE) == .Redraw
+    assert s.filter.text.is_empty()
+    assert !s.filter.editing
+
+    let kept = filtered("post")
+
+    assert hit(mut kept, terminal.KEY_ESCAPE) == .Redraw
+    assert kept.filter.text.is_empty()
+    assert hit(mut kept, terminal.KEY_ESCAPE) == .Quit
+}
+
+test "keeps the selected request when it still matches" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, 'j')
+    hit(mut s, 'j')
+    assert selected_request(s) == .Some(2)
+
+    hit(mut s, '/')
+    type_text(mut s, "app")
+    // #3 is the second of the two app.js requests.
+    assert selected_request(s) == .Some(2)
+    assert s.requests.selected == 1
+
+    hit(mut s, terminal.KEY_ESCAPE)
+    assert selected_request(s) == .Some(2)
+}
+
+test "says when nothing matches" {
+    let s = filtered("zzz")
+
+    assert frame(s, 80, 24).contains("No requests match the filter. Esc clears it.")
+    assert hit(mut s, 'j') == .None
+    s.tab = .Waterfall
+    assert frame(s, 80, 24).contains("No requests match the filter.")
+}
+
+test "filters the waterfall with the same filter" {
+    let s = filtered("app")
+
+    s.tab = .Waterfall
+
+    let app = frame(s, 80, 24)
+
+    assert app.contains("Filter: app")
+    assert app.contains("/app.js")
+    assert !app.contains("/hero.png")
+
+    // Enter opens the selected filtered request in Requests.
+    hit(mut s, 'j')
+    hit(mut s, terminal.KEY_ENTER)
+    assert s.tab == .Requests
+    assert selected_request(s) == .Some(2)
+}
+
+test "clears the filter when Issues opens a hidden request" {
+    let s = filtered("app")
+
+    s.tab = .Issues
+    // The first finding is the failures, starting at #1.
+    hit(mut s, terminal.KEY_ENTER)
+    assert s.tab == .Requests
+    assert s.filter.text.is_empty()
+    assert selected_request(s) == .Some(0)
+}
+
+test "only filters Requests and Waterfall" {
+    let s = troubled()
+
+    s.tab = .Overview
+    assert hit(mut s, '/') == .None
+    s.tab = .Issues
+    assert hit(mut s, '/') == .None
+}
+
+test "stops typing when the view changes" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, '/')
+    hit(mut s, terminal.KEY_TAB)
+    assert !s.filter.editing
+}
+
+test "lists the filter key and fits the hints to the width" {
+    let s = troubled()
+
+    s.tab = .Requests
+
+    let narrow = frame(s, 80, 24)
+
+    assert narrow.contains("/ filter")
+    assert narrow.contains("q quit")
+
+    let hints: Vec<tui.kit.KeyHint> = [
+        tui.kit.KeyHint { key: "Tab", label: "views" },
+        tui.kit.KeyHint { key: "PgUp/Dn", label: "page" },
+        tui.kit.KeyHint { key: "q", label: "quit" },
+    ]
+
+    assert hints_width(hints) == 1 + 9 + 2 + 12 + 2 + 6
+    assert fit_hints(hints, 40, ["page"]).len() == 3
+    assert [h.label.clone() for h in fit_hints(hints, 20, ["page"])] == ["views", "quit"]
+}
+
+test "filters compare endpoints" {
+    let s = rich()
+
+    s.tab = .Endpoints
+    compare_hit(mut s, '/')
+    compare_type(mut s, "img")
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("/ img")
+    assert app.contains("12 of 16 endpoints")
+    assert !app.contains("/app.js")
+
+    compare_hit(mut s, terminal.KEY_ESCAPE)
+    compare_hit(mut s, '/')
+    compare_type(mut s, "new")
+    compare_hit(mut s, terminal.KEY_ENTER)
+    assert [endpoint_label(s.endpoints[i]) for i in shown_endpoints(s)] == ["/inter.woff2"]
+    assert compare_frame(s, 100, 30).contains("Filter: new")
+    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Redraw
+    assert shown_endpoints(s).len() == 16
+    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Quit
+}
+
+test "filters compare resources by type and endpoint" {
+    let s = rich()
+
+    s.tab = .Resources
+    compare_hit(mut s, '/')
+    compare_type(mut s, "java")
+    compare_hit(mut s, terminal.KEY_ENTER)
+
+    let app = compare_frame(s, 100, 40)
+
+    assert app.contains("JavaScript   1 → 1")
+    assert !app.contains("Images     12 → 12")
+    assert app.contains("Shown        1 → 1")
+    assert app.contains("/app.js")
+    assert !app.contains("/img/0.png")
+    assert app.contains("Filter: java")
+    assert app.contains("1 of 5 types")
+}
+
+test "does not filter the other compare views" {
+    let s = rich()
+
+    assert compare_hit(mut s, '/') == .None
+    s.tab = .Issues
+    assert compare_hit(mut s, '/') == .None
+}

@@ -35,7 +35,7 @@ pub fn Tab.index(tab: Tab) -> u64 {
 @derive(Copy)
 pub enum Msg {
     Show { tab: Tab },
-    /// Select a request by its index in report.requests.
+    /// Select a row by its position in the list as shown (filtered).
     Select { index: u64 },
     /// Select a finding by its index in State.findings.
     SelectFinding { index: u64 },
@@ -67,6 +67,8 @@ pub struct State {
     pub screen_cols: u16 = 80,
     /// The terminal draws ASCII only, so the header uses ASCII_ICON.
     pub ascii_glyphs: bool = false,
+    /// Narrows Requests and Waterfall, which share it with the selection.
+    pub filter: Filter = Filter {},
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {
@@ -93,7 +95,7 @@ pub fn update(mut s: State, msg: Msg) -> tui.Action {
             .Redraw
         },
         .Select { index } => {
-            s.requests.select(index, s.report.requests.len(), list_rows(s.screen_rows, !pane_visible(s, s.screen_cols)))
+            s.requests.select(index, shown_requests(s).len(), list_rows(body_rows(s, s.screen_rows), !pane_visible(s, s.screen_cols)))
             .Redraw
         },
         .SelectFinding { index } => {
@@ -117,9 +119,37 @@ pub fn on_key(mut s: State, ev: terminal.Event) -> tui.Action {
         return .Redraw
     }
 
+    let filters = s.tab == .Requests || s.tab == .Waterfall
+
+    if filters && s.filter.editing {
+        let keep = selected_request(s)
+        let (used, changed) = filter_edit_key(mut s.filter, ev)
+
+        if changed {
+            refilter(mut s, keep)
+        }
+
+        if used {
+            return .Redraw
+        }
+    }
+
+    if filters && !s.filter.editing && tui.matches_chord(tui.chord('/', 0), ev) && !s.report.requests.is_empty() {
+        s.filter.editing = true
+        return .Redraw
+    }
+
     if tui.matches_chord(tui.chord('q', 0), ev) || tui.matches_chord(tui.chord(terminal.KEY_ESCAPE, 0), ev) {
         if s.tab == .Requests && !is_split(s.screen_cols) && s.detail_open {
             s.detail_open = false
+            return .Redraw
+        }
+
+        if filters && !s.filter.text.is_empty() && tui.matches_chord(tui.chord(terminal.KEY_ESCAPE, 0), ev) {
+            let keep = selected_request(s)
+
+            s.filter.text = ""
+            refilter(mut s, keep)
             return .Redraw
         }
 
@@ -156,6 +186,7 @@ priv fn show(mut s: State, tab: Tab) -> tui.Action {
     }
 
     s.tab = tab
+    s.filter.editing = false
     .Redraw
 }
 
