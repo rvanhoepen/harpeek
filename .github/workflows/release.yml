@@ -3,8 +3,9 @@ name: Release
 # release-please keeps a release pull request open on main, with the next
 # version and its changelog worked out from the Conventional Commit titles
 # (release-please-config.json). Merging it tags the version and creates the
-# GitHub release; the binaries job then builds the Linux binary and attaches
-# it with SHA256SUMS and a build provenance attestation.
+# GitHub release; the binaries jobs then build harpeek for Linux on x86-64
+# and macOS on Apple silicon, and publish attaches both with SHA256SUMS and
+# a build provenance attestation.
 #
 # Resources created with GITHUB_TOKEN don't trigger other workflows, so CI
 # and the PR title check don't run on the release pull request, and the
@@ -43,21 +44,28 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   binaries:
-    name: Linux x86-64 binary
+    name: ${{ matrix.asset }}
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # x86-64-v2 runs on any x86-64 CPU from about 2009 on (Blood's
+          # default, v3, needs AVX2), for about 15% of analyze's speed.
+          - os: ubuntu-24.04
+            asset: harpeek-linux-x86_64
+            cpu: x86-64-v2
+          # apple-m1 runs on every Mac with Apple silicon. Blood has no
+          # compiler for Intel Macs yet.
+          - os: macos-15
+            asset: harpeek-macos-arm64
+            cpu: apple-m1
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
     env:
-      TAG: ${{ needs.release-please.outputs.tag }}
+      BLOOD_CPU: ${{ matrix.cpu }}
       VERSION: ${{ needs.release-please.outputs.version }}
-      # Blood targets x86-64-v3 (AVX2) by default; v2 runs on any x86-64 CPU
-      # from about 2009 on, for about 15% of analyze's speed.
-      BLOOD_CPU: x86-64-v2
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,36 +81,61 @@ jobs:
 
       - name: Check the binary
         run: |
-          set -e
-          test "$(./harpeek --version)" = "harpeek $VERSION"
-          ./harpeek analyze docs/examples/before.har > /dev/null
-          ./harpeek compare docs/examples/before.har docs/examples/after.har --format json > /dev/null
-          status=0; ./harpeek scan docs/examples/leaky.har > /dev/null || status=$?
-          test "$status" = 3
-          # No AVX2 (ymm registers) and nothing newer than glibc 2.34, the
-          # floor the install docs promise.
-          if objdump -d harpeek | grep -q ymm; then echo "uses AVX2"; exit 1; fi
-          newest=$(objdump -T harpeek | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
-          echo "needs $newest"
-          test "$(printf '%s\n' "$newest" GLIBC_2.34 | sort -V | tail -1)" = GLIBC_2.34
+          if ! command -v tmux > /dev/null; then
+            if [ "$RUNNER_OS" = macOS ]; then brew install tmux; else sudo apt-get update && sudo apt-get install -y tmux; fi
+          fi
+          .github/scripts/check-binary.sh ./harpeek "$VERSION"
 
-      # Unversioned names, so releases/latest/download/<name> always
-      # points at the newest release; the version is in the release title
-      # and `harpeek --version`.
+      # Unversioned names, so releases/latest/download/<name> always points
+      # at the newest release; the version is in the release title and
+      # `harpeek --version`. No macOS metadata files in the archive.
       - name: Package
+        env:
+          ASSET: ${{ matrix.asset }}
+          COPYFILE_DISABLE: 1
         run: |
-          name="harpeek-linux-x86_64"
-          mkdir "$name"
-          cp harpeek LICENSE README.md "$name/"
-          tar -czf "$name.tar.gz" "$name"
-          sha256sum "$name.tar.gz" > SHA256SUMS
+          mkdir "$ASSET"
+          cp harpeek LICENSE README.md "$ASSET/"
+          if [ "$RUNNER_OS" = macOS ]; then
+            tar --no-mac-metadata -czf "$ASSET.tar.gz" "$ASSET"
+          else
+            tar -czf "$ASSET.tar.gz" "$ASSET"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}.tar.gz
+          retention-days: 7
+
+  publish:
+    name: attach to the release
+    needs: [release-please, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum harpeek-*.tar.gz > SHA256SUMS
           cat SHA256SUMS
 
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: harpeek-linux-x86_64.tar.gz
+          subject-path: dist/harpeek-*.tar.gz
 
-      - name: Attach to the release
+      - name: Attach
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" harpeek-linux-x86_64.tar.gz SHA256SUMS --clobber
+        run: gh release upload "$TAG" dist/harpeek-*.tar.gz dist/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"

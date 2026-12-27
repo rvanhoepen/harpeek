@@ -3,7 +3,7 @@ title: Getting started
 description: Download Harpeek or build it from source, and run it on a sample capture.
 ---
 
-import { Steps } from '@astrojs/starlight/components';
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Output from '../../../components/Output.astro';
 
 Harpeek is a single binary. It reads HAR files, the network exports from
@@ -18,29 +18,49 @@ lists what changed.
 ## Download
 
 Each [release](https://github.com/rvanhoepen/harpeek/releases) has a
-binary for Linux on x86-64, which needs glibc 2.34 or newer (Ubuntu
-22.04, Debian 12, Fedora 35, RHEL 9 or later). On other systems, build it
-from source as below.
+binary for Linux on x86-64 and for Macs with Apple silicon. On other
+systems, build it from source as below.
 
-<Steps>
+<Tabs syncKey="os">
+<TabItem label="Linux">
 
-1. Download the binary and its checksum, and check it:
+Needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 or
+later).
 
-   ```sh
-   curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/harpeek-linux-x86_64.tar.gz
-   curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/SHA256SUMS
-   sha256sum -c SHA256SUMS
-   ```
+```sh
+curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/harpeek-linux-x86_64.tar.gz
+curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/SHA256SUMS
+grep linux SHA256SUMS | sha256sum -c
+tar -xzf harpeek-linux-x86_64.tar.gz
+mkdir -p ~/.local/bin && install harpeek-linux-x86_64/harpeek ~/.local/bin/
+harpeek --version
+```
 
-2. Unpack it and put `harpeek` on your `PATH`:
+</TabItem>
+<TabItem label="macOS">
 
-   ```sh
-   tar -xzf harpeek-linux-x86_64.tar.gz
-   install harpeek-linux-x86_64/harpeek ~/.local/bin/
-   harpeek --version
-   ```
+For Macs with Apple silicon (M1 or later). There is no build for Intel
+Macs yet.
 
-</Steps>
+```sh
+curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/harpeek-macos-arm64.tar.gz
+curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/SHA256SUMS
+grep macos SHA256SUMS | shasum -a 256 -c
+tar -xzf harpeek-macos-arm64.tar.gz
+mkdir -p ~/.local/bin && install harpeek-macos-arm64/harpeek ~/.local/bin/
+harpeek --version
+```
+
+The binary is signed but not notarized by Apple. Downloaded with `curl` as
+above it runs as is. Downloaded with a browser, macOS blocks it the first
+time ("Apple could not verify…"): allow it once with
+`xattr -d com.apple.quarantine ~/.local/bin/harpeek`, or with **Open
+Anyway** in System Settings → Privacy & Security.
+
+</TabItem>
+</Tabs>
+
+If `harpeek` isn't found, add `~/.local/bin` to your `PATH`.
 
 GitHub Actions builds each release from the tagged source and signs a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations).
@@ -48,7 +68,7 @@ With the [GitHub CLI](https://cli.github.com), check that your download
 came from that build:
 
 ```sh
-gh attestation verify harpeek-linux-x86_64.tar.gz --repo rvanhoepen/harpeek
+gh attestation verify harpeek-*.tar.gz --repo rvanhoepen/harpeek
 ```
 
 ## Build from source

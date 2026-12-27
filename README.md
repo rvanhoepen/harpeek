@@ -65,19 +65,20 @@ ask. The inspector shows redacted paths (`/api/users/:id/orders`), and
 ## Install
 
 Each [release](https://github.com/rvanhoepen/harpeek/releases) has a
-binary for Linux on x86-64 (glibc 2.34 or newer), with a checksum and a
-build provenance attestation:
+binary for Linux on x86-64 (glibc 2.34 or newer) and for Macs with Apple
+silicon, with checksums and a build provenance attestation. On Linux:
 
 ```sh
 curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/harpeek-linux-x86_64.tar.gz
 curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/SHA256SUMS
-sha256sum -c SHA256SUMS
+grep linux SHA256SUMS | sha256sum -c
 tar -xzf harpeek-linux-x86_64.tar.gz
-install harpeek-linux-x86_64/harpeek ~/.local/bin/
+mkdir -p ~/.local/bin && install harpeek-linux-x86_64/harpeek ~/.local/bin/
 ```
 
-[Getting started](https://harpeek.dev/start/getting-started/) also shows
-how to verify the attestation. On other systems, build from source.
+[Getting started](https://harpeek.dev/start/getting-started/#download)
+has the macOS steps and how to verify the attestation. On other systems,
+build from source.
 Harpeek builds with the Blood compiler and Clang 16 or newer.
 The compiler version is pinned in `package.blood`; `blood` switches to it
 automatically and offers to download it if needed:

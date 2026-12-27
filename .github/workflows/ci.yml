@@ -40,8 +40,17 @@ jobs:
       - name: blood test
         run: blood test
 
+      # The same CPU level as the release binary, so the checks below test
+      # what ships.
       - name: blood build
+        env:
+          BLOOD_CPU: x86-64-v2
         run: blood build harpeek.main -o harpeek && ./harpeek --help
+
+      - name: Check the binary
+        run: |
+          command -v tmux > /dev/null || (sudo apt-get update && sudo apt-get install -y tmux)
+          .github/scripts/check-binary.sh ./harpeek
 
       # release-please bumps both; a hand edit to one would ship a binary
       # that reports the wrong version.
@@ -50,3 +59,46 @@ jobs:
           expected=$(sed -n 's/^ *version: "\([^"]*\)".*/\1/p' package.blood)
           test -n "$expected"
           test "$(./harpeek --version)" = "harpeek $expected"
+
+  # The release ships a binary for Macs with Apple silicon; this builds and
+  # tests it on every change, and keeps the binary for 14 days as an
+  # artifact for trying it on a Mac.
+  macos:
+    name: macOS arm64 check, test and build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: anomalyco/blood/.github/actions/setup-blood@v0.0.23
+
+      - name: blood pkg fetch
+        run: blood pkg fetch
+
+      - name: blood check
+        run: blood check
+
+      - name: blood test
+        run: blood test
+
+      - name: blood build
+        env:
+          BLOOD_CPU: apple-m1
+        run: blood build harpeek.main -o harpeek
+
+      - name: Check the binary
+        run: |
+          command -v tmux > /dev/null || brew install tmux
+          .github/scripts/check-binary.sh ./harpeek
+
+      - name: Package
+        run: |
+          mkdir harpeek-macos-arm64
+          cp harpeek LICENSE README.md harpeek-macos-arm64/
+          COPYFILE_DISABLE=1 tar --no-mac-metadata -czf harpeek-macos-arm64.tar.gz harpeek-macos-arm64
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: harpeek-macos-arm64
+          path: harpeek-macos-arm64.tar.gz
+          retention-days: 14

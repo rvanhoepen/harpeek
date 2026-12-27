@@ -74,6 +74,18 @@ const toMarkdown = unified()
 				};
 			});
 		}
+		// Starlight tabs: each panel in turn, under its tab's label.
+		for (const tabs of selectAll('starlight-tabs', tree)) {
+			const labels = selectAll('[role="tab"]', tabs).map((tab) => textOf(tab).trim());
+			const panels = selectAll('[role="tabpanel"]', tabs);
+			tabs.tagName = 'div';
+			tabs.properties = {};
+			tabs.children = panels.flatMap((panel, i) => [
+				{ type: 'element', tagName: 'p', properties: {}, children: [{ type: 'element', tagName: 'strong', properties: {}, children: [{ type: 'text', value: `${labels[i] ?? `Option ${i + 1}`}:` }] }] },
+				...panel.children,
+			]);
+		}
+
 		// Asides: a quoted note that starts with its kind and title.
 		for (const aside of selectAll('aside.starlight-aside', tree)) {
 			const kind = String(aside.properties.className.find((c) => String(c).startsWith('starlight-aside--'))).slice('starlight-aside--'.length);

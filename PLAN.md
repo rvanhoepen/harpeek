@@ -1188,13 +1188,25 @@ Rules:
   (`initial-version`). It updates the version in `package.blood` and
   `src/version.blood` through their `x-release-please-version` comments.
   Merging the pull request tags `vX.Y.Z` and creates the GitHub release;
-  the same workflow then builds `harpeek-linux-x86_64.tar.gz` (binary,
-  LICENSE, README) on ubuntu-24.04 with `BLOOD_CPU=x86-64-v2` (no AVX2,
-  about 15% slower `analyze` than v3), checks its version, a smoke run,
-  that it uses no AVX2 and needs nothing newer than glibc 2.34, and
-  attaches it with `SHA256SUMS` and a build provenance attestation.
-  Unversioned asset names keep `releases/latest/download/...` stable.
-  Other platforms only after testing their binaries.
+  the same workflow then builds, per platform, a tarball with the binary,
+  LICENSE and README, and a publish job attaches them with one
+  `SHA256SUMS` and a build provenance attestation. Unversioned asset
+  names keep `releases/latest/download/...` stable.
+  - `harpeek-linux-x86_64.tar.gz`: ubuntu-24.04, `BLOOD_CPU=x86-64-v2`
+    (no AVX2, about 15% slower `analyze` than v3), glibc 2.34 or newer.
+  - `harpeek-macos-arm64.tar.gz`: macos-15, `BLOOD_CPU=apple-m1`, every
+    Mac with Apple silicon; ad-hoc signed by the linker, not notarized
+    (`curl` downloads run as is; browser downloads need the quarantine
+    flag cleared once, as Getting started explains).
+  - `.github/scripts/check-binary.sh` checks every binary before it
+    ships, in CI too (CI builds Linux at x86-64-v2 and has a macOS job
+    whose binary is kept 14 days as an artifact for trying on a Mac): the
+    version, the text commands on the examples, scan's exit 3, no AVX2 and
+    the glibc floor on Linux, arm64 and a valid signature on macOS, and
+    both full-screen views drawing and quitting in tmux.
+  - Not yet: Intel Macs, Windows and Linux on ARM. Blood has no compiler
+    for Intel Macs; setup-blood supports only Linux x86-64 and macOS
+    arm64. Next: install through mise's GitHub backend and a Homebrew tap.
 - License *(done: MIT)*.
 
 ### 6. Demo
