@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/harpeek-icon.svg" width="96" height="96" alt="Harpeek icon">
+  <img src="assets/harpeek-mark.svg" width="96" height="96" alt="Harpeek mark">
 </p>
 
 <h1 align="center">Harpeek</h1>
@@ -253,7 +253,4 @@ definitions and roadmap. Commit messages follow
 
 ## License
 
-[MIT](LICENSE). The icon is adapted from Lucide's
-[scan-line](https://lucide.dev/icons/scan-line) icon
-([ISC License](https://lucide.dev/license)); its notice is kept in
-[`assets/harpeek-icon.svg`](assets/harpeek-icon.svg).
+[MIT](LICENSE).

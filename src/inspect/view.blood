@@ -1,9 +1,10 @@
 namespace harpeek.inspect
 
-// The scan-frame icon (assets/harpeek-icon.svg) drawn with three Braille
-// cells, in the icon's teal; ASCII_ICON when the terminal is limited to
+// The brand mark (assets/harpeek-mark.svg: three rows of bars, shorter
+// going down, split on a diagonal) drawn with five Braille cells, in the
+// mark's teal; ASCII_ICON when the terminal is limited to
 // ASCII glyphs (BLOOD_TERM_GLYPHS=ascii).
-pub const ICON: str = "⣏⠤⣹"
+pub const ICON: str = "⠻⠟⠯⠓⠉"
 pub const ASCII_ICON: str = ">_"
 pub const ICON_COLOR: u32 = 0x2DD4BF
 pub const TITLE: str = "harpeek"

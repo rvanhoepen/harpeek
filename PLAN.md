@@ -717,8 +717,8 @@ The `/ filter` and `e export` hints join the footer when steps 8 and 9
 add those keys.
 
 Rules:
-- The icon is the scan frame from `assets/harpeek-icon.svg` drawn in three
-  Braille cells (`⣏⠤⣹`), in the icon's teal `#2DD4BF` on truecolor terminals
+- The icon is the brand mark from `assets/harpeek-mark.svg` drawn in five
+  Braille cells (`⠻⠟⠯⠓⠉`), in the mark's teal `#2DD4BF` on truecolor terminals
   and the theme accent otherwise. With ASCII-only glyphs
   (`BLOOD_TERM_GLYPHS=ascii`) it falls back to `>_`. `NO_COLOR` turns all
   color off. Terminal image protocols are not used: `tui` has no support
@@ -865,7 +865,7 @@ Layout and tooling:
   from CI (or Workers Builds) with the API token in repository secrets.
   The same site carries the landing ("marketing") pages and the docs.
   Domain to be decided.
-- Branding from `assets/`: the scan-frame icon, the teal `#2DD4BF`, the
+- Branding from `assets/`: the brand mark, the teal `#2DD4BF`, the
   motto and tagline from the README.
 
 Content (the README shrinks to an overview, install and links):
