@@ -122,6 +122,7 @@ priv fn compare_help(tab: CompareTab) -> Vec<HelpSection> {
             let rows = moving_rows("an endpoint")
 
             rows.push(help_row("/", "Filter, shared with Resources"))
+            rows.push(help_row("~", "Change from under 3 timed requests a side: may be noise"))
             sections.push(HelpSection { title: "Endpoints", rows })
             sections.push(HelpSection {
                 title: "Filter (/)",

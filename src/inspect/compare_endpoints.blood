@@ -4,11 +4,13 @@ namespace harpeek.inspect
 // origin and redacted path; see analysis/endpoints.blood), with request
 // counts, median durations and the change, largest change in total time
 // first. Two lines under the list name the selected endpoint's requests.
+// A change from fewer than ENDPOINT_MIN_SAMPLES timed requests on a side
+// gets a "~" and no color: it may be noise.
 
 priv const EP_METHOD: u16 = 7
 priv const EP_COUNT: u16 = 10
 priv const EP_MEDIAN: u16 = 11
-priv const EP_CHANGE: u16 = 9
+priv const EP_CHANGE: u16 = 10
 // Column titles, the gap, and the two summary lines.
 priv const EP_EXTRA_ROWS: u64 = 4
 // Entry numbers listed before "+N more".
@@ -49,6 +51,10 @@ priv fn endpoint_change(d: harpeek.analysis.EndpointDiff) -> (str, Tone) {
             let text = match harpeek.analysis.percent_change(b, a) {
                 .Some(p) => harpeek.fmt.percent(p),
                 .None => "New",
+            }
+
+            if d.few_samples() {
+                return ("~$text", .Quiet)
             }
 
             (text, change_tone(b, a))
@@ -116,7 +122,16 @@ priv fn side_line(label: str, side: harpeek.analysis.EndpointSide) -> Line {
 
     let facts = "${entry_numbers(side.requests)} · ${if n == 1 { "1 request" } else { "$n requests" }} · ${harpeek.fmt.ms(side.total_ms)} total"
 
-    line.spans.push(Span { text: if side.cached > 0 { "$facts · ${side.cached} from cache" } else { facts } })
+    line.spans.push(Span { text: if side.cached > 0 { "$facts · ${side.cached} from cache" } else { facts.clone() } })
+
+    if side.timed == 0 {
+        line.spans.push(Span { text: " · no durations", tone: .Quiet })
+    } else if side.timed < harpeek.analysis.ENDPOINT_MIN_SAMPLES {
+        line.spans.push(Span { text: " · median of ${side.timed} (few samples)", tone: .Warn })
+    } else {
+        line.spans.push(Span { text: " · median of ${side.timed}", tone: .Quiet })
+    }
+
     line
 }
 

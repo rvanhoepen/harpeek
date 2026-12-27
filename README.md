@@ -211,7 +211,9 @@ The other views:
 - **Endpoints:** every endpoint (method and redacted path, matched across
   the captures with IDs and queries ignored) with request counts, median
   durations and the change, largest change in total time first. The lines
-  below name the selected endpoint's requests on each side.
+  below name the selected endpoint's requests on each side and how many
+  the median rests on. A change marked `~` comes from fewer than 3 timed
+  requests on a side, so it may be noise.
 - **Resources:** transfer and decoded size by resource type on both
   sides, then the ten largest resources and how they changed.
 - **Waterfall:** the before timeline above the after one on the same time

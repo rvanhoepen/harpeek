@@ -1,0 +1,83 @@
+namespace harpeek.inspect
+
+/// `n` GETs of /api/x taking `ms` each, plus one GET of /once.
+priv fn sampled_report(n: u64, ms: u64) -> harpeek.analysis.Report {
+    let entries: Vec<str> = []
+
+    for i in 0..n {
+        entries.push(json_entry("2026-12-26T14:46:3${i}.000Z", ms, "GET", "https://secret.example/api/x", 200, "", ""))
+    }
+
+    entries.push(json_entry("2026-12-26T14:46:39.000Z", ms, "GET", "https://secret.example/once", 200, "", ""))
+    harpeek.analysis.Report.from_capture(capture_of(entries), .{})
+}
+
+priv fn sampled(before_n: u64, after_n: u64) -> CompareState {
+    let s = CompareState.new(sampled_report(before_n, 100), sampled_report(after_n, 50), "a.har", "b.har")
+
+    s.tab = .Endpoints
+    s
+}
+
+priv fn endpoint_named(s: CompareState, path: str) -> harpeek.analysis.EndpointDiff {
+    for d in s.endpoints {
+        if d.path == path {
+            return d.clone()
+        }
+    }
+
+    s.endpoints[0].clone()
+}
+
+test "counts the timed requests behind each median" {
+    let s = sampled(3, 4)
+    let d = endpoint_named(s, "/api/x")
+
+    assert d.before.timed == 3
+    assert d.after.timed == 4
+    assert !d.few_samples()
+    assert endpoint_change(d).0 == "-50.00%"
+}
+
+test "marks changes from few samples and leaves them uncolored" {
+    let s = sampled(3, 4)
+    let once = endpoint_named(s, "/once")
+
+    assert once.few_samples()
+
+    let (text, tone) = endpoint_change(once)
+
+    assert text == "~-50.00%"
+    assert tone == .Quiet
+
+    let two = endpoint_named(sampled(2, 5), "/api/x")
+
+    assert two.few_samples()
+    assert endpoint_change(two).0 == "~-50.00%"
+}
+
+test "does not mark new or gone endpoints" {
+    let s = rich()
+    let added = [d.clone() for d in s.endpoints if d.before.count() == 0]
+
+    assert added.len() == 1
+    assert !added[0].few_samples()
+    assert endpoint_change(added[0]).0 == "new"
+}
+
+test "says how many requests the median rests on" {
+    let s = sampled(3, 4)
+    let app = compare_frame(s, 110, 30)
+
+    // The selected endpoint is the largest change in total time: /api/x.
+    assert app.contains("median of 3")
+    assert app.contains("median of 4")
+    assert !app.contains("few samples")
+
+    compare_hit(mut s, 'j')
+
+    let once = compare_frame(s, 110, 30)
+
+    assert once.contains("median of 1 (few samples)")
+    assert once.contains("~-50.00%")
+}

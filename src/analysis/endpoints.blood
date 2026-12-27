@@ -89,6 +89,8 @@ pub struct EndpointSide {
     pub requests: Vec<u64> = [],
     pub total_ms: f64 = 0.0,
     pub median_ms: Option<f64> = .None,
+    /// Requests with a recorded duration: the median's sample size.
+    pub timed: u64 = 0,
     /// Served from the memory or disk cache.
     pub cached: u64 = 0,
     /// The largest decoded size among the requests.
@@ -204,7 +206,17 @@ priv fn finish_side(mut side: EndpointSide, requests: Vec<RequestInfo>) {
         }
     }
 
+    side.timed = durations.len()
     side.median_ms = median_of(durations)
+}
+
+/// Fewer timed requests than this on either side make a median change
+/// uncertain: one slow or cached request can move it.
+pub const ENDPOINT_MIN_SAMPLES: u64 = 3
+
+/// Whether the median change rests on too few samples to trust.
+pub fn EndpointDiff.few_samples(d: EndpointDiff) -> bool {
+    d.before.timed > 0 && d.after.timed > 0 && (d.before.timed < ENDPOINT_MIN_SAMPLES || d.after.timed < ENDPOINT_MIN_SAMPLES)
 }
 
 priv fn median_of(values: Vec<f64>) -> Option<f64> {

@@ -395,8 +395,15 @@ Matching (`analysis/endpoints.blood`, `findings_diff.blood`):
   path across origins are labeled "(origin 1)", "(origin 2)" in first-seen
   order.
 - `EndpointDiff.all`: per endpoint and side, the requests, total and median
-  duration, cache hits and largest decoded size; ordered by the largest
-  change in total time, then the larger total, then method and path.
+  duration, `timed` (requests with a duration: the median's sample size),
+  cache hits and largest decoded size; ordered by the largest change in
+  total time, then the larger total, then method and path.
+- Sample size: a median change with fewer than `ENDPOINT_MIN_SAMPLES` (3)
+  timed requests on either side (`EndpointDiff.few_samples`) shows as
+  "~-50.00%", uncolored, since one slow or cached request can move it. The
+  selected endpoint's lines say "median of N", with "(few samples)" in the
+  warning tone below 3, or "no durations". New and gone endpoints are not
+  marked.
 - `TypeDiff.all`: request counts, known transfer and decoded bytes per
   resource type on both sides; largest transfer first.
 - `FindingDiff.all`: after findings paired with before ones. Findings about
@@ -611,6 +618,8 @@ Mark items done here when they land.
 - `?` help overlay in the inspector and the compare (see "Help" in
   section 4)
 - Sorting Requests and Waterfall with `s` / `S` (see "Sort" in section 4)
+- Sample sizes in the compare's Endpoints: "~" on changes from fewer than
+  3 timed requests a side
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
