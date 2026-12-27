@@ -470,7 +470,10 @@ host too (toggling refilters). An endpoint matched across several hosts
 Reports carry hosts only on request: `--include-hosts` on `analyze` and
 `compare` (any format; rejected with `inspect` and `--interactive`), or
 the compare export dialog's "Hosts" option (↑/↓, off each time the dialog
-opens; the notice says "with hosts"). `analysis/hosts.blood` sums per host
+opens; the notice says "with hosts"). The dialog's status line, unless
+an error takes it, warns "Hosts are included: check before sharing." when
+they are, and notes "Hosts on screen are left out of the export." while
+`H` shows them but the option is off. `analysis/hosts.blood` sums per host
 (`HostStats`: requests, failed as in Stats, known transferred bytes,
 summed durations; most time first) and pairs them across captures
 (`HostDiff`, a missing side counts zero; largest change in time first).

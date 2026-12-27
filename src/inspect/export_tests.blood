@@ -357,3 +357,23 @@ test "picks the text for the format and the hosts choice" {
     s.export.format = .Clipboard
     assert export_text(s) == "md+h"
 }
+
+test "warns when hosts go into the export" {
+    let s = exporting()
+
+    open_at(mut s, 0)
+    assert !compare_frame(s, 100, 30).contains("check before sharing")
+    assert !compare_frame(s, 100, 30).contains("left out of the export")
+
+    // On screen, but not exported unless chosen.
+    s.hosts = true
+    assert compare_frame(s, 100, 30).contains("Hosts on screen are left out of the export.")
+
+    compare_hit(mut s, terminal.KEY_DOWN)
+    assert compare_frame(s, 100, 30).contains("Hosts are included: check before sharing.")
+
+    // An error takes the line.
+    s.export.error = "That file already exists. Change the name."
+    assert compare_frame(s, 100, 30).contains("That file already exists.")
+    assert !compare_frame(s, 100, 30).contains("check before sharing")
+}

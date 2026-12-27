@@ -392,15 +392,28 @@ priv fn draw_export(s: CompareState, mut v: tui.View<Msg>) {
         }
 
         draw_line(hosts_line(s.export.include_hosts), mut v)
-
-        if s.export.error.is_empty() {
-            draw_line(blank(), mut v)
-        } else {
-            draw_line(toned(s.export.error, .Warn), mut v)
-        }
+        draw_line(export_status(s), mut v)
 
         draw_line(toned(if copying { "Tab format  ↑↓ hosts  Enter copy  Esc cancel" } else { "Tab format  ↑↓ hosts  Enter save  Esc cancel" }, .Quiet), mut v)
     }
+}
+
+/// The line under the fields: the last error, else what the hosts choice
+/// means for sharing, else blank.
+priv fn export_status(s: CompareState) -> Line {
+    if !s.export.error.is_empty() {
+        return toned(s.export.error, .Warn)
+    }
+
+    if s.export.include_hosts {
+        return toned("Hosts are included: check before sharing.", .Warn)
+    }
+
+    if s.hosts {
+        return toned("Hosts on screen are left out of the export.", .Quiet)
+    }
+
+    blank()
 }
 
 /// "Hosts [ ] left out" or "Hosts [x] included", in the warning tone
