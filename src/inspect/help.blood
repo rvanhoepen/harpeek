@@ -109,7 +109,7 @@ priv fn compare_help(tab: CompareTab) -> Vec<HelpSection> {
             rows: [
                 help_row("Tab  Shift+Tab", "Next, previous view"),
                 help_row("1-5", "Jump to a view"),
-                help_row("e", "Export as Markdown or JSON"),
+                help_row("e", "Export as Markdown or JSON, or copy the Markdown"),
                 help_row("?", "Show or hide this help"),
                 help_row("q  Esc", "Quit (Esc clears a filter first)"),
             ],

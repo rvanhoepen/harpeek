@@ -75,6 +75,11 @@ pub struct CompareState {
     pub help: bool = false,
     /// Endpoints are matched by method and path alone (`--ignore-origin`).
     pub origins_ignored: bool = false,
+    /// How to reach the terminal's clipboard: the multiplexer to pass
+    /// through, and whether the terminal is known to accept OSC 52. Set by
+    /// run_compare from the terminal's capabilities.
+    pub clipboard_mux: terminal.Mux = .None,
+    pub clipboard_known: bool = false,
     pub screen_rows: u16 = 24,
     pub screen_cols: u16 = 80,
     pub ascii_glyphs: bool = false,

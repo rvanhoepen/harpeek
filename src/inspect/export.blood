@@ -1,10 +1,12 @@
 namespace harpeek.inspect
 
-// Exporting the compare as Markdown or JSON. `e` opens a dialog with a
-// file name stamped with the local date and time; Tab switches the format,
-// the name can be edited (the extension follows the format and is added on
-// save), Enter saves and Esc cancels. The format is remembered for the
-// next export. The file is created new, never overwritten: a
+// Exporting the compare as Markdown or JSON, or copying the Markdown to
+// the clipboard. `e` opens a dialog with a file name stamped with the local
+// date and time; Tab switches the format (Markdown, JSON, Clipboard), the
+// name can be edited (the extension follows the format and is added on
+// save), Enter saves or copies and Esc cancels. The format is remembered
+// for the next export. Copying writes an OSC 52 sequence to the terminal,
+// so it works over ssh too; the terminal decides whether to accept it. The file is created new, never overwritten: a
 // name that exists keeps the dialog open with a message.
 //
 // main renders both into CompareState.markdown and .json up front (inspect
@@ -17,12 +19,15 @@ namespace harpeek.inspect
 pub enum ExportFormat {
     Markdown,
     Json,
+    /// The Markdown, onto the terminal's clipboard instead of a file.
+    Clipboard,
 }
 
 pub fn ExportFormat.label(f: ExportFormat) -> str {
     match f {
         .Markdown => "Markdown",
         .Json => "JSON",
+        .Clipboard => "Clipboard",
     }
 }
 
@@ -30,13 +35,19 @@ pub fn ExportFormat.extension(f: ExportFormat) -> str {
     match f {
         .Markdown => ".md",
         .Json => ".json",
+        .Clipboard => "",
     }
 }
 
-priv fn ExportFormat.other(f: ExportFormat) -> ExportFormat {
-    match f {
-        .Markdown => .Json,
-        .Json => .Markdown,
+/// The next format for Tab, or the previous one for Shift+Tab.
+priv fn ExportFormat.step(f: ExportFormat, forward: bool) -> ExportFormat {
+    match (f, forward) {
+        (.Markdown, true) => .Json,
+        (.Json, true) => .Clipboard,
+        (.Clipboard, true) => .Markdown,
+        (.Markdown, false) => .Clipboard,
+        (.Json, false) => .Markdown,
+        (.Clipboard, false) => .Json,
     }
 }
 
@@ -59,6 +70,8 @@ pub enum ExportStep {
     Open,
     /// Save the Markdown under the dialog's name.
     Save,
+    /// Put the Markdown on the clipboard.
+    Copy,
 }
 
 /// The longest file name the dialog accepts.
@@ -117,9 +130,19 @@ priv fn export_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
     }
 
     if pressed(ev, terminal.KEY_TAB, 0) || pressed(ev, terminal.KEY_TAB, terminal.MOD_SHIFT) {
-        s.export.format = s.export.format.other()
+        s.export.format = s.export.format.step(!pressed(ev, terminal.KEY_TAB, terminal.MOD_SHIFT))
         s.export.error = ""
         return .Redraw
+    }
+
+    if s.export.format == .Clipboard {
+        if pressed(ev, terminal.KEY_ENTER, 0) {
+            s.export_step = .Copy
+            return .Redraw
+        }
+
+        // No name to edit.
+        return .None
     }
 
     if pressed(ev, terminal.KEY_ENTER, 0) {
@@ -183,6 +206,7 @@ priv fn trimmed_name(name: str) -> str {
 pub fn run_export_step(mut s: CompareState) needs {
     std.sys.Fs,
     std.sys.Clock,
+    std.sys.Stdio,
 } {
     let step = s.export_step
 
@@ -197,6 +221,50 @@ pub fn run_export_step(mut s: CompareState) needs {
             open_export(mut s, std.time.local(now) ?? std.time.utc(now))
         },
         .Save => save_export(mut s),
+        .Copy => copy_export(mut s),
+    }
+}
+
+/// The OSC 52 sequence for the Markdown, wrapped for the multiplexer the
+/// terminal runs in; empty when the text is too large to send.
+priv fn clipboard_sequence(s: CompareState) -> str {
+    terminal.clip_seq_for(s.markdown, s.clipboard_mux)
+}
+
+priv fn copy_export(mut s: CompareState) needs {
+    std.sys.Stdio,
+} {
+    let seq = clipboard_sequence(s)
+
+    if seq.is_empty() {
+        s.export.error = "Too large for the clipboard. Save it as a file."
+        return
+    }
+
+    let bytes: [u8] = seq
+    let sent = try {
+        std.sys.Stdio.write_out(bytes)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+
+    if !sent {
+        s.export.error = "Could not write to the terminal."
+        return
+    }
+
+    s.export = ExportDialog { format: .Clipboard }
+    s.notice = copied_notice(s.clipboard_known)
+}
+
+/// What to say after copying: the terminal may ignore OSC 52, and nothing
+/// reports back whether it did.
+priv fn copied_notice(known: bool) -> str {
+    if known {
+        "Copied the comparison as Markdown to the clipboard."
+    } else {
+        "Sent the Markdown to the clipboard. If it did not arrive, the terminal may not allow OSC 52."
     }
 }
 
@@ -281,16 +349,17 @@ priv fn draw_export(s: CompareState, mut v: tui.View<Msg>) {
             width: .fixed(width),
         },
     ) { mut v =>
+        let copying = s.export.format == .Clipboard
+
         draw_line(toned("Export", .Heading), mut v)
-        draw_line(toned("Saves the comparison in the current folder.", .Quiet), mut v)
+        draw_line(toned(if copying { "Copies the comparison as Markdown." } else { "Saves the comparison in the current folder." }, .Quiet), mut v)
         draw_line(blank(), mut v)
-        draw_line(format_line(s.export.format), mut v)
-        let field = Line {
-            spans: [
-                Span { text: "File ", tone: .Quiet, width: 5 },
-                Span { text: name_field(s.export.name, if inner > 10 { inner - 10 } else { 1 }) },
-                Span { text: s.export.format.extension(), tone: .Quiet, fill: true },
-            ],
+        draw_line(format_line(s.export.format, inner), mut v)
+
+        let field = if copying {
+            Line { spans: [Span { text: "To   ", tone: .Quiet, width: 5 }, Span { text: "the terminal's clipboard", fill: true }] }
+        } else {
+            file_line(s.export.name, s.export.format, inner)
         }
 
         v.row(width: .Fill, height: .fixed(1)) { mut v =>
@@ -303,15 +372,34 @@ priv fn draw_export(s: CompareState, mut v: tui.View<Msg>) {
             draw_line(toned(s.export.error, .Warn), mut v)
         }
 
-        draw_line(toned("Tab format  Enter save  Esc cancel", .Quiet), mut v)
+        draw_line(toned(if copying { "Tab format  Enter copy  Esc cancel" } else { "Tab format  Enter save  Esc cancel" }, .Quiet), mut v)
     }
 }
 
-/// "Format [Markdown]  JSON ": the chosen one bracketed and bright.
-priv fn format_line(chosen: ExportFormat) -> Line {
-    let spans: Vec<Span> = [Span { text: "Format ", tone: .Quiet, width: 7 }]
+/// "File <name>▏.md".
+priv fn file_line(name: str, format: ExportFormat, inner: u64) -> Line {
+    Line {
+            spans: [
+                Span { text: "File ", tone: .Quiet, width: 5 },
+                Span { text: name_field(name, if inner > 10 { inner - 10 } else { 1 }) },
+                Span { text: format.extension(), tone: .Quiet, fill: true },
+            ],
+    }
+}
 
-    for f in [ExportFormat.Markdown, ExportFormat.Json] {
+/// "Format [Markdown]  JSON   Clipboard ": the chosen one bracketed and
+/// bright. The label goes when `inner` cells cannot hold it all.
+priv fn format_line(chosen: ExportFormat, inner: u64) -> Line {
+    let formats = [ExportFormat.Markdown, ExportFormat.Json, ExportFormat.Clipboard]
+    let needed: u64 = 7
+
+    for f in formats {
+        needed += f.label().len() + 3
+    }
+
+    let spans: Vec<Span> = if needed <= inner { [Span { text: "Format ", tone: .Quiet, width: 7 }] } else { [] }
+
+    for f in formats {
         let on = f == chosen
 
         spans.push(Span {

@@ -38,6 +38,7 @@ pub fn run_compare(move state: CompareState) -> i32 needs {
     std.sys.Env,
     std.sys.Fs,
     std.sys.Clock,
+    std.sys.Stdio,
     std.os.Libc,
     std.os.ExitCleanup,
     terminal.HostSys,
@@ -54,6 +55,8 @@ pub fn run_compare(move state: CompareState) -> i32 needs {
     let s = state
 
     s.ascii_glyphs = caps.glyphs == .Ascii
+    s.clipboard_mux = caps.mux
+    s.clipboard_known = caps.osc52
 
     tui.run(
         mut rt, mut s, config, wake, inbox,

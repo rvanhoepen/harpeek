@@ -515,9 +515,9 @@ pull requests and issues. It reuses the text renderers' number formatting
 - Export from the interactive compare (`inspect/export.blood`): main puts
   the comparison's Markdown and JSON in `CompareState.markdown` and
   `.json` (inspect never calls render). `e` opens a dialog over the screen
-  with a format choice (Markdown or JSON; Tab and Shift+Tab switch it, and
-  the choice is remembered for the next export) and an editable file
-  name, `harpeek-compare-YYYYMMDD-HHMMSS` in local time (UTC when the
+  with a format choice (Markdown, JSON or Clipboard; Tab and Shift+Tab
+  cycle it, and the choice is remembered for the next export) and an
+  editable file name, `harpeek-compare-YYYYMMDD-HHMMSS` in local time (UTC when the
   time zone cannot be read), relative to the current directory. The
   extension is not part of the input: the format's (`.md` or `.json`)
   shows after the cursor and is added on save (a typed `.md` or `.json`,
@@ -530,6 +530,14 @@ pull requests and issues. It reuses the text renderers' number formatting
   only record an `ExportStep` (Open, Save); the run loop's key callback
   calls `run_export_step`, which reads the clock and writes the file, so
   the key logic stays testable (tests use `MemFs` and a fixed clock).
+- Clipboard: the Markdown goes to the terminal's clipboard as an OSC 52
+  sequence (`terminal.clip_seq_for`, wrapped for tmux or screen when the
+  terminal capabilities say so) written to stdout by the run loop (step
+  `Copy`), so it also works over ssh. There is no name; Enter copies. The
+  notice says "Copied ..." when the terminal is known to accept OSC 52,
+  else that it was sent and may not have arrived (nothing reports back).
+  tmux needs `set-clipboard on` or `allow-passthrough on`. Text over 16 MiB
+  is refused with a message.
 
 **JSON output**
 
@@ -633,6 +641,8 @@ Mark items done here when they land.
   3 timed requests a side
 - `compare --ignore-origin`
 - Reading a capture from stdin with `-`
+- Copying the compare's Markdown to the clipboard (OSC 52) from the export
+  dialog
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five

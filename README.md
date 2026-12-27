@@ -191,7 +191,7 @@ Opens a full-screen inspector in the terminal:
 | ↑/↓, j/k, Home/End, g/G | Move the selection |
 | ←/→, h/l | In Issues, pick a request of the selected finding |
 | / | Filter Requests and Waterfall (or Endpoints and Resources in the compare): words like `js`, `post`, `4xx`, `404`, `failed`, `-png`; Enter keeps it, Esc clears it |
-| e | In the compare, save it as Markdown or JSON (Tab switches): edit the suggested `harpeek-compare-<date>-<time>` name (the extension is added), Enter saves (never over an existing file), Esc cancels |
+| e | In the compare, save it as Markdown or JSON, or copy the Markdown to the clipboard (Tab switches): edit the suggested `harpeek-compare-<date>-<time>` name (the extension is added), Enter saves (never over an existing file), Esc cancels |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
 | s / S | Sort Requests and Waterfall: file order, slowest, most transferred, largest, highest status; S reverses |

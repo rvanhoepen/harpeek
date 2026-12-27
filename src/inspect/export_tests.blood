@@ -96,7 +96,7 @@ test "saves the Markdown and says where" {
     compare_hit(mut s, terminal.KEY_ENTER)
     assert s.export_step == .Save
 
-    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
         run_export_step(mut s)
         assert std.sys.Fs.read_text("harpeek-compare-20261227-090503.md")? == "## Harpeek comparison\n"
     }
@@ -110,7 +110,7 @@ test "saves the Markdown and says where" {
 test "never overwrites a file" {
     let s = exporting()
 
-    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
         std.sys.write_text("taken.md", "keep me")?
         open_at(mut s, 0)
         clear_name(mut s)
@@ -128,7 +128,7 @@ test "never overwrites a file" {
 test "explains a missing folder" {
     let s = exporting()
 
-    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
         open_at(mut s, 0)
         clear_name(mut s)
         type_name(mut s, "no/such/dir")
@@ -145,7 +145,7 @@ test "opens from the run loop with the clock" {
 
     compare_hit(mut s, 'e')
 
-    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
         run_export_step(mut s)
     }
 
@@ -167,7 +167,7 @@ test "adds the extension once" {
 test "saves a name typed with .md without doubling it" {
     let s = exporting()
 
-    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
         open_at(mut s, 0)
         clear_name(mut s)
         type_name(mut s, "notes.md")
@@ -193,7 +193,7 @@ test "fits the dialog on a narrow screen" {
     let app = compare_frame(s, 40, 20)
 
     assert app.contains("Export")
-    assert app.contains("Format [Markdown]")
+    assert app.contains("[Markdown]  JSON   Clipboard")
     assert app.contains("Tab format  Enter save")
 }
 
@@ -215,7 +215,73 @@ test "switches between Markdown and JSON with Tab" {
     assert app.contains("File harpeek-compare-20261227-090503▏.json")
 
     compare_hit(mut s, terminal.KEY_TAB)
+    assert s.export.format == .Clipboard
+    compare_hit(mut s, terminal.KEY_TAB)
     assert s.export.format == .Markdown
+
+    // Shift+Tab goes back.
+    on_compare_key_shift_tab(mut s)
+    assert s.export.format == .Clipboard
+}
+
+priv fn on_compare_key_shift_tab(mut s: CompareState) {
+    let _ = compare_key(mut s, terminal.Event.Key { code: terminal.KEY_TAB, mods: terminal.MOD_SHIFT, kind: terminal.KEY_PRESS })
+}
+
+test "copies the Markdown to the clipboard" {
+    let s = exporting()
+
+    open_at(mut s, 0)
+    compare_hit(mut s, terminal.KEY_TAB)
+    compare_hit(mut s, terminal.KEY_TAB)
+    assert s.export.format == .Clipboard
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("Format  Markdown   JSON  [Clipboard]")
+    assert app.contains("To   the terminal's clipboard")
+    assert app.contains("Tab format  Enter copy  Esc cancel")
+
+    // Typing does nothing: there is no name to edit.
+    assert compare_hit(mut s, 'x') == .None
+    assert compare_hit(mut s, terminal.KEY_ENTER) == .Redraw
+    assert s.export_step == .Copy
+
+    let out = provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
+        run_export_step(mut s)
+        std.sys.Stdio.Capture.stdout_text()?
+    }
+
+    // ESC ] 52 ; c ; base64("## Harpeek comparison\n") BEL
+    assert out == "\u{1b}]52;c;IyMgSGFycGVlayBjb21wYXJpc29uCg==\u{7}"
+    assert !s.export.open
+    assert s.notice.starts_with("Sent the Markdown to the clipboard.")
+}
+
+test "says it copied when the terminal is known to accept it" {
+    let s = exporting()
+
+    s.clipboard_known = true
+    open_at(mut s, 0)
+    s.export.format = .Clipboard
+    compare_hit(mut s, terminal.KEY_ENTER)
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
+        run_export_step(mut s)
+    }
+
+    assert s.notice == "Copied the comparison as Markdown to the clipboard."
+
+    // The next export starts on Clipboard.
+    open_at(mut s, 0)
+    assert s.export.format == .Clipboard
+}
+
+test "passes the clipboard through tmux" {
+    let s = exporting()
+
+    s.clipboard_mux = .Tmux
+    assert clipboard_sequence(s).starts_with("\u{1b}Ptmux;")
 }
 
 test "saves JSON and remembers the format" {
@@ -225,7 +291,7 @@ test "saves JSON and remembers the format" {
     compare_hit(mut s, terminal.KEY_TAB)
     compare_hit(mut s, terminal.KEY_ENTER)
 
-    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
         run_export_step(mut s)
         assert std.sys.Fs.read_text("harpeek-compare-20261227-090503.json")? == "{}\n"
         assert !std.sys.Fs.exists("harpeek-compare-20261227-090503.md")?
