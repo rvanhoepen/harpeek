@@ -57,7 +57,6 @@ export default defineConfig({
 			logo: { src: './src/assets/harpeek-mark.svg', alt: 'Harpeek' },
 			favicon: '/favicon.svg',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/rvanhoepen/harpeek' }],
-			editLink: { baseUrl: 'https://github.com/rvanhoepen/harpeek/edit/main/docs/' },
 			customCss: ['./src/styles/brand.css'],
 			components: { Head: './src/components/Head.astro', Footer: './src/components/Footer.astro' },
 			lastUpdated: false,
