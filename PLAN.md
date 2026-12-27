@@ -1062,6 +1062,14 @@ As built:
   work as ARIA tabs (click, arrow keys, Home/End) and swap the screenshot
   below them (Issues, compare Overview, Exposure, Requests); a small
   first-party script, and without JavaScript the first screenshot shows.
+- Markdown for agents: `docs/integrations/markdown-pages.mjs` runs after
+  the build and converts each rendered page (so snippets and screenshots
+  are included) into `/<page>.md`, plus `/llms.txt` and `/llms-full.txt`
+  in sidebar order. Asides become quoted notes, the feature tabs a list,
+  and links between pages point at the `.md` versions. `Head.astro` adds
+  `<link rel="alternate" type="text/markdown">` to each page.
+- `Footer.astro` keeps Starlight's footer and adds "© 2026 Ricardo van
+  Hoepen · MIT License", matching `LICENSE`.
 - Pages: landing (splash), Getting started, Capturing comparable HARs;
   guides for analyze, compare, scan, the inspector, the interactive compare
   and reports; reference for commands and options, keys, metrics, findings

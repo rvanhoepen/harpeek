@@ -9,6 +9,9 @@
 - Screenshots are generated too: add a scene to `scripts/screens.mjs` and
   run `npm run screens` (needs tmux). Never add a screenshot of a real
   capture.
+- Every page also ships as Markdown (`integrations/markdown-pages.mjs`).
+  New pages go in the `sidebar` constant in `astro.config.mjs`, which
+  feeds both the navigation and `llms.txt`.
 - Run `npm run snippets:check`, `npm run screens:check`, `npm run check`
   and `npm run build` after edits.
 

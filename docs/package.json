@@ -25,8 +25,15 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "hast-util-select": "^6.0.5",
+    "rehype-parse": "^9.0.1",
+    "rehype-remark": "^10.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-stringify": "^11.0.0",
     "starlight-links-validator": "^0.27.2",
     "typescript": "^6.0.0",
+    "unified": "^11.0.5",
+    "unist-util-remove": "^4.0.0",
     "wrangler": "^4.177.0"
   }
 }

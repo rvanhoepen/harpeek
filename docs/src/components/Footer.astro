@@ -1,0 +1,27 @@
+---
+// Starlight's footer (edit link, previous and next page), plus the
+// copyright line. The year and holder match ../LICENSE.
+import Default from '@astrojs/starlight/components/Footer.astro';
+---
+
+<Default><slot /></Default>
+<p class="copyright">
+	© 2026 Ricardo van Hoepen<span class="sep" aria-hidden="true">·</span><a href="https://github.com/rvanhoepen/harpeek/blob/main/LICENSE">MIT License</a>
+</p>
+
+<style>
+	.copyright {
+		margin-top: 2rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--sl-color-hairline);
+		font-size: var(--sl-text-xs);
+		color: var(--sl-color-gray-3);
+		text-align: center;
+	}
+	.sep {
+		margin-inline: 0.6em;
+	}
+	.copyright a {
+		color: inherit;
+	}
+</style>

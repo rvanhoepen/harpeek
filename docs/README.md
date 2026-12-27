@@ -40,6 +40,14 @@ CI (`.github/workflows/docs.yml`) fails when a snippet or a screenshot no
 longer matches (`npm run snippets:check`, `npm run screens:check`), then
 runs `astro check` and the build, which validates every internal link.
 
+## Markdown for agents
+
+After the build, `integrations/markdown-pages.mjs` converts every rendered
+page to Markdown, so the generated output and screenshots are included:
+`/<page>.md` (`/index.md` for the landing page), `/llms.txt` (an index,
+see https://llmstxt.org) and `/llms-full.txt` (every page in sidebar
+order). Each HTML page links its Markdown version from `<head>`.
+
 ## Deploying
 
 `npm run build` writes `dist/`; `npx wrangler deploy` uploads it as the

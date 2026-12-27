@@ -1,0 +1,13 @@
+---
+// Starlight's head, plus a link to the page's Markdown version
+// (integrations/markdown-pages.mjs) so agents can find it.
+import Default from '@astrojs/starlight/components/Head.astro';
+
+const id = Astro.locals.starlightRoute.id;
+const slug = id === 'index' || id === '' ? '' : id.replace(/\/index$/, '');
+const markdown = slug === '' ? '/index.md' : `/${slug}.md`;
+const notFound = id === '404';
+---
+
+<Default><slot /></Default>
+{!notFound && <link rel="alternate" type="text/markdown" href={markdown} title="This page as Markdown" />}
