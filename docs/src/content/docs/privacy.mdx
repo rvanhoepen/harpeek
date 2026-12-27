@@ -13,6 +13,11 @@ It runs entirely on your machine. It makes no network requests, collects
 no telemetry and has no update check. The captures you open stay where
 they are.
 
+This is enforced, not just promised: Harpeek's package declares the only
+kinds of system access it may use (files, the terminal, environment
+variables and the clock), and the compiler refuses code that reaches for
+anything else, such as the network or other programs.
+
 ## What reports leave out
 
 Text, Markdown and JSON reports, and the files the interactive compare

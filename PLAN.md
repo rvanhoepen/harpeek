@@ -96,9 +96,21 @@ Color is explicit opt-in. Exit codes:
 | Code | Meaning |
 |---:|---|
 | 0 | Report or help written |
-| 1 | IO, UTF-8 or HAR parse error |
+| 1 | A capture that can't be read or parsed, or a report that can't be written |
 | 2 | Invalid usage |
 | 3 | `scan` found a credential, session value or personal data |
+
+A capture that can't be used gets one line on stderr naming the file (its
+base name, or `stdin`) and what is wrong, from `har.problem`: it does not
+exist, is a folder, can't be read, is empty, is not UTF-8 (byte offset),
+is not JSON (line and column), is JSON but has no `log.entries` list, has
+an invalid entry (its number and the field: missing, the wrong kind, out of
+range), or has an invalid field outside the entries. Messages never quote
+the capture. The analysis requires `log.entries` and each entry's `time`,
+`request.method`, `request.url` and `response.status`; `scan` requires only
+the `log.entries` list, since an entry the analysis can't use can still
+leak. When a reader stops early (`| head`) the process ends by SIGPIPE, or,
+where SIGPIPE is ignored, drops the rest quietly.
 
 HTTP failures inside a capture are data, not a Harpeek failure. Any future
 regression-budget status needs its own new code.
@@ -178,6 +190,12 @@ this section, and test the boundaries.
 - Transferred bytes prefer `response._transferSize`; otherwise they use
   `headersSize + bodySize` only when both are known. Entries with neither are
   counted as unknown.
+- A size is known only from 0 to 1 TiB (`har.MAX_SIZE_BYTES`, read through
+  `har.size_of`): negatives (HAR's -1) and impossible values count as
+  unknown, and byte totals saturate (`add_bytes`) instead of overflowing.
+- JSON writes numbers as they are, rounded to 3 decimals; a value too large
+  to round is written unrounded, and only a non-finite one (an overflowing
+  mean) is `null`. Text shows `N/A` for durations beyond what it formats.
 - Decoded content is `response.content.size`, a different metric from network
   transfer.
 - The breakdown by type uses decoded size and a small fixed set of MIME
@@ -1128,21 +1146,31 @@ Rules:
 
 ### 5. Hardening and release (v0.1.0)
 
-- CLI tests for help, bad arguments, missing files, invalid UTF-8, malformed
-  JSON, flag order, invalid `--format` and normal output.
-- Validation: derived JSON defaults can mask missing required fields. Tell a
-  valid empty `log.entries` apart from an unrelated JSON document.
-- Edge cases: sentinel conversions, overflow on huge sizes, non-finite numbers,
-  rounding, percentiles with 1, 2 and 20 entries, 304 and status 0, duplicate
-  URLs that differ only by query.
+- CLI tests *(done: help, usage errors on stderr with exit 2, missing files,
+  folders, empty files and stdin, invalid UTF-8, malformed JSON, other JSON,
+  invalid entries, the failing file named in a comparison, flag order,
+  invalid `--format`, no full paths in errors; `src/main_tests.blood`)*.
+- Validation *(done: required fields were already enforced; errors now say
+  what is wrong, see the exit codes in section 2, and `scan` rejects JSON
+  that is not a HAR instead of calling it clean)*.
+- Edge cases *(done, `src/analysis/edges_tests.blood`: sizes bounded at 1
+  TiB, saturating byte totals (a capture of maximal sizes used to trap),
+  non-finite and huge durations, JSON rounding, percentiles with 1, 2, 20
+  and 21 entries, status 0, 304 and 999, URLs that differ only by query;
+  the inspector and compare views were driven through every tab on a
+  hostile capture)*.
 - Benchmarks on synthetic captures only. Publish numbers only with method,
   hardware, input size, Blood version and commands.
 - README *(done: an overview that links to harpeek.dev; limitations and
   comparable captures live on the site)*.
 - Toolchain pinned *(done: `toolchain: "0.0.23"` in `package.blood`; CI
   reads the pin)*. Upgrade with `blood toolchain use X.Y.Z` and move the
-  `setup-blood` tag in CI with it. Still to do: restrict package
-  capabilities to what is used (`caps: [.Env, .Fs, .Stdio]`) once verified.
+  `setup-blood` tag in CI with it.
+- Capabilities *(done: `caps: [.Clock, .Env, .Fs, .Stdio]` in
+  `package.blood`; `.Clock` is for the launcher's file ages and the UI's
+  frame timing)*. No network, processes, randomness, database or
+  scheduler; the only C functions in reach are the terminal package's
+  named console symbols.
 - CI *(done: `.github/workflows/ci.yml` runs check, lint, test and build on
   Linux x86-64 with `setup-blood`, compiler version from the pin)*.
   Still to do: release artifacts with checksums; other platforms only after
