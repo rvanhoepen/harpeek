@@ -1,0 +1,536 @@
+namespace harpeek.render
+
+priv fn js_compare() -> str {
+    let b = md_before()
+    let a = md_after()
+
+    json_comparison(harpeek.analysis.compare(b, a), harpeek.analysis.FindingDiff.all(b, a), "before.har", "after.har")
+}
+
+priv fn metric_json(before: Option<f64>, after: Option<f64>, unit: harpeek.analysis.MetricUnit) -> str {
+    std.json.encode(json_metric(harpeek.analysis.Metric { name: "M", key: "m", before, after, unit }))
+}
+
+priv const JSON_ANALYZE_GOLDEN: str = r#"{
+  "schema_version": 1,
+  "generator": "harpeek",
+  "kind": "analysis",
+  "file": "before.har",
+  "options": {
+    "slow_request_ms": 500.0,
+    "oversized_bytes": 524288
+  },
+  "requests": {
+    "total": 4,
+    "failed": 1,
+    "slow": 1,
+    "client_errors": 0,
+    "server_errors": 1,
+    "no_response": 0,
+    "repeated_gets": 1,
+    "repeated_urls": 1
+  },
+  "latency_ms": {
+    "min": 2.0,
+    "max": 750.0,
+    "mean": 233.0,
+    "median": 90.0,
+    "p95": 750.0
+  },
+  "network_latency_ms": {
+    "min": 60.0,
+    "max": 750.0,
+    "mean": 310.0,
+    "median": 120.0,
+    "p95": 750.0
+  },
+  "transfer": {
+    "transferred_bytes": 34396,
+    "transfer_unknown_requests": 0,
+    "decoded_bytes": 200000,
+    "decoded_unknown_requests": 1,
+    "oversized_resources": 0,
+    "by_type": [
+      {
+        "type": "JavaScript",
+        "decoded_bytes": 180000
+      },
+      {
+        "type": "HTML",
+        "decoded_bytes": 20000
+      }
+    ],
+    "largest": [
+      {
+        "entry": 2,
+        "type": "JavaScript",
+        "decoded_bytes": 90000,
+        "transferred_bytes": 30000
+      },
+      {
+        "entry": 3,
+        "type": "JavaScript",
+        "decoded_bytes": 90000,
+        "transferred_bytes": 0
+      },
+      {
+        "entry": 1,
+        "type": "HTML",
+        "decoded_bytes": 20000,
+        "transferred_bytes": 4096
+      }
+    ]
+  },
+  "cache": {
+    "recorded": true,
+    "requests": {
+      "memory_cache": 0,
+      "disk_cache": 1,
+      "service_worker": 0,
+      "revalidated": 0,
+      "network": 3,
+      "unknown": 0
+    }
+  },
+  "pages": [
+    {
+      "number": 1,
+      "requests": 4,
+      "content_load_ms": 800.0,
+      "load_ms": 1000.0,
+      "window_ms": 1060.0
+    }
+  ],
+  "timeline": {
+    "request_window_ms": 1060.0,
+    "unassigned_requests": 0,
+    "undated_requests": 0
+  },
+  "phases": {
+    "network_only": true,
+    "requests": 3,
+    "phases": [
+      {
+        "phase": "blocked",
+        "requests": 0,
+        "duration_ms": null
+      },
+      {
+        "phase": "dns",
+        "requests": 0,
+        "duration_ms": null
+      },
+      {
+        "phase": "connect",
+        "requests": 0,
+        "duration_ms": null
+      },
+      {
+        "phase": "send",
+        "requests": 0,
+        "duration_ms": null
+      },
+      {
+        "phase": "wait",
+        "requests": 1,
+        "duration_ms": {
+          "min": 700.0,
+          "max": 700.0,
+          "mean": 700.0,
+          "median": 700.0,
+          "p95": 700.0
+        }
+      },
+      {
+        "phase": "receive",
+        "requests": 1,
+        "duration_ms": {
+          "min": 50.0,
+          "max": 50.0,
+          "mean": 50.0,
+          "median": 50.0,
+          "p95": 50.0
+        }
+      }
+    ]
+  },
+  "findings": [
+    {
+      "kind": "failed_requests",
+      "impact": "high",
+      "confidence": "high",
+      "title": "Failed requests",
+      "description": "One request failed with HTTP 500.",
+      "explanation": "The capture records each failure directly: no response, a browser network error, or an HTTP error status.",
+      "potential": "Not estimated, since the cost depends on what each request was for.",
+      "recommendation": "Check the failing endpoints; failed requests waste time and can break features.",
+      "estimated_saving_ms": null,
+      "estimated_saving_bytes": null,
+      "cost_ms": 0.0,
+      "cost_bytes": 0,
+      "requests": [
+        4
+      ]
+    },
+    {
+      "kind": "slow_document",
+      "impact": "medium",
+      "confidence": "high",
+      "title": "Slow server response",
+      "description": "The main document waited 700 ms for its first byte (TTFB).",
+      "explanation": "Time to first byte is the recorded wait after the request was sent, so it points at the server rather than the network. The browser cannot parse the page or request its resources until it arrives.",
+      "potential": "Getting it to 200 ms would save about 500 ms on every load (estimate).",
+      "recommendation": "Check server processing, caching and redirects for the main document; everything else waits on it.",
+      "estimated_saving_ms": 500.0,
+      "estimated_saving_bytes": null,
+      "cost_ms": 700.0,
+      "cost_bytes": 0,
+      "requests": [
+        1
+      ]
+    },
+    {
+      "kind": "repeated_cached_requests",
+      "impact": "low",
+      "confidence": "medium",
+      "title": "Repeated requests served from cache",
+      "description": "The same GET endpoint was requested twice within 100 ms; the repeats came from the browser cache.",
+      "explanation": "Cache hits cost almost no network time, but each repeat still runs the request and its handling code in the page.",
+      "potential": "Small, since the repeats did not use the network.",
+      "recommendation": "Usually cheap, but check whether every request is needed.",
+      "estimated_saving_ms": null,
+      "estimated_saving_bytes": null,
+      "cost_ms": 0.0,
+      "cost_bytes": 0,
+      "requests": [
+        2,
+        3
+      ]
+    }
+  ],
+  "slowest": [
+    {
+      "entry": 1,
+      "status": 200,
+      "duration_ms": 750.0
+    },
+    {
+      "entry": 2,
+      "status": 200,
+      "duration_ms": 120.0
+    },
+    {
+      "entry": 4,
+      "status": 500,
+      "duration_ms": 60.0
+    },
+    {
+      "entry": 3,
+      "status": 200,
+      "duration_ms": 2.0
+    }
+  ]
+}
+"#
+
+priv const JSON_COMPARE_GOLDEN: str = r#"{
+  "schema_version": 1,
+  "generator": "harpeek",
+  "kind": "comparison",
+  "before": {
+    "file": "before.har"
+  },
+  "after": {
+    "file": "after.har"
+  },
+  "metrics": [
+    {
+      "key": "requests",
+      "name": "Requests",
+      "unit": "count",
+      "before": 4,
+      "after": 4,
+      "delta": 0,
+      "change_percent": 0.0,
+      "change": "measured"
+    },
+    {
+      "key": "failed_requests",
+      "name": "Failed requests",
+      "unit": "count",
+      "before": 1,
+      "after": 0,
+      "delta": -1,
+      "change_percent": -100.0,
+      "change": "measured"
+    },
+    {
+      "key": "transferred_bytes",
+      "name": "Transferred",
+      "unit": "bytes",
+      "before": 34396,
+      "after": 187996,
+      "delta": 153600,
+      "change_percent": 446.564,
+      "change": "measured"
+    },
+    {
+      "key": "mean_latency_ms",
+      "name": "Mean latency",
+      "unit": "ms",
+      "before": 233.0,
+      "after": 127.5,
+      "delta": -105.5,
+      "change_percent": -45.279,
+      "change": "measured"
+    },
+    {
+      "key": "median_latency_ms",
+      "name": "Median latency",
+      "unit": "ms",
+      "before": 90.0,
+      "after": 85.0,
+      "delta": -5.0,
+      "change_percent": -5.556,
+      "change": "measured"
+    },
+    {
+      "key": "p95_latency_ms",
+      "name": "P95 latency",
+      "unit": "ms",
+      "before": 750.0,
+      "after": 300.0,
+      "delta": -450.0,
+      "change_percent": -60.0,
+      "change": "measured"
+    },
+    {
+      "key": "network_mean_latency_ms",
+      "name": "Network mean latency",
+      "unit": "ms",
+      "before": 310.0,
+      "after": 127.5,
+      "delta": -182.5,
+      "change_percent": -58.871,
+      "change": "measured"
+    },
+    {
+      "key": "network_median_latency_ms",
+      "name": "Network median latency",
+      "unit": "ms",
+      "before": 120.0,
+      "after": 85.0,
+      "delta": -35.0,
+      "change_percent": -29.167,
+      "change": "measured"
+    },
+    {
+      "key": "network_p95_latency_ms",
+      "name": "Network P95 latency",
+      "unit": "ms",
+      "before": 750.0,
+      "after": 300.0,
+      "delta": -450.0,
+      "change_percent": -60.0,
+      "change": "measured"
+    },
+    {
+      "key": "page_content_load_ms",
+      "name": "Page onContentLoad",
+      "unit": "ms",
+      "before": 800.0,
+      "after": 500.0,
+      "delta": -300.0,
+      "change_percent": -37.5,
+      "change": "measured"
+    },
+    {
+      "key": "page_load_ms",
+      "name": "Page onLoad",
+      "unit": "ms",
+      "before": 1000.0,
+      "after": 600.0,
+      "delta": -400.0,
+      "change_percent": -40.0,
+      "change": "measured"
+    },
+    {
+      "key": "request_window_ms",
+      "name": "Request window",
+      "unit": "ms",
+      "before": 1060.0,
+      "after": 560.0,
+      "delta": -500.0,
+      "change_percent": -47.17,
+      "change": "measured"
+    }
+  ],
+  "cache": {
+    "before": {
+      "recorded": true,
+      "requests": {
+        "memory_cache": 0,
+        "disk_cache": 1,
+        "service_worker": 0,
+        "revalidated": 0,
+        "network": 3,
+        "unknown": 0
+      }
+    },
+    "after": {
+      "recorded": true,
+      "requests": {
+        "memory_cache": 0,
+        "disk_cache": 0,
+        "service_worker": 0,
+        "revalidated": 0,
+        "network": 4,
+        "unknown": 0
+      }
+    },
+    "mix": {
+      "state": "different",
+      "distance_percent": 25.0,
+      "warning_threshold_percent": 10.0
+    }
+  },
+  "warnings": [
+    {
+      "code": "cache_mix_differs",
+      "message": "Cache characteristics differ between captures. Request latency, page timings and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions."
+    }
+  ],
+  "findings": [
+    {
+      "status": "new",
+      "kind": "uncompressed_resource",
+      "title": "Large uncompressed resource",
+      "impact": "medium",
+      "before": null,
+      "after": {
+        "impact": "medium",
+        "confidence": "high",
+        "description": "A 150 KiB CSS resource was transferred without observed compression.",
+        "cost_ms": 0.0,
+        "cost_bytes": 153600,
+        "estimated_saving_ms": null,
+        "estimated_saving_bytes": 107520,
+        "requests": [
+          4
+        ]
+      }
+    },
+    {
+      "status": "resolved",
+      "kind": "failed_requests",
+      "title": "Failed requests",
+      "impact": "high",
+      "before": {
+        "impact": "high",
+        "confidence": "high",
+        "description": "One request failed with HTTP 500.",
+        "cost_ms": 0.0,
+        "cost_bytes": 0,
+        "estimated_saving_ms": null,
+        "estimated_saving_bytes": null,
+        "requests": [
+          4
+        ]
+      },
+      "after": null
+    },
+    {
+      "status": "resolved",
+      "kind": "slow_document",
+      "title": "Slow server response",
+      "impact": "medium",
+      "before": {
+        "impact": "medium",
+        "confidence": "high",
+        "description": "The main document waited 700 ms for its first byte (TTFB).",
+        "cost_ms": 700.0,
+        "cost_bytes": 0,
+        "estimated_saving_ms": 500.0,
+        "estimated_saving_bytes": null,
+        "requests": [
+          1
+        ]
+      },
+      "after": null
+    },
+    {
+      "status": "resolved",
+      "kind": "repeated_cached_requests",
+      "title": "Repeated requests served from cache",
+      "impact": "low",
+      "before": {
+        "impact": "low",
+        "confidence": "medium",
+        "description": "The same GET endpoint was requested twice within 100 ms; the repeats came from the browser cache.",
+        "cost_ms": 0.0,
+        "cost_bytes": 0,
+        "estimated_saving_ms": null,
+        "estimated_saving_bytes": null,
+        "requests": [
+          2,
+          3
+        ]
+      },
+      "after": null
+    }
+  ]
+}
+"#
+
+test "writes the analyze report as JSON" {
+    assert json_report(md_before(), "before.har") == JSON_ANALYZE_GOLDEN
+}
+
+test "writes the comparison as JSON" {
+    assert js_compare() == JSON_COMPARE_GOLDEN
+}
+
+test "writes valid JSON with the schema version first" {
+    for out in [json_report(md_before(), "before.har"), json_report(md_after(), "after.har"), js_compare()] {
+        let c = std.json.Cursor.new(out)
+        assert c.field("schema_version").as_u64()? == 1
+        assert out.starts_with("{\n  \"schema_version\": 1,\n  \"generator\": \"harpeek\",\n")
+        assert out.ends_with("}\n")
+    }
+}
+
+test "never writes URLs, hosts or queries into JSON" {
+    for out in [json_report(md_before(), "before.har"), json_report(md_after(), "after.har"), js_compare()] {
+        assert !out.contains("secret")
+        assert !out.contains("token")
+        assert !out.contains("https")
+        assert !out.contains("\u{1b}")
+    }
+}
+
+test "states how each metric changed" {
+    assert metric_json(.Some(100.0), .Some(75.0), .Milliseconds) == "{\"key\":\"m\",\"name\":\"M\",\"unit\":\"ms\",\"before\":100.0,\"after\":75.0,\"delta\":-25.0,\"change_percent\":-25.0,\"change\":\"measured\"}"
+    assert metric_json(.Some(0.0), .Some(3.0), .Count) == "{\"key\":\"m\",\"name\":\"M\",\"unit\":\"count\",\"before\":0,\"after\":3,\"delta\":3,\"change_percent\":null,\"change\":\"zero_baseline\"}"
+    assert metric_json(.Some(2048.0), .None, .Bytes) == "{\"key\":\"m\",\"name\":\"M\",\"unit\":\"bytes\",\"before\":2048,\"after\":null,\"delta\":null,\"change_percent\":null,\"change\":\"unavailable\"}"
+}
+
+test "rounds milliseconds to drop float noise" {
+    assert rounded(0.1 + 0.2) == 0.3
+    assert rounded(1234.56789) == 1234.568
+    assert std.json.encode(metric_number(.Some(0.1 + 0.2), .Milliseconds)) == "0.3"
+}
+
+test "names every finding kind in snake case" {
+    assert finding_key(.ApiWaterfall) == "api_waterfall"
+    assert finding_key(.CacheUnrecorded) == "cache_not_recorded"
+}
+
+test "assesses an empty comparison" {
+    let empty = harpeek.analysis.Report.from_capture(harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }, .{})
+    let out = json_comparison(harpeek.analysis.compare(empty, empty), [], "a.har", "b.har")
+
+    assert out.contains("\"state\": \"unassessed\"")
+    assert out.contains("\"distance_percent\": null")
+    assert out.contains("\"warnings\": []")
+    assert out.contains("\"findings\": []")
+}

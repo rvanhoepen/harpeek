@@ -21,12 +21,14 @@ test "renders metrics with units" {
     let metrics: Vec<harpeek.analysis.Metric> = [
         harpeek.analysis.Metric {
             name: "Transferred",
+            key: "transferred_bytes",
             before: .Some(2048.0),
             after: .None,
             unit: .Bytes,
         },
         harpeek.analysis.Metric {
             name: "Mean latency",
+            key: "mean_latency_ms",
             before: .Some(100.0),
             after: .Some(75.0),
             unit: .Milliseconds,

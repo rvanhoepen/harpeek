@@ -64,8 +64,8 @@ before and after a change.
 ```sh
 harpeek
 harpeek --help
-harpeek analyze <file.har> [--color | --format text|markdown] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color | --format text|markdown]
+harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown|json]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> --interactive
 ```
@@ -75,20 +75,15 @@ text (exit code 2) without one. `inspect` and `compare --interactive` open
 full-screen views (see the
 roadmap); both need a terminal and exit with code 2 and a pointer to the
 text command when there is none. `--interactive` does not combine with
-`--color` or `--format`. `--format markdown` does not combine with
-`--color` (Markdown is never colored); `--format` is given at most once.
+`--color` or `--format`. `--format markdown` and `--format json` do not
+combine with `--color` (neither is ever colored); `--format` is given at
+most once. With `--format json`, stdout holds only the JSON document;
+errors go to stderr.
 `inspect` opens the interactive inspector (see the roadmap); it needs a
 terminal and exits with code 2 and a pointer to `analyze` when there is none.
 Flags may appear anywhere after the command. Thresholds take positive
 integers and apply to `analyze` only; `compare` rejects them because no
 compared metric depends on them.
-
-Planned (not implemented):
-
-```sh
-harpeek analyze <file.har> --format json
-harpeek compare <before.har> <after.har> --format json
-```
 
 Color is explicit opt-in. Exit codes:
 
@@ -480,20 +475,62 @@ pull requests and issues. It reuses the text renderers' number formatting
 - Golden tests in `render/markdown_tests.blood` freeze both outputs for
   two synthetic captures.
 - Export from the interactive compare (`inspect/export.blood`): main puts
-  the comparison's Markdown in `CompareState.markdown` (inspect never
-  calls render). `e` opens a dialog over the screen with an editable file
+  the comparison's Markdown and JSON in `CompareState.markdown` and
+  `.json` (inspect never calls render). `e` opens a dialog over the screen
+  with a format choice (Markdown or JSON; Tab and Shift+Tab switch it, and
+  the choice is remembered for the next export) and an editable file
   name, `harpeek-compare-YYYYMMDD-HHMMSS` in local time (UTC when the
-  time zone cannot be read), relative to the current directory. The `.md`
-  extension is not part of the input: it shows after the cursor and is
-  added on save, once (a typed `.md`, any case, is not doubled). While it
-  is open every printable key is text; Enter saves, Esc cancels (without
-  quitting), an empty name asks for one. The file is opened with
+  time zone cannot be read), relative to the current directory. The
+  extension is not part of the input: the format's (`.md` or `.json`)
+  shows after the cursor and is added on save (a typed `.md` or `.json`,
+  any case, is replaced, not doubled). While it is open every printable
+  key is text; Enter saves, Esc cancels (without quitting), an empty name
+  asks for one. The file is opened with
   `CreateNew`, so an existing file is never overwritten: the dialog stays
   open with "That file already exists" (or a missing-folder or permission
   message). After saving, a notice above the footer names the file. Keys
   only record an `ExportStep` (Open, Save); the run loop's key callback
   calls `run_export_step`, which reads the clock and writes the file, so
   the key logic stays testable (tests use `MemFs` and a fixed clock).
+
+**JSON output**
+
+`render/json.blood` (`json_report`, `json_comparison`), for automation.
+Typed `@derive(std.Json)` structs encoded with `std.json` and
+pretty-printed (two spaces, trailing newline); field order is the struct
+order, lists keep the analysis order. Schema version 1
+(`JSON_SCHEMA_VERSION`): adding fields does not bump it; removing,
+renaming or changing a field's meaning does.
+- Conventions: units in field names (`*_ms`, `*_bytes`, `*_percent`);
+  raw numbers, milliseconds and percentages rounded to 3 decimals to drop
+  float noise; `null` for unavailable values; enum-like values are
+  lowercase snake_case strings; requests by entry number, files by base
+  name; never URLs, hosts, paths or headers.
+- Both documents start with `schema_version`, `generator` ("harpeek")
+  and `kind` ("analysis" or "comparison").
+- Analysis: `file`, `options` (`slow_request_ms`, `oversized_bytes`),
+  `requests` (total, failed, slow, client/server errors, no response,
+  repeated GETs and URLs), `latency_ms` and `network_latency_ms` (min,
+  max, mean, median, p95, or null), `transfer` (transferred and decoded
+  bytes with `*_unknown_requests` coverage counts, oversized count,
+  `by_type`, `largest`), `cache` (`recorded`, request counts per origin),
+  `pages`, `timeline` (request window, unassigned and undated requests),
+  `phases` (cohort, and per phase the requests with a value and their
+  `duration_ms` stats), `findings` (kind, impact, confidence, the prose,
+  `estimated_saving_ms`/`_bytes` or null, `cost_ms`/`_bytes`, `requests`)
+  and `slowest`.
+- Comparison: `before`/`after` (`file`), `metrics` (each with a stable
+  `key` such as `mean_latency_ms`, `name`, `unit` "count"/"ms"/"bytes",
+  `before`, `after`, `delta`, `change_percent`, and `change`: "measured",
+  "zero_baseline" (before 0, after not: no percentage) or "unavailable";
+  counts and bytes are whole numbers), `cache` (both sides' counts and
+  `mix`: state "similar"/"different"/"unassessed", `distance_percent`,
+  `warning_threshold_percent`), `warnings` (`code` such as
+  `cache_mix_differs`, `message`) and `findings` (status
+  "new"/"persisting"/"resolved", kind, title, impact, and a `before` and
+  `after` side with impact, confidence, description, costs, estimated
+  savings and requests, or null).
+- Golden tests in `render/json_tests.blood` freeze both documents.
 
 **Launcher**
 
@@ -547,6 +584,9 @@ Mark items done here when they land.
   "Markdown output" in section 4)
 - Markdown step 2: `e` in the interactive compare saves that Markdown to a
   file. The Markdown export milestone is complete.
+- JSON export: `--format json` for `analyze` and `compare` (schema
+  version 1, see "JSON output" in section 4), and JSON in the compare's
+  export dialog (Tab switches the format).
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -706,9 +746,9 @@ Steps, each a separate commit:
 
 1. **`--format markdown`.** *(done)* For both commands; see "Markdown
    output" in section 4.
-2. **Export from the compare.** *(done)* `e` opens an "Export Markdown"
-   dialog and saves the same Markdown to a file (see "Markdown output" in
-   section 4).
+2. **Export from the compare.** *(done)* `e` opens an export dialog and
+   saves the same Markdown to a file (see "Markdown output" in section 4);
+   JSON export added a Markdown/JSON choice to it.
 
 - `--format markdown` for both commands, comparison first, suitable for
   pasting into a PR: a heading, an aligned table, signed deltas, cache context
@@ -718,7 +758,10 @@ Steps, each a separate commit:
   HAR content, URLs or local paths by default.
 - Golden tests.
 
-### 3. JSON export (next)
+### 3. JSON export (done)
+
+Done: `--format json` and JSON in the compare's export dialog; see "JSON
+output" in section 4.
 
 - `--format json` with a `schema_version` field, explicit units (`*_ms`,
   `*_bytes`), raw numbers, `null` for unavailable values, coverage counts,
@@ -729,7 +772,7 @@ Steps, each a separate commit:
 - No CI failure thresholds until comparison quality and cache caveats exist.
   Budgets and their exit codes come later.
 
-### 4. Docs site (before v0.1.0)
+### 4. Docs site (before v0.1.0) (next)
 
 A documentation site built with [Astro](https://astro.build) and its
 [Starlight](https://starlight.astro.build) docs theme, kept in this

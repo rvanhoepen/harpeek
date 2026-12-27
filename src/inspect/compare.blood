@@ -65,8 +65,9 @@ pub struct CompareState {
     /// One line above the footer until the next key, such as where an
     /// export was saved.
     pub notice: str = "",
-    /// The comparison as Markdown, for `e` (main renders it).
+    /// The comparison as Markdown and JSON, for `e` (main renders them).
     pub markdown: str = "",
+    pub json: str = "",
     pub export: ExportDialog = ExportDialog {},
     /// What the run loop does after this key (see export.blood).
     pub export_step: ExportStep = .None,

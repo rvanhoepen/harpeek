@@ -126,7 +126,8 @@ test "parses the output format" {
 test "rejects invalid output formats" {
     let invalid: Vec<Vec<str>> = [
         ["analyze", "a.har", "--format"],
-        ["analyze", "a.har", "--format", "json"],
+        ["analyze", "a.har", "--format", "yaml"],
+        ["analyze", "a.har", "--format", "json", "--color"],
         ["analyze", "a.har", "--format", "markdown", "--format", "text"],
         ["compare", "a.har", "b.har", "--format", "markdown", "--interactive"],
         ["inspect", "a.har", "--format", "markdown"],

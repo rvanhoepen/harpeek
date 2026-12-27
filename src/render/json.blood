@@ -1,0 +1,541 @@
+namespace harpeek.render
+
+// JSON output (`--format json`), for automation. Schema version 1; see
+// "JSON output" in PLAN.md. Built from typed structs with std.json, never
+// by string interpolation. Units are in field names (`*_ms`, `*_bytes`,
+// `*_percent`), numbers are raw (milliseconds rounded to 3 decimals to
+// drop float noise), and unavailable values are null. Like the other
+// outputs it never carries URLs, hosts, paths or headers: requests appear
+// by entry number and files by base name. Field order is the order of
+// the structs below, and lists keep the analysis order.
+
+/// Bumped when a field is removed, renamed or changes meaning; adding
+/// fields does not bump it.
+pub const JSON_SCHEMA_VERSION: u64 = 1
+
+priv const GENERATOR: str = "harpeek"
+
+// Analyze ----------------------------------------------------------------
+
+@derive(std.Json)
+priv struct JsonAnalysis {
+    schema_version: u64,
+    generator: str,
+    kind: str,
+    file: str,
+    options: JsonOptions,
+    requests: JsonRequestCounts,
+    latency_ms: Option<JsonLatency>,
+    /// Network-served requests only; null when cache use is not recorded.
+    network_latency_ms: Option<JsonLatency>,
+    transfer: JsonTransfer,
+    cache: JsonCache,
+    pages: Vec<JsonPage>,
+    timeline: JsonTimeline,
+    phases: JsonPhases,
+    findings: Vec<JsonFinding>,
+    slowest: Vec<JsonSlow>,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonOptions {
+    slow_request_ms: f64,
+    oversized_bytes: u64,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonRequestCounts {
+    total: u64,
+    failed: u64,
+    slow: u64,
+    client_errors: u64,
+    server_errors: u64,
+    no_response: u64,
+    repeated_gets: u64,
+    repeated_urls: u64,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonLatency {
+    min: f64,
+    max: f64,
+    mean: f64,
+    median: f64,
+    p95: f64,
+}
+
+@derive(std.Json)
+priv struct JsonTransfer {
+    transferred_bytes: u64,
+    /// Requests whose transfer size is not recorded (not in the total).
+    transfer_unknown_requests: u64,
+    decoded_bytes: u64,
+    decoded_unknown_requests: u64,
+    oversized_resources: u64,
+    by_type: Vec<JsonTypeTotal>,
+    largest: Vec<JsonLarge>,
+}
+
+@derive(std.Json)
+priv struct JsonTypeTotal {
+    @std.Json(rename: "type")
+    kind: str,
+    decoded_bytes: u64,
+}
+
+@derive(std.Json)
+priv struct JsonLarge {
+    entry: u64,
+    @std.Json(rename: "type")
+    kind: str,
+    decoded_bytes: u64,
+    transferred_bytes: Option<u64>,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonCache {
+    /// False when the capture does not record cache use (not a Chrome
+    /// DevTools export); the counts are then all "unknown".
+    recorded: bool,
+    requests: JsonOrigins,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonOrigins {
+    memory_cache: u64,
+    disk_cache: u64,
+    service_worker: u64,
+    revalidated: u64,
+    network: u64,
+    unknown: u64,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonPage {
+    number: u64,
+    requests: u64,
+    content_load_ms: Option<f64>,
+    load_ms: Option<f64>,
+    window_ms: Option<f64>,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonTimeline {
+    request_window_ms: Option<f64>,
+    /// Requests that belong to no page.
+    unassigned_requests: u64,
+    /// Requests without a usable start time.
+    undated_requests: u64,
+}
+
+@derive(std.Json)
+priv struct JsonPhases {
+    /// True when only network-served requests are counted.
+    network_only: bool,
+    requests: u64,
+    phases: Vec<JsonPhase>,
+}
+
+@derive(std.Json)
+priv struct JsonPhase {
+    phase: str,
+    /// Requests with a value for this phase.
+    requests: u64,
+    duration_ms: Option<JsonLatency>,
+}
+
+@derive(std.Json)
+priv struct JsonFinding {
+    kind: str,
+    impact: str,
+    confidence: str,
+    title: str,
+    description: str,
+    explanation: str,
+    potential: str,
+    recommendation: str,
+    /// The estimate behind `potential`; null when not estimated.
+    estimated_saving_ms: Option<f64>,
+    estimated_saving_bytes: Option<u64>,
+    cost_ms: f64,
+    cost_bytes: u64,
+    /// Entry numbers of the evidence; the first is the one to look at.
+    requests: Vec<u64>,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonSlow {
+    entry: u64,
+    status: u64,
+    duration_ms: f64,
+}
+
+/// JSON for the analyze command. `name` is the capture's file name.
+pub fn json_report(r: harpeek.analysis.Report, name: str) -> str {
+    let d = r.diagnostics
+    let t = r.transfer
+    let doc = JsonAnalysis {
+        schema_version: JSON_SCHEMA_VERSION,
+        generator: GENERATOR,
+        kind: "analysis",
+        file: name.clone(),
+        options: JsonOptions { slow_request_ms: r.options.slow_request_ms, oversized_bytes: r.options.oversized_bytes },
+        requests: JsonRequestCounts {
+            total: r.stats.total_requests,
+            failed: r.stats.failed_requests,
+            slow: d.slow_requests,
+            client_errors: d.client_errors,
+            server_errors: d.server_errors,
+            no_response: d.no_response,
+            repeated_gets: d.repeated_gets,
+            repeated_urls: d.repeated_urls,
+        },
+        latency_ms: json_latency(r.stats.latency),
+        network_latency_ms: json_latency(r.cache.network_latency),
+        transfer: JsonTransfer {
+            transferred_bytes: t.transferred_bytes,
+            transfer_unknown_requests: t.unknown_transfer,
+            decoded_bytes: t.decoded_bytes,
+            decoded_unknown_requests: t.unknown_decoded,
+            oversized_resources: t.oversized_resources,
+            by_type: [JsonTypeTotal { kind: x.kind.clone(), decoded_bytes: x.bytes } for x in t.by_type],
+            largest: [JsonLarge { entry: x.entry_number, kind: x.kind.clone(), decoded_bytes: x.decoded_bytes, transferred_bytes: x.transferred_bytes } for x in t.largest],
+        },
+        cache: JsonCache { recorded: r.cache.recorded, requests: json_origins(r.cache.counts) },
+        pages: [JsonPage {
+            number: p.number,
+            requests: p.requests,
+            content_load_ms: rounded_opt(p.content_load_ms),
+            load_ms: rounded_opt(p.load_ms),
+            window_ms: rounded_opt(p.window_ms),
+        } for p in r.timeline.pages],
+        timeline: JsonTimeline {
+            request_window_ms: rounded_opt(r.timeline.window_ms),
+            unassigned_requests: r.timeline.unassigned_requests,
+            undated_requests: r.timeline.undated_requests,
+        },
+        phases: JsonPhases {
+            network_only: r.phases.network_only,
+            requests: r.phases.requests,
+            phases: [JsonPhase { phase: phase_key(p.phase), requests: p.requests, duration_ms: json_latency(p.durations) } for p in r.phases.phases],
+        },
+        findings: [json_finding(f) for f in harpeek.analysis.Finding.all(r)],
+        slowest: [JsonSlow { entry: e.entry_number, status: e.status, duration_ms: rounded(e.duration) } for e in d.slowest],
+    }
+
+    pretty(std.json.encode(doc))
+}
+
+// Compare ------------------------------------------------------------------
+
+@derive(std.Json)
+priv struct JsonComparison {
+    schema_version: u64,
+    generator: str,
+    kind: str,
+    before: JsonSide,
+    after: JsonSide,
+    metrics: Vec<JsonMetric>,
+    cache: JsonCacheComparison,
+    warnings: Vec<JsonWarning>,
+    findings: Vec<JsonFindingDiff>,
+}
+
+@derive(std.Json)
+priv struct JsonSide {
+    file: str,
+}
+
+@derive(std.Json)
+priv struct JsonMetric {
+    key: str,
+    name: str,
+    /// "count", "ms" or "bytes". Counts and bytes are whole numbers.
+    unit: str,
+    before: std.json.Value,
+    after: std.json.Value,
+    /// after - before; null when either is unavailable.
+    delta: std.json.Value,
+    /// null unless `change` is "measured".
+    change_percent: Option<f64>,
+    /// "measured", "zero_baseline" (before is 0, after is not, so there is
+    /// no percentage) or "unavailable".
+    change: str,
+}
+
+@derive(std.Json)
+priv struct JsonCacheComparison {
+    before: JsonCache,
+    after: JsonCache,
+    mix: JsonCacheMix,
+}
+
+@derive(std.Json)
+priv struct JsonCacheMix {
+    /// "similar", "different" or "unassessed".
+    state: str,
+    /// Total variation distance between the origin shares; null when
+    /// unassessed.
+    distance_percent: Option<f64>,
+    warning_threshold_percent: f64,
+}
+
+@derive(std.Json)
+priv struct JsonWarning {
+    code: str,
+    message: str,
+}
+
+@derive(std.Json)
+priv struct JsonFindingDiff {
+    /// "new", "persisting" or "resolved".
+    status: str,
+    kind: str,
+    title: str,
+    /// Impact in the after capture, else the before one.
+    impact: str,
+    before: Option<JsonFindingSide>,
+    after: Option<JsonFindingSide>,
+}
+
+@derive(std.Json)
+priv struct JsonFindingSide {
+    impact: str,
+    confidence: str,
+    description: str,
+    cost_ms: f64,
+    cost_bytes: u64,
+    estimated_saving_ms: Option<f64>,
+    estimated_saving_bytes: Option<u64>,
+    requests: Vec<u64>,
+}
+
+/// JSON for the compare command.
+pub fn json_comparison(
+    c: harpeek.analysis.Comparison,
+    diffs: Vec<harpeek.analysis.FindingDiff>,
+    before_name: str,
+    after_name: str
+) -> str {
+    let warnings: Vec<JsonWarning> = []
+
+    if c.cache_mix is .Different { .. } {
+        warnings.push(JsonWarning { code: "cache_mix_differs", message: warning_text(harpeek.analysis.CACHE_WARNING) })
+    }
+
+    let doc = JsonComparison {
+        schema_version: JSON_SCHEMA_VERSION,
+        generator: GENERATOR,
+        kind: "comparison",
+        before: JsonSide { file: before_name.clone() },
+        after: JsonSide { file: after_name.clone() },
+        metrics: [json_metric(m) for m in c.metrics],
+        cache: JsonCacheComparison {
+            before: JsonCache { recorded: c.before_cache.recorded, requests: json_origins(c.before_cache.counts) },
+            after: JsonCache { recorded: c.after_cache.recorded, requests: json_origins(c.after_cache.counts) },
+            mix: json_mix(c.cache_mix),
+        },
+        warnings,
+        findings: [json_finding_diff(d) for d in diffs],
+    }
+
+    pretty(std.json.encode(doc))
+}
+
+// Pieces -------------------------------------------------------------------
+
+priv fn json_metric(m: harpeek.analysis.Metric) -> JsonMetric {
+    let (delta, percent, change): (Option<f64>, Option<f64>, str) = match (m.before, m.after) {
+        (.Some(b), .Some(a)) => {
+            if harpeek.analysis.percent_change(b, a) is .Some(p) {
+                (.Some(a - b), .Some(rounded(p)), "measured")
+            } else {
+                (.Some(a - b), .None, "zero_baseline")
+            }
+        },
+        _ => (.None, .None, "unavailable"),
+    }
+
+    JsonMetric {
+        key: m.key.clone(),
+        name: m.name.clone(),
+        unit: match m.unit {
+            .Count => "count",
+            .Milliseconds => "ms",
+            .Bytes => "bytes",
+        },
+        before: metric_number(m.before, m.unit),
+        after: metric_number(m.after, m.unit),
+        delta: metric_number(delta, m.unit),
+        change_percent: percent,
+        change,
+    }
+}
+
+/// A metric value: whole for counts and bytes, else milliseconds to 3
+/// decimals; null when unavailable.
+priv fn metric_number(x: Option<f64>, unit: harpeek.analysis.MetricUnit) -> std.json.Value {
+    let .Some(v) = x else {
+        return .Null
+    }
+
+    let text = match unit {
+        .Milliseconds => std.json.encode(rounded(v)),
+        _ => if v < 0.0 { "-${(0.0 - v).to_u64()}" } else { "${v.to_u64()}" },
+    }
+
+    .Number { value: std.json.Number { text } }
+}
+
+priv fn json_mix(mix: harpeek.analysis.CacheMix) -> JsonCacheMix {
+    let threshold = harpeek.analysis.CACHE_MIX_WARNING_PERMILLE.to_f64() / 10.0
+
+    match mix {
+        .Similar { distance_permille } => JsonCacheMix { state: "similar", distance_percent: .Some(distance_permille.to_f64() / 10.0), warning_threshold_percent: threshold },
+        .Different { distance_permille } => JsonCacheMix { state: "different", distance_percent: .Some(distance_permille.to_f64() / 10.0), warning_threshold_percent: threshold },
+        .Unassessed => JsonCacheMix { state: "unassessed", distance_percent: .None, warning_threshold_percent: threshold },
+    }
+}
+
+priv fn json_finding(f: harpeek.analysis.Finding) -> JsonFinding {
+    JsonFinding {
+        kind: finding_key(f.kind),
+        impact: impact_key(f.impact),
+        confidence: confidence_key(f.confidence),
+        title: f.title.clone(),
+        description: f.description.clone(),
+        explanation: f.explanation.clone(),
+        potential: f.potential.clone(),
+        recommendation: f.recommendation.clone(),
+        estimated_saving_ms: if f.saving_ms > 0.0 { .Some(rounded(f.saving_ms)) } else { .None },
+        estimated_saving_bytes: if f.saving_bytes > 0 { .Some(f.saving_bytes) } else { .None },
+        cost_ms: rounded(f.cost_ms),
+        cost_bytes: f.cost_bytes,
+        requests: f.entries(),
+    }
+}
+
+priv fn json_finding_side(f: Option<harpeek.analysis.Finding>) -> Option<JsonFindingSide> {
+    let .Some(x) = f else {
+        return .None
+    }
+
+    .Some(JsonFindingSide {
+        impact: impact_key(x.impact),
+        confidence: confidence_key(x.confidence),
+        description: x.description.clone(),
+        cost_ms: rounded(x.cost_ms),
+        cost_bytes: x.cost_bytes,
+        estimated_saving_ms: if x.saving_ms > 0.0 { .Some(rounded(x.saving_ms)) } else { .None },
+        estimated_saving_bytes: if x.saving_bytes > 0 { .Some(x.saving_bytes) } else { .None },
+        requests: x.entries(),
+    })
+}
+
+priv fn json_finding_diff(d: harpeek.analysis.FindingDiff) -> JsonFindingDiff {
+    let f = d.current()
+
+    JsonFindingDiff {
+        status: status_key(d.status),
+        kind: finding_key(f.kind),
+        title: f.title.clone(),
+        impact: impact_key(f.impact),
+        before: json_finding_side(d.before),
+        after: json_finding_side(d.after),
+    }
+}
+
+priv fn json_latency(l: Option<harpeek.analysis.LatencyStats>) -> Option<JsonLatency> {
+    let .Some(x) = l else {
+        return .None
+    }
+
+    .Some(JsonLatency { min: rounded(x.min), max: rounded(x.max), mean: rounded(x.mean), median: rounded(x.median), p95: rounded(x.p95) })
+}
+
+priv fn json_origins(c: harpeek.analysis.OriginCounts) -> JsonOrigins {
+    JsonOrigins {
+        memory_cache: c.memory_cache,
+        disk_cache: c.disk_cache,
+        service_worker: c.service_worker,
+        revalidated: c.revalidated,
+        network: c.network,
+        unknown: c.unknown,
+    }
+}
+
+/// Stable snake_case names for finding kinds.
+pub fn finding_key(kind: harpeek.analysis.FindingKind) -> str {
+    match kind {
+        .ApiWaterfall => "api_waterfall",
+        .Redundant => "redundant_requests",
+        .RepeatedCached => "repeated_cached_requests",
+        .Uncompressed => "uncompressed_resource",
+        .SlowDocument => "slow_document",
+        .SlowApi => "slow_api",
+        .ConnectionSetup => "connection_setup",
+        .Revalidated => "revalidated_requests",
+        .LargeResource => "large_resource",
+        .Failed => "failed_requests",
+        .Slow => "slow_requests",
+        .CacheUnrecorded => "cache_not_recorded",
+    }
+}
+
+priv fn impact_key(i: harpeek.analysis.Impact) -> str {
+    match i {
+        .High => "high",
+        .Medium => "medium",
+        .Low => "low",
+    }
+}
+
+priv fn confidence_key(c: harpeek.analysis.Confidence) -> str {
+    match c {
+        .High => "high",
+        .Medium => "medium",
+        .Low => "low",
+    }
+}
+
+priv fn status_key(st: harpeek.analysis.DiffStatus) -> str {
+    match st {
+        .New => "new",
+        .Persisting => "persisting",
+        .Resolved => "resolved",
+    }
+}
+
+priv fn phase_key(p: harpeek.analysis.Phase) -> str {
+    match p {
+        .Blocked => "blocked",
+        .Dns => "dns",
+        .Connect => "connect",
+        .Send => "send",
+        .Wait => "wait",
+        .Receive => "receive",
+    }
+}
+
+/// The shared warning without its "Warning: " prefix.
+priv fn warning_text(w: str) -> str {
+    if w.starts_with("Warning: ") { w[9..w.len()].clone() } else { w.clone() }
+}
+
+/// Milliseconds and percentages to 3 decimals, dropping float noise such
+/// as 0.30000000000000004.
+priv fn rounded(x: f64) -> f64 {
+    std.f64.round(x * 1000.0) / 1000.0
+}
+
+priv fn rounded_opt(x: Option<f64>) -> Option<f64> {
+    if x is .Some(v) { .Some(rounded(v)) } else { .None }
+}
+
+/// Two-space indented, ending in a newline.
+priv fn pretty(compact: str) -> str {
+    let out = std.json.format_pretty(compact) ?? compact
+
+    out.push("\n")
+    out
+}

@@ -4,6 +4,7 @@ priv fn exporting() -> CompareState {
     let s = compared()
 
     s.markdown = "## Harpeek comparison\n"
+    s.json = "{}\n"
     s
 }
 
@@ -45,9 +46,9 @@ test "opens the dialog with a stamped name" {
 
     let app = compare_frame(s, 100, 30)
 
-    assert app.contains("Export Markdown")
+    assert app.contains("Export")
     assert app.contains("File harpeek-compare-20261227-090503▏.md")
-    assert app.contains("Enter save  Esc cancel")
+    assert app.contains("Tab format  Enter save  Esc cancel")
 }
 
 test "edits the name, taking every key as text" {
@@ -58,7 +59,9 @@ test "edits the name, taking every key as text" {
     type_name(mut s, "q1/e.md")
     assert s.export.name == "q1/e.md"
     assert s.tab == .Overview
-    assert compare_hit(mut s, terminal.KEY_TAB) == .None
+    // Tab switches the format, not the view.
+    assert compare_hit(mut s, terminal.KEY_TAB) == .Redraw
+    assert s.tab == .Overview
     assert s.export.open
 }
 
@@ -152,13 +155,13 @@ test "opens from the run loop with the clock" {
 }
 
 test "adds the extension once" {
-    assert export_target("report") == "report.md"
-    assert export_target("  report  ") == "report.md"
-    assert export_target("report.md") == "report.md"
-    assert export_target("report.MD") == "report.md"
-    assert export_target("q1/e") == "q1/e.md"
-    assert export_target("") == ""
-    assert export_target(" .md") == ""
+    assert export_target("report", .Markdown) == "report.md"
+    assert export_target("  report  ", .Markdown) == "report.md"
+    assert export_target("report.md", .Markdown) == "report.md"
+    assert export_target("report.MD", .Markdown) == "report.md"
+    assert export_target("q1/e", .Markdown) == "q1/e.md"
+    assert export_target("", .Markdown) == ""
+    assert export_target(" .md", .Markdown) == ""
 }
 
 test "saves a name typed with .md without doubling it" {
@@ -189,6 +192,59 @@ test "fits the dialog on a narrow screen" {
 
     let app = compare_frame(s, 40, 20)
 
-    assert app.contains("Export Markdown")
-    assert app.contains("Enter save  Esc cancel")
+    assert app.contains("Export")
+    assert app.contains("Format [Markdown]")
+    assert app.contains("Tab format  Enter save")
+}
+
+test "switches between Markdown and JSON with Tab" {
+    let s = exporting()
+
+    open_at(mut s, 1798362303000000000)
+    assert s.export.format == .Markdown
+    assert compare_frame(s, 100, 30).contains("Format [Markdown]  JSON")
+
+    assert compare_hit(mut s, terminal.KEY_TAB) == .Redraw
+    assert s.export.format == .Json
+    assert s.export.open
+    assert s.tab == .Overview
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("Format  Markdown  [JSON]")
+    assert app.contains("File harpeek-compare-20261227-090503▏.json")
+
+    compare_hit(mut s, terminal.KEY_TAB)
+    assert s.export.format == .Markdown
+}
+
+test "saves JSON and remembers the format" {
+    let s = exporting()
+
+    open_at(mut s, 1798362303000000000)
+    compare_hit(mut s, terminal.KEY_TAB)
+    compare_hit(mut s, terminal.KEY_ENTER)
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        run_export_step(mut s)
+        assert std.sys.Fs.read_text("harpeek-compare-20261227-090503.json")? == "{}\n"
+        assert !std.sys.Fs.exists("harpeek-compare-20261227-090503.md")?
+    }
+
+    assert s.notice == "Saved the comparison as JSON: harpeek-compare-20261227-090503.json"
+
+    // The next export starts in JSON, after a save or a cancel.
+    open_at(mut s, 0)
+    assert s.export.format == .Json
+    compare_hit(mut s, terminal.KEY_ESCAPE)
+    open_at(mut s, 0)
+    assert s.export.format == .Json
+}
+
+test "replaces a typed extension with the chosen one" {
+    assert export_target("data", .Json) == "data.json"
+    assert export_target("data.json", .Json) == "data.json"
+    assert export_target("data.md", .Json) == "data.json"
+    assert export_target("data.JSON", .Markdown) == "data.md"
+    assert export_target(".json", .Json) == ""
 }

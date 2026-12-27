@@ -51,16 +51,20 @@ pub fn run(args: Vec<str>) -> Outcome needs {
             .Analyze { path, color, options, format } => {
                 let report = load(path, options)?
 
-                if format == .Markdown { render.markdown_report(report, fmt.base_name(path)) } else { render.report(report, color) }
+                match format {
+                    .Text => render.report(report, color),
+                    .Markdown => render.markdown_report(report, fmt.base_name(path)),
+                    .Json => render.json_report(report, fmt.base_name(path)),
+                }
             },
             .Compare { before, after, color, format } => {
                 let b = load(before, .{})?
                 let a = load(after, .{})?
 
-                if format == .Markdown {
-                    render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after))
-                } else {
-                    render.comparison(analysis.compare(b, a), color)
+                match format {
+                    .Text => render.comparison(analysis.compare(b, a), color),
+                    .Markdown => render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after)),
+                    .Json => render.json_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after)),
                 }
             },
             .Inspect { path, options } => {
@@ -171,12 +175,13 @@ priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
     }
 }
 
-/// Gives the interactive compare its Markdown for `e`, the same as
-/// `compare --format markdown` writes.
+/// Gives the interactive compare its Markdown and JSON for `e`, the same
+/// as `compare --format markdown` and `--format json` write.
 priv fn exportable(move state: inspect.CompareState, before: str, after: str) -> inspect.CompareState {
     let s = state
 
     s.markdown = render.markdown_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after))
+    s.json = render.json_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after))
     s
 }
 

@@ -1,13 +1,14 @@
 namespace harpeek.cli
 
 pub const USAGE: str = "Usage:
-  harpeek analyze <file.har> [--color | --format text|markdown] [--slow-ms <ms>] [--oversized-kib <KiB>]
-  harpeek compare <before.har> <after.har> [--color | --format text|markdown | --interactive]
+  harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
+  harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 
 Options:
   --color                Color terminal output
-  --format <format>      Output as text (default) or markdown, for pull requests
+  --format <format>      Output as text (default), markdown (for pull
+                         requests) or json (for automation)
   --interactive          Explore the comparison full screen
   --slow-ms <ms>         Requests taking at least this long are slow (default 500)
   --oversized-kib <KiB>  Decoded resources at least this large are oversized (default 512)
@@ -19,6 +20,8 @@ pub enum Format {
     Text,
     /// For pull requests and issues; never colored.
     Markdown,
+    /// For automation; never colored.
+    Json,
 }
 
 pub enum Command {
@@ -107,8 +110,8 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
 
     let format = format ?? .Text
 
-    // Markdown is never colored.
-    if color && format == .Markdown {
+    // Markdown and JSON are never colored.
+    if color && format != .Text {
         return .None
     }
 
@@ -141,12 +144,14 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
     .None
 }
 
-/// "text" or "markdown"; JSON comes later (roadmap 3).
+/// "text", "markdown" or "json".
 priv fn parse_format(text: str) -> Option<Format> {
     if text == "text" {
         .Some(.Text)
     } else if text == "markdown" {
         .Some(.Markdown)
+    } else if text == "json" {
+        .Some(.Json)
     } else {
         .None
     }

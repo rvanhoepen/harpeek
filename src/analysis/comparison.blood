@@ -10,6 +10,9 @@ pub enum MetricUnit {
 /// One before/after row; None means the value is unavailable.
 pub struct Metric {
     pub name: str,
+    /// Stable identifier for machine output, with the unit as a suffix
+    /// where there is one ("mean_latency_ms").
+    pub key: str,
     pub before: Option<f64>,
     pub after: Option<f64>,
     pub unit: MetricUnit,
@@ -53,24 +56,26 @@ pub struct Comparison {
 
 pub fn compare(before: Report, after: Report) -> Comparison {
     let metrics: Vec<Metric> = [
-        count_metric("Requests", before.stats.total_requests, after.stats.total_requests),
-        count_metric("Failed requests", before.stats.failed_requests, after.stats.failed_requests),
+        count_metric("Requests", "requests", before.stats.total_requests, after.stats.total_requests),
+        count_metric("Failed requests", "failed_requests", before.stats.failed_requests, after.stats.failed_requests),
         Metric {
             name: "Transferred",
+            key: "transferred_bytes",
             before: known_transfer(before.transfer),
             after: known_transfer(after.transfer),
             unit: .Bytes,
         },
-        latency_metric("Mean latency", before.stats.latency, after.stats.latency) { l => l.mean },
-        latency_metric("Median latency", before.stats.latency, after.stats.latency) { l => l.median },
-        latency_metric("P95 latency", before.stats.latency, after.stats.latency) { l => l.p95 },
-        latency_metric("Network mean latency", before.cache.network_latency, after.cache.network_latency) { l => l.mean },
-        latency_metric("Network median latency", before.cache.network_latency, after.cache.network_latency) { l => l.median },
-        latency_metric("Network P95 latency", before.cache.network_latency, after.cache.network_latency) { l => l.p95 },
-        page_metric("Page onContentLoad", before.timeline, after.timeline) { p => p.content_load_ms },
-        page_metric("Page onLoad", before.timeline, after.timeline) { p => p.load_ms },
+        latency_metric("Mean latency", "mean_latency_ms", before.stats.latency, after.stats.latency) { l => l.mean },
+        latency_metric("Median latency", "median_latency_ms", before.stats.latency, after.stats.latency) { l => l.median },
+        latency_metric("P95 latency", "p95_latency_ms", before.stats.latency, after.stats.latency) { l => l.p95 },
+        latency_metric("Network mean latency", "network_mean_latency_ms", before.cache.network_latency, after.cache.network_latency) { l => l.mean },
+        latency_metric("Network median latency", "network_median_latency_ms", before.cache.network_latency, after.cache.network_latency) { l => l.median },
+        latency_metric("Network P95 latency", "network_p95_latency_ms", before.cache.network_latency, after.cache.network_latency) { l => l.p95 },
+        page_metric("Page onContentLoad", "page_content_load_ms", before.timeline, after.timeline) { p => p.content_load_ms },
+        page_metric("Page onLoad", "page_load_ms", before.timeline, after.timeline) { p => p.load_ms },
         Metric {
             name: "Request window",
+            key: "request_window_ms",
             before: before.timeline.window_ms,
             after: after.timeline.window_ms,
             unit: .Milliseconds,
@@ -129,9 +134,10 @@ pub fn mix_distance_permille(a: OriginCounts, b: OriginCounts) -> Option<u64> {
     .Some(scaled * 500 / (total_a * total_b))
 }
 
-priv fn count_metric(name: str, before: u64, after: u64) -> Metric {
+priv fn count_metric(name: str, key: str, before: u64, after: u64) -> Metric {
     Metric {
         name: name.clone(),
+        key: key.clone(),
         before: .Some(before.to_f64()),
         after: .Some(after.to_f64()),
         unit: .Count,
@@ -148,12 +154,14 @@ priv fn known_transfer(transfer: TransferStats) -> Option<f64> {
 
 priv fn latency_metric(
     name: str,
+    key: str,
     before: Option<LatencyStats>,
     after: Option<LatencyStats>,
     pick: LatencyStats -> f64
 ) -> Metric {
     Metric {
         name: name.clone(),
+        key: key.clone(),
         before: pick_latency(before, pick),
         after: pick_latency(after, pick),
         unit: .Milliseconds,
@@ -163,12 +171,14 @@ priv fn latency_metric(
 /// Compares a page event only when each capture has exactly one page.
 priv fn page_metric(
     name: str,
+    key: str,
     before: Timeline,
     after: Timeline,
     pick: PageStats -> Option<f64>
 ) -> Metric {
     Metric {
         name: name.clone(),
+        key: key.clone(),
         before: pick_page(before, pick),
         after: pick_page(after, pick),
         unit: .Milliseconds,

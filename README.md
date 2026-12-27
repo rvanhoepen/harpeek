@@ -61,8 +61,8 @@ installing the compiler.
 
 ```text
 harpeek
-harpeek analyze <file.har> [--color | --format text|markdown] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color | --format text|markdown | --interactive]
+harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 ```
 
@@ -70,6 +70,7 @@ harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 | --- | --- |
 | `--color` | Color terminal output |
 | `--format markdown` | Markdown for pull requests and issues: tables, findings, no URLs (default `text`) |
+| `--format json` | JSON for automation: raw numbers with units in the field names, `null` when unavailable |
 | `--interactive` | Explore the comparison full screen (`compare`) |
 | `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
 | `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
@@ -137,6 +138,31 @@ new, persisting or resolved:
 | Resolved | Medium | Slow server response        | 700 ms |       - |
 ```
 
+### JSON
+
+`--format json` writes one JSON document to stdout (errors go to stderr),
+starting with `"schema_version": 1`. Units are in the field names
+(`median_latency_ms`, `transferred_bytes`), values are raw numbers, and
+unavailable values are `null`. In a comparison each metric says how it
+changed:
+
+```json
+{
+  "key": "median_latency_ms",
+  "name": "Median latency",
+  "unit": "ms",
+  "before": 90.0,
+  "after": 85.0,
+  "delta": -5.0,
+  "change_percent": -5.556,
+  "change": "measured"
+}
+```
+
+`change` is `measured`, `zero_baseline` (the before value is 0, so there is
+no percentage) or `unavailable`. Like the other outputs, JSON never
+contains URLs, hosts or local folders.
+
 ### `inspect`
 
 Opens a full-screen inspector in the terminal:
@@ -163,7 +189,7 @@ Opens a full-screen inspector in the terminal:
 | ↑/↓, j/k, Home/End, g/G | Move the selection |
 | ←/→, h/l | In Issues, pick a request of the selected finding |
 | / | Filter Requests and Waterfall (or Endpoints and Resources in the compare): words like `js`, `post`, `4xx`, `404`, `failed`, `-png`; Enter keeps it, Esc clears it |
-| e | In the compare, save it as Markdown: edit the suggested `harpeek-compare-<date>-<time>` name (`.md` is added), Enter saves (never over an existing file), Esc cancels |
+| e | In the compare, save it as Markdown or JSON (Tab switches): edit the suggested `harpeek-compare-<date>-<time>` name (the extension is added), Enter saves (never over an existing file), Esc cancels |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
 | Esc / q | Close the details pane on narrow terminals; Esc also clears a filter; otherwise quit |

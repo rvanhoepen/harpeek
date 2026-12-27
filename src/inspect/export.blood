@@ -1,20 +1,51 @@
 namespace harpeek.inspect
 
-// Exporting the compare as Markdown. `e` opens a dialog with a file name
-// stamped with the local date and time; the name can be edited (the `.md`
-// extension is fixed and added on save), Enter saves and Esc cancels. The file is created new, never overwritten: a
+// Exporting the compare as Markdown or JSON. `e` opens a dialog with a
+// file name stamped with the local date and time; Tab switches the format,
+// the name can be edited (the extension follows the format and is added on
+// save), Enter saves and Esc cancels. The format is remembered for the
+// next export. The file is created new, never overwritten: a
 // name that exists keeps the dialog open with a message.
 //
-// main renders the Markdown into CompareState.markdown up front (inspect
+// main renders both into CompareState.markdown and .json up front (inspect
 // does not call render). Key handling stays pure: it records an
 // ExportStep, and the run loop, which has the clock and the file system,
 // carries it out with run_export_step.
 
-/// The compare's "Export Markdown" dialog.
+/// What the export writes.
+@derive(Copy, Eq)
+pub enum ExportFormat {
+    Markdown,
+    Json,
+}
+
+pub fn ExportFormat.label(f: ExportFormat) -> str {
+    match f {
+        .Markdown => "Markdown",
+        .Json => "JSON",
+    }
+}
+
+pub fn ExportFormat.extension(f: ExportFormat) -> str {
+    match f {
+        .Markdown => ".md",
+        .Json => ".json",
+    }
+}
+
+priv fn ExportFormat.other(f: ExportFormat) -> ExportFormat {
+    match f {
+        .Markdown => .Json,
+        .Json => .Markdown,
+    }
+}
+
+/// The compare's export dialog.
 pub struct ExportDialog {
     pub open: bool = false,
-    /// The file name being edited, without the `.md` extension, relative
-    /// to the current directory.
+    pub format: ExportFormat = .Markdown,
+    /// The file name being edited, without the extension, relative to the
+    /// current directory.
     pub name: str = "",
     /// Why the last save failed, shown in the dialog until the next edit.
     pub error: str = "",
@@ -33,7 +64,7 @@ pub enum ExportStep {
 /// The longest file name the dialog accepts.
 priv const EXPORT_NAME_MAX: u64 = 200
 
-/// "harpeek-compare-20261227-143205" (the dialog adds ".md"): sorts by
+/// "harpeek-compare-20261227-143205" (the dialog adds the extension): sorts by
 /// time, and a new one every second, so exports rarely collide.
 pub fn export_file_name(now: std.time.DateTime) -> str {
     let month: u8 = now.date.month
@@ -81,12 +112,18 @@ priv fn edit_text_key(mut text: str, ev: terminal.Event, max: u64) -> bool {
 /// Keys while the dialog is open; it takes them all.
 priv fn export_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
     if pressed(ev, terminal.KEY_ESCAPE, 0) {
-        s.export = ExportDialog {}
+        s.export = ExportDialog { format: s.export.format }
+        return .Redraw
+    }
+
+    if pressed(ev, terminal.KEY_TAB, 0) || pressed(ev, terminal.KEY_TAB, terminal.MOD_SHIFT) {
+        s.export.format = s.export.format.other()
+        s.export.error = ""
         return .Redraw
     }
 
     if pressed(ev, terminal.KEY_ENTER, 0) {
-        if export_target(s.export.name).is_empty() {
+        if export_target(s.export.name, s.export.format).is_empty() {
             s.export.error = "Type a file name."
         } else {
             s.export_step = .Save
@@ -103,21 +140,25 @@ priv fn export_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
     .None
 }
 
-/// The file to write: the name without surrounding spaces, plus ".md".
-/// A typed ".md" (any case) is not doubled. Empty when there is no name.
-priv fn export_target(name: str) -> str {
+/// The file to write: the name without surrounding spaces, plus the
+/// format's extension. A typed ".md" or ".json" (any case) is replaced,
+/// not doubled. Empty when there is no name.
+priv fn export_target(name: str, format: ExportFormat) -> str {
     let stem = trimmed_name(name)
     let lower = lowered(stem)
 
-    if lower.ends_with(".md") {
-        stem = stem[0..stem.len() - 3].clone()
+    for ext in [".md", ".json"] {
+        if lower.ends_with(ext) {
+            stem = stem[0..stem.len() - ext.len()].clone()
+            break
+        }
     }
 
     if trimmed_name(stem).is_empty() {
         return ""
     }
 
-    "$stem.md"
+    "$stem${format.extension()}"
 }
 
 /// `name` without spaces at either end.
@@ -160,15 +201,17 @@ pub fn run_export_step(mut s: CompareState) needs {
 }
 
 priv fn open_export(mut s: CompareState, now: std.time.DateTime) {
-    s.export = ExportDialog { open: true, name: export_file_name(now) }
+    s.export = ExportDialog { open: true, format: s.export.format, name: export_file_name(now) }
 }
 
 priv fn save_export(mut s: CompareState) needs {
     std.sys.Fs,
 } {
-    let name = export_target(s.export.name)
+    let format = s.export.format
+    let name = export_target(s.export.name, format)
+    let text = if format == .Json { s.json.clone() } else { s.markdown.clone() }
     let saved = try {
-        write_new_file(name, s.markdown)?
+        write_new_file(name, text)?
         true
     } catch {
         std.sys.IoError { kind, .. } => {
@@ -178,8 +221,8 @@ priv fn save_export(mut s: CompareState) needs {
     }
 
     if saved {
-        s.export = ExportDialog {}
-        s.notice = "Saved the comparison as Markdown: $name"
+        s.export = ExportDialog { format }
+        s.notice = "Saved the comparison as ${format.label()}: $name"
     }
 }
 
@@ -220,9 +263,6 @@ priv fn name_field(name: str, width: u64) -> str {
     "…${name[n + 2 - width..n].clone()}▏"
 }
 
-/// The fixed extension after the field.
-priv const EXPORT_EXTENSION: str = ".md"
-
 /// The dialog, over the middle of the screen.
 priv fn draw_export(s: CompareState, mut v: tui.View<Msg>) {
     let th = v.theme()
@@ -241,14 +281,15 @@ priv fn draw_export(s: CompareState, mut v: tui.View<Msg>) {
             width: .fixed(width),
         },
     ) { mut v =>
-        draw_line(toned("Export Markdown", .Heading), mut v)
+        draw_line(toned("Export", .Heading), mut v)
         draw_line(toned("Saves the comparison in the current folder.", .Quiet), mut v)
         draw_line(blank(), mut v)
+        draw_line(format_line(s.export.format), mut v)
         let field = Line {
             spans: [
                 Span { text: "File ", tone: .Quiet, width: 5 },
-                Span { text: name_field(s.export.name, if inner > 8 { inner - 8 } else { 1 }) },
-                Span { text: EXPORT_EXTENSION, tone: .Quiet, fill: true },
+                Span { text: name_field(s.export.name, if inner > 10 { inner - 10 } else { 1 }) },
+                Span { text: s.export.format.extension(), tone: .Quiet, fill: true },
             ],
         }
 
@@ -262,6 +303,23 @@ priv fn draw_export(s: CompareState, mut v: tui.View<Msg>) {
             draw_line(toned(s.export.error, .Warn), mut v)
         }
 
-        draw_line(toned("Enter save  Esc cancel", .Quiet), mut v)
+        draw_line(toned("Tab format  Enter save  Esc cancel", .Quiet), mut v)
     }
+}
+
+/// "Format [Markdown]  JSON ": the chosen one bracketed and bright.
+priv fn format_line(chosen: ExportFormat) -> Line {
+    let spans: Vec<Span> = [Span { text: "Format ", tone: .Quiet, width: 7 }]
+
+    for f in [ExportFormat.Markdown, ExportFormat.Json] {
+        let on = f == chosen
+
+        spans.push(Span {
+            text: if on { "[${f.label()}]" } else { " ${f.label()} " },
+            tone: if on { .Heading } else { .Quiet },
+            width: (f.label().len() + 3).to_u16(),
+        })
+    }
+
+    Line { spans }
 }
