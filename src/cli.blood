@@ -7,6 +7,8 @@ pub const USAGE: str = "Usage:
 
 Options:
   --color                Color terminal output
+  -                      In place of a file: read the capture from stdin
+                         (analyze and compare, once)
   --format <format>      Output as text (default), markdown (for pull
                          requests) or json (for automation)
   --interactive          Explore the comparison full screen
@@ -110,6 +112,20 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
 
     // The full-screen views pick their own presentation.
     if interactive && format.is_some() {
+        return .None
+    }
+
+    // `-` reads a capture from stdin: once at most, and not for the
+    // full-screen views, which need stdin to be the terminal.
+    let from_stdin: u64 = 0
+
+    for o in operands {
+        if o == "-" {
+            from_stdin += 1
+        }
+    }
+
+    if from_stdin > 1 || (from_stdin > 0 && (inspect || interactive)) {
         return .None
     }
 

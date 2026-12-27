@@ -78,7 +78,10 @@ text command when there is none. `--interactive` does not combine with
 `--color` or `--format`. `--format markdown` and `--format json` do not
 combine with `--color` (neither is ever colored); `--format` is given at
 most once. With `--format json`, stdout holds only the JSON document;
-errors go to stderr.
+errors go to stderr. A file operand of `-` reads the capture from stdin
+(at most 1 GiB) for `analyze` and one side of `compare`; reports name it
+"stdin". `compare - -`, `inspect -` and `compare --interactive` with `-`
+are usage errors (the full-screen views need stdin to be the terminal).
 `inspect` opens the interactive inspector (see the roadmap); it needs a
 terminal and exits with code 2 and a pointer to `analyze` when there is none.
 Flags may appear anywhere after the command. Thresholds take positive
@@ -629,6 +632,7 @@ Mark items done here when they land.
 - Sample sizes in the compare's Endpoints: "~" on changes from fewer than
   3 timed requests a side
 - `compare --ignore-origin`
+- Reading a capture from stdin with `-`
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five

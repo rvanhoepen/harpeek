@@ -68,6 +68,7 @@ harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 
 | Option | Meaning |
 | --- | --- |
+| `-` | In place of a file, read the capture from stdin (`analyze`, and one side of `compare`), e.g. `gunzip -c capture.har.gz \| harpeek analyze -` |
 | `--color` | Color terminal output |
 | `--format markdown` | Markdown for pull requests and issues: tables, findings, no URLs (default `text`) |
 | `--format json` | JSON for automation: raw numbers with units in the field names, `null` when unavailable |

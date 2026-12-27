@@ -147,3 +147,22 @@ test "parses ignoring origins for compare" {
     assert parse(["analyze", "a.har", "--ignore-origin"]).is_none()
     assert parse(["inspect", "a.har", "--ignore-origin"]).is_none()
 }
+
+test "reads one capture from stdin with -" {
+    assert parse(["analyze", "-"]) is .Some(.Analyze { .. })
+    assert parse(["analyze", "-", "--format", "json"]) is .Some(.Analyze { format: .Json, .. })
+    assert parse(["compare", "-", "b.har"]) is .Some(.Compare { .. })
+    assert parse(["compare", "a.har", "-", "--format", "markdown"]) is .Some(.Compare { .. })
+}
+
+test "rejects stdin twice or for the full-screen views" {
+    let invalid: Vec<Vec<str>> = [
+        ["compare", "-", "-"],
+        ["inspect", "-"],
+        ["compare", "-", "b.har", "--interactive"],
+    ]
+
+    for args in invalid {
+        assert parse(args).is_none()
+    }
+}

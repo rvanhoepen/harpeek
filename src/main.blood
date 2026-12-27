@@ -53,8 +53,8 @@ pub fn run(args: Vec<str>) -> Outcome needs {
 
                 match format {
                     .Text => render.report(report, color),
-                    .Markdown => render.markdown_report(report, fmt.base_name(path)),
-                    .Json => render.json_report(report, fmt.base_name(path)),
+                    .Markdown => render.markdown_report(report, file_label(path)),
+                    .Json => render.json_report(report, file_label(path)),
                 }
             },
             .Compare { before, after, color, format, ignore_origin } => {
@@ -63,8 +63,8 @@ pub fn run(args: Vec<str>) -> Outcome needs {
 
                 match format {
                     .Text => render.comparison(analysis.compare(b, a), color),
-                    .Markdown => render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after), ignore_origin),
-                    .Json => render.json_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), fmt.base_name(before), fmt.base_name(after), ignore_origin),
+                    .Markdown => render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), file_label(before), file_label(after), ignore_origin),
+                    .Json => render.json_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), file_label(before), file_label(after), ignore_origin),
                 }
             },
             .Inspect { path, options } => {
@@ -147,6 +147,7 @@ priv enum Opened {
 
 priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
     std.sys.Fs,
+    std.sys.Stdio,
 } {
     let current = ""
 
@@ -186,8 +187,8 @@ priv fn exportable(move state: inspect.CompareState, before: str, after: str, ig
     let s = state
 
     s.origins_ignored = ignore_origin
-    s.markdown = render.markdown_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after), ignore_origin)
-    s.json = render.json_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after), ignore_origin)
+    s.markdown = render.markdown_comparison(s.comparison, s.finding_diffs, file_label(before), file_label(after), ignore_origin)
+    s.json = render.json_comparison(s.comparison, s.finding_diffs, file_label(before), file_label(after), ignore_origin)
     s
 }
 
@@ -262,14 +263,28 @@ priv fn finish(status: i32, command: str, text_command: str) -> u8 needs {
     1
 }
 
+/// The most a capture read from stdin may hold.
+priv const STDIN_MAX_BYTES: u64 = 1073741824
+
+/// Reads and analyzes a capture; `-` reads it from stdin.
 priv fn load(path: str, options: analysis.Options) -> analysis.Report needs {
     std.sys.Fs,
+    std.sys.Stdio,
 } fails {
     std.sys.IoError,
     std.Malformed,
     std.json.Bad,
 } {
-    let source = std.sys.Fs.read_text(path)?
+    let source = if path == "-" {
+        std.sys.Stdio.read_all_bytes(STDIN_MAX_BYTES)?.to_str()?
+    } else {
+        std.sys.Fs.read_text(path)?
+    }
 
     analysis.Report.from_capture(har.parse(source)?, options)
+}
+
+/// How reports name a capture: its base name, or "stdin" for `-`.
+priv fn file_label(path: str) -> str {
+    if path == "-" { "stdin" } else { fmt.base_name(path) }
 }
