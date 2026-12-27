@@ -1228,6 +1228,9 @@ Harpeek's dependencies. Until then this is an idea, not a commitment.
    (the docs site's pages, and the README's overview if it changes).
 6. Commit with Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`,
    `docs:`, `chore:`). Branches, pushes and PRs need the developer's approval.
+   Pull requests are squash-merged with their title as the commit, so the
+   title is a Conventional Commit too, starting in lowercase;
+   `.github/workflows/pr-title.yml` checks it, for release-please to read.
 
 ### Engineering conventions
 

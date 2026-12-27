@@ -1,0 +1,48 @@
+name: PR title
+
+# Pull requests are squash-merged with their title as the commit message,
+# so the title must be a Conventional Commit (https://www.conventionalcommits.org):
+# release-please reads those commits to pick the next version and write the
+# changelog. `feat:` is a minor release, `fix:` a patch, and `!` after the
+# type (`feat!:`) or a `BREAKING CHANGE:` footer a major one.
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: Conventional Commit title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Pinned to a commit so a moved tag can't change what runs.
+      - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5 # v6.1.5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # The Conventional Commits types release-please understands.
+          types: |
+            feat
+            fix
+            perf
+            refactor
+            docs
+            test
+            build
+            ci
+            chore
+            revert
+            style
+          requireScope: false
+          # Subjects start in lowercase, like the rest of the history.
+          subjectPattern: ^(?![A-Z]).+$
+          subjectPatternError: |
+            The subject "{subject}" in the title "{title}" starts with an
+            uppercase letter. Start it in lowercase, e.g. "feat: add a waterfall diff".
