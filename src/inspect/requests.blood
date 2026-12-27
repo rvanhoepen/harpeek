@@ -184,6 +184,23 @@ priv fn field_text(r: harpeek.analysis.RequestInfo, field: Field) -> str {
     }
 }
 
+/// The column title, with the sort arrow when the list is sorted by it,
+/// shortened to fit the column.
+priv fn header_title(c: Col, sort: RequestSort) -> str {
+    let marker = sort_marker(sort, c.field)
+
+    if marker.is_empty() {
+        return c.title.clone()
+    }
+
+    let width = column_width(c.field).to_u64()
+    // The titles are ASCII, so bytes are characters.
+    let room = if width > 2 { width - 2 } else { 0 }
+    let title = if c.title.len() > room { c.title[0..room].clone() } else { c.title.clone() }
+
+    "$title $marker"
+}
+
 /// Method and path come from the capture and may hold control characters.
 priv fn is_capture_text(field: Field) -> bool {
     field == .Method || field == .Path
@@ -197,6 +214,10 @@ priv fn requests_key(mut s: State, ev: terminal.Event) -> tui.Action {
 
     if n == 0 {
         return .None
+    }
+
+    if sort_key(mut s, ev) {
+        return .Redraw
     }
 
     let visible = pane_visible(s, s.screen_cols)
@@ -312,7 +333,7 @@ priv fn list_and_summary(s: State, width: u16, screen_rows: u16, summary: bool, 
     v.col(width: .Fill, height: .Fill) { mut v =>
         v.row(width: .Fill, height: .fixed(1), gap: 1) { mut v =>
             for c in cols {
-                cell(mut v, c.title, c, foreground: quiet.foreground, bold: true)
+                cell(mut v, header_title(c, s.sort), c, foreground: quiet.foreground, bold: true)
             }
         }
 

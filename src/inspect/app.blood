@@ -71,6 +71,8 @@ pub struct State {
     pub filter: Filter = Filter {},
     /// The `?` overlay is showing; the next key closes it.
     pub help: bool = false,
+    /// Order of Requests and Waterfall (`s`, `S`).
+    pub sort: RequestSort = RequestSort {},
 }
 
 pub fn State.new(move report: harpeek.analysis.Report, path: str) -> State {

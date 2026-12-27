@@ -1,0 +1,138 @@
+namespace harpeek.inspect
+
+priv fn order(s: State) -> Vec<u64> {
+    [i + 1 for i in shown_requests(s)]
+}
+
+test "cycles the sort key with s" {
+    let s = troubled()
+
+    s.tab = .Requests
+    assert order(s) == [1, 2, 3, 4, 5]
+    assert hit(mut s, 's') == .Redraw
+    assert s.sort.key == .Duration
+    // Ties (#2, #3, #4 at 10 ms) keep file order.
+    assert order(s) == [1, 2, 3, 4, 5]
+    hit(mut s, 's')
+    assert s.sort.key == .Transferred
+    hit(mut s, 's')
+    assert s.sort.key == .Decoded
+    // Only #4 records a decoded size; the rest keep file order after it.
+    assert order(s) == [4, 1, 2, 3, 5]
+    hit(mut s, 's')
+    assert s.sort.key == .Status
+    // No response (#5) goes last.
+    assert order(s) == [1, 3, 2, 4, 5]
+    hit(mut s, 's')
+    assert s.sort.key == .File
+}
+
+test "reverses with S, keeping missing values last" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, 's')
+    hit(mut s, 'S')
+    assert s.sort.reversed
+    assert order(s) == [5, 2, 3, 4, 1]
+
+    // Lowest status first, no response still last.
+    for _ in 0..3 {
+        hit(mut s, 's')
+    }
+
+    assert s.sort.key == .Status
+    assert !s.sort.reversed
+    hit(mut s, 'S')
+    assert order(s) == [2, 4, 3, 1, 5]
+
+    // File order reversed.
+    hit(mut s, 's')
+    hit(mut s, 'S')
+    assert order(s) == [5, 4, 3, 2, 1]
+}
+
+test "keeps the selected request when the order changes" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, 'G')
+    assert selected_request(s) == .Some(4)
+    hit(mut s, 's')
+    hit(mut s, 'S')
+    assert selected_request(s) == .Some(4)
+    assert s.requests.selected == 0
+}
+
+test "marks the sorted column and names the order in the footer" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, 's')
+
+    let app = frame(s, 140, 24)
+
+    assert app.contains("Duration ▼")
+    assert app.row(23).contains("s sort: slowest")
+
+    hit(mut s, 'S')
+    assert frame(s, 140, 24).contains("Duration ▲")
+
+    // The titles shorten to fit their columns.
+    s.sort = RequestSort { key: .Transferred }
+    assert frame(s, 140, 24).contains("Transferr ▼")
+    s.sort = RequestSort { key: .Status }
+    assert frame(s, 140, 24).contains("Stat ▼")
+    s.sort = RequestSort { key: .File, reversed: true }
+    assert frame(s, 140, 24).contains("# ▼")
+}
+
+test "sorts the waterfall with the same order" {
+    let s = troubled()
+
+    s.tab = .Waterfall
+    assert hit(mut s, 's') == .Redraw
+    s.sort = RequestSort { key: .Status, reversed: true }
+    assert order(s) == [2, 4, 3, 1, 5]
+    assert frame(s, 80, 24).row(23).contains("s sort: lowest status")
+
+    // Enter opens the selected request in Requests, in the same order.
+    hit(mut s, terminal.KEY_ENTER)
+    assert s.tab == .Requests
+    assert selected_request(s) == .Some(1)
+}
+
+test "sorts within the filter" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, '/')
+
+    let bytes: [u8] = "get"
+
+    for b in bytes {
+        hit(mut s, b.to_u32())
+    }
+
+    hit(mut s, terminal.KEY_ENTER)
+    s.sort = RequestSort { key: .File, reversed: true }
+    assert order(s) == [4, 3, 2, 1]
+}
+
+test "types s into the filter instead of sorting" {
+    let s = troubled()
+
+    s.tab = .Requests
+    hit(mut s, '/')
+    hit(mut s, 's')
+    assert s.sort.key == .File
+    assert s.filter.text == "s"
+}
+
+test "does not sort other views" {
+    let s = troubled()
+
+    s.tab = .Issues
+    hit(mut s, 's')
+    assert s.sort.key == .File
+}

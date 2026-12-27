@@ -75,6 +75,7 @@ priv fn inspect_help(tab: Tab) -> Vec<HelpSection> {
 
             rows.push(help_row("Enter", "Show or hide the details"))
             rows.push(help_row("PgUp PgDn", "Scroll the details while they cover the list"))
+            rows.push(help_row("s  S", "Sort: next order, reverse"))
             rows.push(help_row("/", "Filter the list"))
             sections.push(HelpSection { title: "Requests", rows })
             sections.push(request_filter_section())
@@ -83,6 +84,7 @@ priv fn inspect_help(tab: Tab) -> Vec<HelpSection> {
             let rows = moving_rows("a request")
 
             rows.push(help_row("Enter", "Open the request in Requests"))
+            rows.push(help_row("s  S", "Sort, shared with Requests"))
             rows.push(help_row("/", "Filter, shared with Requests"))
             sections.push(HelpSection { title: "Waterfall", rows })
             sections.push(request_filter_section())

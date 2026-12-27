@@ -1,0 +1,134 @@
+namespace harpeek.inspect
+
+// Ordering for Requests and Waterfall, which share it (with the filter and
+// the selection). `s` cycles the key, `S` reverses it. Measured keys start
+// largest first; a request without the value goes last whichever way the
+// list runs, and ties keep file order.
+
+@derive(Copy, Eq)
+pub enum SortKey {
+    /// The order of the HAR file, which is start order for DevTools exports.
+    File,
+    Duration,
+    Transferred,
+    Decoded,
+    Status,
+}
+
+@derive(Copy, Eq)
+pub struct RequestSort {
+    pub key: SortKey = .File,
+    /// Against the key's natural direction (file order last first, the
+    /// smallest first).
+    pub reversed: bool = false,
+}
+
+priv fn SortKey.next(k: SortKey) -> SortKey {
+    match k {
+        .File => .Duration,
+        .Duration => .Transferred,
+        .Transferred => .Decoded,
+        .Decoded => .Status,
+        .Status => .File,
+    }
+}
+
+/// For the footer: "file order", "slowest", "largest transfer", ...
+priv fn sort_label(sort: RequestSort) -> str {
+    match (sort.key, sort.reversed) {
+        (.File, false) => "file order",
+        (.File, true) => "last first",
+        (.Duration, false) => "slowest",
+        (.Duration, true) => "fastest",
+        (.Transferred, false) => "most transferred",
+        (.Transferred, true) => "least transferred",
+        (.Decoded, false) => "largest",
+        (.Decoded, true) => "smallest",
+        (.Status, false) => "highest status",
+        (.Status, true) => "lowest status",
+    }
+}
+
+/// The value a request sorts by, if it has one. Status 0 (no response)
+/// sorts as missing.
+priv fn sort_value(r: harpeek.analysis.RequestInfo, key: SortKey) -> Option<f64> {
+    match key {
+        .File => .Some(r.entry_number.to_f64()),
+        .Duration => r.duration_ms,
+        .Transferred => if r.transferred_bytes is .Some(b) { .Some(b.to_f64()) } else { .None },
+        .Decoded => if r.decoded_bytes is .Some(b) { .Some(b.to_f64()) } else { .None },
+        .Status => if r.status > 0 { .Some(r.status.to_f64()) } else { .None },
+    }
+}
+
+/// Orders `positions` (indices into `requests`) by `sort`.
+priv fn sort_positions(mut positions: Vec<u64>, requests: Vec<harpeek.analysis.RequestInfo>, sort: RequestSort) {
+    if sort.key == .File && !sort.reversed {
+        return
+    }
+
+    // File order runs smallest first; measured keys largest first.
+    let descending = (sort.key != .File) != sort.reversed
+
+    positions.sort_by { a, b =>
+        let va = sort_value(requests[a], sort.key)
+        let vb = sort_value(requests[b], sort.key)
+
+        match (va, vb) {
+            (.Some(x), .Some(y)) => {
+                if x == y {
+                    a.cmp(b)
+                } else if (x > y) == descending {
+                    .Less
+                } else {
+                    .Greater
+                }
+            },
+            (.Some(_), .None) => .Less,
+            (.None, .Some(_)) => .Greater,
+            _ => a.cmp(b),
+        }
+    }
+}
+
+/// `s` and `S` in Requests and Waterfall: the next key, or the other
+/// direction. The selected request stays selected.
+priv fn sort_key(mut s: State, ev: terminal.Event) -> bool {
+    let next = pressed(ev, 's', 0)
+    let reverse = pressed(ev, 'S', 0) || pressed(ev, 'S', terminal.MOD_SHIFT)
+
+    if !next && !reverse {
+        return false
+    }
+
+    let keep = selected_request(s)
+
+    if next {
+        s.sort = RequestSort { key: s.sort.key.next() }
+    } else {
+        s.sort.reversed = !s.sort.reversed
+    }
+
+    refilter(mut s, keep)
+    true
+}
+
+/// The arrow after a column title sorted by `key`, if the list is.
+priv fn sort_marker(sort: RequestSort, field: Field) -> str {
+    let key = match field {
+        .Number => SortKey.File,
+        .Duration => SortKey.Duration,
+        .Transferred => SortKey.Transferred,
+        .Decoded => SortKey.Decoded,
+        .Status => SortKey.Status,
+        _ => return "",
+    }
+
+    if key != sort.key || (key == .File && !sort.reversed) {
+        return ""
+    }
+
+    let descending = (sort.key != .File) != sort.reversed
+
+    if descending { "▼" } else { "▲" }
+}

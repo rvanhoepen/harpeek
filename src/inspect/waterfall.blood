@@ -387,6 +387,10 @@ priv fn waterfall_key(mut s: State, ev: terminal.Event) -> tui.Action {
         return .None
     }
 
+    if sort_key(mut s, ev) {
+        return .Redraw
+    }
+
     if tui.matches_chord(tui.chord(terminal.KEY_ENTER, 0), ev) {
         if selected_request(s) is .Some(index) {
             open_in_requests(mut s, index)

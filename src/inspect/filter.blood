@@ -250,15 +250,18 @@ priv fn hints_width(hints: Vec<tui.kit.KeyHint>) -> u64 {
 
 // The inspector's request filter ---------------------------------------------
 
-/// Indices into report.requests the filter lets through, in file order.
+/// Indices into report.requests the filter lets through, in the list's
+/// order (see sort.blood).
 priv fn shown_requests(s: State) -> Vec<u64> {
     let n = s.report.requests.len()
-
-    if s.filter.text.is_empty() {
-        return all_positions(n)
+    let shown = if s.filter.text.is_empty() {
+        all_positions(n)
+    } else {
+        [i for i in 0..n if request_matches(s.filter.text, s.report.requests[i])]
     }
 
-    [i for i in 0..n if request_matches(s.filter.text, s.report.requests[i])]
+    sort_positions(mut shown, s.report.requests, s.sort)
+    shown
 }
 
 /// The selected request's index into report.requests, if any is shown.

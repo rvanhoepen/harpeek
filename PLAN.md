@@ -423,6 +423,17 @@ Views:
   entry numbers. The panel is sized for the tallest one; entry numbers
   belong to their own capture.
 
+**Sort**
+
+`inspect/sort.blood`. `s` cycles the order of Requests and Waterfall (they
+share it, with the filter and the selection): file order, duration,
+transferred, decoded, status; `S` reverses. Measured keys start largest
+first; a request without the value (status 0 counts as none) goes last in
+either direction, and ties keep file order. The sort applies after the
+filter, keeps the selected request selected, and is shown as an arrow
+after the sorted column's title (shortened to fit, e.g. "Transferr ▼")
+and in the footer ("s sort: slowest"). While typing a filter, `s` is text.
+
 **Help**
 
 `inspect/help.blood`. `?` (with or without Shift) opens an overlay in the
@@ -599,6 +610,7 @@ Mark items done here when they land.
   export dialog (Tab switches the format).
 - `?` help overlay in the inspector and the compare (see "Help" in
   section 4)
+- Sorting Requests and Waterfall with `s` / `S` (see "Sort" in section 4)
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five

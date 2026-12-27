@@ -192,6 +192,7 @@ Opens a full-screen inspector in the terminal:
 | e | In the compare, save it as Markdown or JSON (Tab switches): edit the suggested `harpeek-compare-<date>-<time>` name (the extension is added), Enter saves (never over an existing file), Esc cancels |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
+| s / S | Sort Requests and Waterfall: file order, slowest, most transferred, largest, highest status; S reverses |
 | ? | Show the keys for the current view (any key closes it) |
 | Esc / q | Close the details pane on narrow terminals; Esc also clears a filter; otherwise quit |
 
