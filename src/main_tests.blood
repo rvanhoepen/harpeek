@@ -249,13 +249,13 @@ test "loads the launcher's choice or says why it cannot" {
         assert open_choice(.Compare { before: "/caps/ok.har", after: "/caps/ok.har" }) is .Compare { .. }
 
         if open_choice(.Compare { before: "/caps/ok.har", after: "/caps/bad.har" }) is .Failed { notice } {
-            assert notice == "bad.har is not valid HAR JSON."
+            assert notice == "bad.har is not JSON (line 1, column 2)."
         } else {
             assert false
         }
 
         if open_choice(.Inspect { path: "/caps/gone.har" }) is .Failed { notice } {
-            assert notice == "Could not read gone.har."
+            assert notice == "gone.har does not exist."
         } else {
             assert false
         }
@@ -307,7 +307,7 @@ test "reports invalid JSON on stdin" {
         std.sys.Stdio.Capture.feed_text("{not json")
 
         assert exit_code(run(["analyze", "-"])) == 1
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("Invalid HAR JSON.")
+        assert std.sys.Stdio.Capture.stderr_text()? == "stdin is not JSON (line 1, column 2).\n"
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
     }
 }
@@ -353,6 +353,163 @@ test "scans stdin and rejects broken JSON" {
         std.sys.Stdio.Capture.feed_text("{oops")
 
         assert exit_code(run(["scan", "-"])) == 1
-        assert std.sys.Stdio.Capture.stderr_text()?.contains("Invalid HAR JSON.")
+        assert std.sys.Stdio.Capture.stderr_text()? == "stdin is not JSON (line 1, column 2).\n"
+    }
+}
+
+/// Runs a command that should fail: its exit code and stderr, checking
+/// that nothing reached stdout.
+priv fn failing(args: Vec<str>) -> (u8, str) needs {
+    std.sys.Fs,
+    std.sys.Stdio,
+    std.sys.Stdio.CaptureControl,
+} {
+    std.sys.Stdio.Capture.clear_stdout()
+    std.sys.Stdio.Capture.clear_stderr()
+
+    let code = exit_code(run(args))
+    let err = std.sys.Stdio.Capture.stderr_text() ?? "?"
+
+    assert (std.sys.Stdio.Capture.stdout_text() ?? "?").is_empty()
+    (code, err)
+}
+
+test "says why a capture cannot be read, by its base name" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.Fs.make_dir_all("/private/team/folder.har")?
+        std.sys.write_text("/private/team/empty.har", "")?
+        std.sys.write_text("/private/team/notes.json", r#"{"name":"x","version":"1.0.0"}"#)?
+        std.sys.write_text("/private/team/broken.har", r#"{"log":{"entries":[{"time":1,"request":{"method":"GET","url":"u"},"response":{}}]}}"#)?
+
+        let cases = [
+            ("/private/team/gone.har", "gone.har does not exist.\n"),
+            ("/private/team/folder.har", "folder.har is a folder, not a HAR file.\n"),
+            ("/private/team/empty.har", "empty.har is empty.\n"),
+            ("/private/team/notes.json", "notes.json is JSON but not a HAR file: it has no log.entries list.\n"),
+        ]
+
+        for (path, message) in cases {
+            for command in ["analyze", "inspect", "scan"] {
+                let (code, err) = failing([command.clone(), path.clone()])
+
+                assert code == 1
+                assert err == message
+                assert !err.contains("/private")
+            }
+        }
+
+        // An entry the analysis cannot use can still leak, so the scan
+        // checks it anyway.
+        for command in ["analyze", "inspect"] {
+            assert failing([command.clone(), "/private/team/broken.har"]) == (1, "broken.har has an invalid entry #1: `status` is missing.\n")
+        }
+
+        assert exit_code(run(["scan", "/private/team/broken.har"])) == 0
+    }
+}
+
+test "names the file that fails in a comparison" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/ok.har", r#"{"log":{"entries":[]}}"#)?
+        std.sys.write_text("/bad.har", "{")?
+
+        assert failing(["compare", "/ok.har", "/bad.har"]) == (1, "bad.har is not JSON (line 1, column 2).\n")
+        assert failing(["compare", "/gone.har", "/ok.har", "--format", "json"]) == (1, "gone.har does not exist.\n")
+        assert failing(["compare", "/ok.har", "/bad.har", "--interactive"]) == (1, "bad.har is not JSON (line 1, column 2).\n")
+    }
+}
+
+test "rejects invalid UTF-8 and empty stdin" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        let bytes: Vec<u8> = [0x7Bu8, 0x22u8, 0xFFu8, 0x22u8, 0x7Du8]
+
+        std.sys.Fs.write("/latin1.har", bytes)?
+
+        assert failing(["analyze", "/latin1.har"]) == (1, "latin1.har is not UTF-8 text (byte 3).\n")
+
+        std.sys.Stdio.Capture.feed_text("")
+
+        assert failing(["analyze", "-"]) == (1, "stdin is empty.\n")
+    }
+}
+
+test "a scan refuses JSON that is not a HAR" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/package.json", r#"{"name":"x","dependencies":{"a":"1"}}"#)?
+
+        for format in ["text", "markdown", "json"] {
+
+            assert failing(["scan", "/package.json", "--format", format.clone()]) == (1, "package.json is JSON but not a HAR file: it has no log.entries list.\n")
+        }
+    }
+}
+
+test "usage errors print the usage to stderr and exit 2" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/a.har", r#"{"log":{"entries":[]}}"#)?
+
+        let bad: Vec<Vec<str>> = [
+            ["bogus"],
+            ["analyze"],
+            ["analyze", "/a.har", "/a.har"],
+            ["analyze", "/a.har", "--format", "yaml"],
+            ["analyze", "/a.har", "--format"],
+            ["analyze", "/a.har", "--color", "--format", "json"],
+            ["analyze", "/a.har", "--slow-ms", "-5"],
+            ["analyze", "/a.har", "--verbose"],
+            ["compare", "/a.har"],
+            ["compare", "-", "-"],
+            ["scan", "/a.har", "--include-hosts"],
+            ["inspect", "-"],
+        ]
+
+        for args in bad {
+            let (code, err) = failing(args)
+
+            assert code == 2
+            assert err.starts_with(cli.USAGE)
+        }
+    }
+}
+
+test "flags work before, between and after the files" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/b.har", r#"{"log":{"entries":[]}}"#)?
+        std.sys.write_text("/a.har", r#"{"log":{"entries":[]}}"#)?
+
+        let orders: Vec<Vec<str>> = [
+            ["compare", "--format", "json", "/b.har", "/a.har"],
+            ["compare", "/b.har", "--format", "json", "/a.har"],
+            ["compare", "/b.har", "/a.har", "--format", "json"],
+        ]
+        let outputs: Vec<str> = []
+
+        for args in orders {
+            std.sys.Stdio.Capture.clear_stdout()
+            assert exit_code(run(args)) == 0
+            outputs.push(std.sys.Stdio.Capture.stdout_text()?)
+        }
+
+        assert outputs[0].contains("\"file\": \"b.har\"")
+        assert outputs[0] == outputs[1]
+        assert outputs[1] == outputs[2]
     }
 }

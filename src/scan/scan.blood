@@ -56,8 +56,14 @@ priv fn Collector.add(mut c: Collector, severity: Severity, kind: ExposureKind, 
 
 /// Scans the HAR text. `keep_values` keeps each value found (only the
 /// inspector asks, for its opt-in reveal); otherwise only hashes are kept.
+/// Fails for text that is not JSON, and for JSON that is not shaped like a
+/// HAR (`harpeek.har.not_har`), so another document never reads as clean.
 pub fn scan_text(source: str, keep_values: bool = false) -> ScanReport fails { std.json.Bad } {
     let doc = std.json.decode<std.json.Value>(source)?
+
+    if !harpeek.har.is_har_shaped(doc) {
+        fail harpeek.har.not_har()
+    }
 
     scan_value(doc, keep_values)
 }

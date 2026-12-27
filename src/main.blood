@@ -1,6 +1,7 @@
 namespace harpeek
 
-// Exit codes: 0 success, 1 IO or parse error, 2 invalid usage.
+// Exit codes: 0 success, 1 a capture that cannot be read or a report that
+// cannot be written, 2 invalid usage, 3 a scan that found a leak.
 
 /// What a command line resolved to: a finished command, or an interactive
 /// session that main runs in the terminal.
@@ -47,14 +48,14 @@ pub fn run(args: Vec<str>) -> Outcome needs {
 
     try {
         if command is .Scan { path, color, format } {
-            let r = scan.scan_text(read_capture(path)?)?
+            let r = scanned(path, read_capture(path)?, false)?
             let output = match format {
                 .Text => render.scan_report(r, color),
                 .Markdown => render.markdown_scan(r, file_label(path)),
                 .Json => render.json_scan(r, file_label(path)),
             }
 
-            std.sys.Stdio.write_out(output)?
+            let _ = emit(output)?
             return .Done { code: if r.exposed() { EXPOSED_EXIT } else { 0 } }
         }
 
@@ -92,22 +93,37 @@ pub fn run(args: Vec<str>) -> Outcome needs {
             },
         }
 
-        std.sys.Stdio.write_out(output)?
+        let _ = emit(output)?
 
         .Done { code: 0 }
     } catch {
+        Unreadable { message } => {
+            std.sys.Stdio.eprintln(message)
+            .Done { code: 1 }
+        },
         std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("Error reading file or writing report.")
+            std.sys.Stdio.eprintln("Could not write the report.")
             .Done { code: 1 }
         },
-        std.Malformed { .. } => {
-            std.sys.Stdio.eprintln("File contains invalid UTF-8.")
-            .Done { code: 1 }
-        },
-        std.json.Bad { .. } => {
-            std.sys.Stdio.eprintln("Invalid HAR JSON.")
-            .Done { code: 1 }
-        },
+    }
+}
+
+/// Writes a report to stdout. A reader that stops early (`| head`) usually
+/// ends the process with SIGPIPE, as for any Unix tool; where the parent
+/// ignores SIGPIPE, the write fails instead, and that is not an error
+/// either: the rest is dropped quietly and the exit code stands. Returns
+/// whether the whole report was written.
+priv fn emit(output: str) -> bool needs {
+    std.sys.Stdio,
+} fails {
+    std.sys.IoError,
+} {
+    try {
+        std.sys.Stdio.write_out(output)?
+        true
+    } catch {
+        std.sys.IoError { kind: .BrokenPipe, .. } => false,
+        e => fail e,
     }
 }
 
@@ -164,30 +180,18 @@ priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
     std.sys.Fs,
     std.sys.Stdio,
 } {
-    let current = ""
-
     try {
         match choice {
-            .Inspect { path } => {
-                current = path.clone()
-                return .Inspect { state: inspectable(path, .{})? }
-            },
+            .Inspect { path } => .Inspect { state: inspectable(path, .{})? },
             .Compare { before, after } => {
-                current = before.clone()
-
                 let b = load(before, .{})?
-
-                current = after.clone()
-
                 let a = load(after, .{})?
 
-                return .Compare { state: exportable(inspect.CompareState.new(move b, move a, before, after), before, after, false) }
+                .Compare { state: exportable(inspect.CompareState.new(move b, move a, before, after), before, after, false) }
             },
         }
     } catch {
-        std.sys.IoError { .. } => .Failed { notice: "Could not read ${inspect.display_name(current)}." },
-        std.Malformed { .. } => .Failed { notice: "${inspect.display_name(current)} contains invalid UTF-8." },
-        std.json.Bad { .. } => .Failed { notice: "${inspect.display_name(current)} is not valid HAR JSON." },
+        Unreadable { message } => .Failed { notice: message },
     }
 }
 
@@ -286,16 +290,23 @@ priv fn finish(status: i32, command: str, text_command: str) -> u8 needs {
 /// The most a capture read from stdin may hold.
 priv const STDIN_MAX_BYTES: u64 = 1073741824
 
+/// A capture that cannot be read or is not a HAR Harpeek can read, with
+/// the sentence to show: it names the file (base name, or "stdin") and
+/// what is wrong, never the capture's content.
+priv struct Unreadable {
+    message: str,
+}
+
 /// Reads and analyzes a capture; `-` reads it from stdin.
 priv fn load(path: str, options: analysis.Options) -> analysis.Report needs {
     std.sys.Fs,
     std.sys.Stdio,
 } fails {
-    std.sys.IoError,
-    std.Malformed,
-    std.json.Bad,
+    Unreadable,
 } {
-    analysis.Report.from_capture(har.parse(read_capture(path)?)?, options)
+    let source = read_capture(path)?
+
+    analysis.Report.from_capture(parsed(path, source)?, options)
 }
 
 /// The inspector's state: the report and, for the Exposure view, a scan
@@ -304,15 +315,13 @@ priv fn inspectable(path: str, options: analysis.Options) -> inspect.State needs
     std.sys.Fs,
     std.sys.Stdio,
 } fails {
-    std.sys.IoError,
-    std.Malformed,
-    std.json.Bad,
+    Unreadable,
 } {
     let source = read_capture(path)?
-    let state = inspect.State.new(analysis.Report.from_capture(har.parse(source)?, options), path)
+    let state = inspect.State.new(analysis.Report.from_capture(parsed(path, source)?, options), path)
 
     // Values are kept for the Exposure view's opt-in reveal (`V`), on screen only.
-    state.scan = scan.scan_text(source, true)?
+    state.scan = scanned(path, source, true)?
     state
 }
 
@@ -321,14 +330,61 @@ priv fn read_capture(path: str) -> str needs {
     std.sys.Fs,
     std.sys.Stdio,
 } fails {
-    std.sys.IoError,
-    std.Malformed,
+    Unreadable,
 } {
-    if path == "-" {
-        std.sys.Stdio.read_all_bytes(STDIN_MAX_BYTES)?.to_str()?
-    } else {
-        std.sys.Fs.read_text(path)?
+    try {
+        if path == "-" {
+            std.sys.Stdio.read_all_bytes(STDIN_MAX_BYTES)?.to_str()?
+        } else {
+            std.sys.Fs.read_text(path)?
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => fail Unreadable { message: unreadable_message(path, kind) },
+        std.Malformed { at } => fail Unreadable { message: "${capture_name(path)} is not UTF-8 text (byte ${at + 1})." },
     }
+}
+
+priv fn parsed(path: str, source: str) -> har.Capture fails {
+    Unreadable,
+} {
+    try {
+        har.parse(source)?
+    } catch {
+        e => fail Unreadable { message: "${capture_name(path)} ${har.problem(source, e)}." },
+    }
+}
+
+/// The scan of a capture's text. Unlike the analysis it accepts entries
+/// with fields missing, but the document must be shaped like a HAR.
+priv fn scanned(path: str, source: str, keep_values: bool) -> scan.ScanReport fails {
+    Unreadable,
+} {
+    try {
+        scan.scan_text(source, keep_values)?
+    } catch {
+        e => fail Unreadable { message: "${capture_name(path)} ${har.problem(source, e)}." },
+    }
+}
+
+priv fn unreadable_message(path: str, kind: std.sys.IoKind) -> str {
+    let name = capture_name(path)
+
+    if path == "-" {
+        return "Could not read the capture from stdin."
+    }
+
+    match kind {
+        .NotFound => "$name does not exist.",
+        .Denied => "$name cannot be read: permission denied.",
+        .IsDir => "$name is a folder, not a HAR file.",
+        _ => "Could not read $name.",
+    }
+}
+
+/// How errors name a capture: its base name, made safe for the terminal,
+/// or "stdin" for `-`.
+priv fn capture_name(path: str) -> str {
+    if path == "-" { "stdin" } else { inspect.display_name(path) }
 }
 
 /// Exit code of a scan that found something worse than low risk.

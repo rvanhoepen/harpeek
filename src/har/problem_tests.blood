@@ -1,0 +1,76 @@
+namespace harpeek.har
+
+/// The message for a capture's text, or "parses" when it is fine.
+priv fn problem_of(source: str) -> str {
+    try {
+        let _ = parse(source)?
+        "parses"
+    } catch {
+        e => problem(source, e),
+    }
+}
+
+priv fn entry_text(fields: str) -> str {
+    "{\"log\":{\"entries\":[{\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"https://a.example/\"},\"response\":{\"status\":200}},{$fields}]}}"
+}
+
+test "says when a capture is empty or not JSON" {
+    assert problem_of("") == "is empty"
+    assert problem_of(" \n\t") == "is empty"
+    assert problem_of("nope") == "is not JSON (line 1, column 1)"
+    assert problem_of("{\n  \"log\": {\n    \"entries\": [,]") == "is not JSON (line 3, column 17)"
+    // Columns count characters, not bytes.
+    assert problem_of("{\"é\": x}") == "is not JSON (line 1, column 7)"
+    assert problem_of("{\"log\":{\"entries\":[") == "is not JSON (line 1, column 20)"
+}
+
+test "tells an empty HAR apart from other JSON" {
+    assert problem_of("{\"log\":{\"entries\":[]}}") == "parses"
+    assert problem_of("{}") == "is JSON but not a HAR file: it has no log.entries list"
+    assert problem_of("[]") == "is JSON but not a HAR file: it has no log.entries list"
+    assert problem_of("\"x\"") == "is JSON but not a HAR file: it has no log.entries list"
+    assert problem_of("{\"name\":\"x\",\"version\":\"1.0.0\"}") == "is JSON but not a HAR file: it has no log.entries list"
+    assert problem_of("{\"log\":{}}") == "is JSON but not a HAR file: it has no log.entries list"
+    assert problem_of("{\"log\":{\"entries\":{}}}") == "is JSON but not a HAR file: it has no log.entries list"
+    assert problem_of("{\"log\":[]}") == "is JSON but not a HAR file: it has no log.entries list"
+}
+
+test "names the first invalid entry and its field" {
+    assert problem_of(entry_text("")) == "has an invalid entry #2: `time` is missing"
+    assert problem_of(entry_text("\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{}")) == "has an invalid entry #2: `status` is missing"
+    assert problem_of(entry_text("\"time\":\"soon\",\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200}")) == "has an invalid entry #2: `time` should be a number, not text"
+    assert problem_of(entry_text("\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":-1}")) == "has an invalid entry #2: `status` should be a whole number of 0 or more"
+    assert problem_of(entry_text("\"time\":1e400,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200}")) == "has an invalid entry #2: `time` is out of range"
+    assert problem_of(entry_text("\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200,\"bodySize\":99999999999999999999}")) == "has an invalid entry #2: `bodySize` should be a whole number"
+    assert problem_of(entry_text("\"time\":1,\"request\":null,\"response\":{\"status\":200}")) == "has an invalid entry #2: `request` should be an object, not null"
+}
+
+test "names log fields outside the entries" {
+    let src = "{\"log\":{\"pages\":[{\"pageTimings\":{\"onLoad\":\"late\"}}],\"entries\":[]}}"
+
+    assert problem_of(src) == "is not a valid HAR: `onLoad` should be a number, not text"
+}
+
+test "never quotes the capture in a message" {
+    let secret = "sk_live_should_never_print"
+    let messages = [
+        problem_of("{\"$secret\": oops}"),
+        problem_of(entry_text("\"time\":\"$secret\",\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200}")),
+        problem_of("{\"$secret\":{\"entries\":[]}}"),
+    ]
+
+    for m in messages {
+        assert !m.contains(secret)
+        assert !m.contains("sk_live")
+    }
+}
+
+test "recognizes a HAR's shape without copying it" {
+    let shaped = std.json.decode<std.json.Value>("{\"log\":{\"entries\":[]}}") ?? .Null
+    let other = std.json.decode<std.json.Value>("{\"log\":{\"items\":[]}}") ?? .Null
+
+    assert is_har_shaped(shaped)
+    assert !is_har_shaped(other)
+    assert !is_har_shaped(.Null)
+    assert problem("{\"log\":{\"items\":[]}}", not_har()) == "is JSON but not a HAR file: it has no log.entries list"
+}

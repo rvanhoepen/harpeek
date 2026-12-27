@@ -72,3 +72,8 @@ inspector draws in color, and turns it off when
 | 1 | The file couldn't be read, or isn't a HAR capture |
 | 2 | Invalid usage |
 | 3 | `scan` found a credential, session value or personal data |
+
+When a file can't be used, one line on stderr names it (by its base name,
+or `stdin`) and says what is wrong: it doesn't exist, is empty, isn't
+UTF-8 or JSON (with the line and column), is JSON but not a HAR, or which
+entry is invalid and which field. Error messages never quote the file.

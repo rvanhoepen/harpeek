@@ -1,0 +1,159 @@
+namespace harpeek.har
+
+// Why a capture could not be read, for the error message. Messages name
+// positions, entry numbers and field names only, never the capture's
+// content: an error is as likely to be pasted somewhere as a report.
+
+/// Why `source` failed to parse as a capture, as a phrase that follows the
+/// file's name: "is not JSON (line 3, column 14)", "is JSON but not a HAR
+/// file: it has no log.entries list", "has an invalid entry #4: `status` is
+/// missing". `bad` is the failure from `parse` (or from the scan's shape
+/// check); the source is decoded again to find where it went wrong, which
+/// costs time only on this error path.
+pub fn problem(source: str, bad: std.json.Bad) -> str {
+    if is_blank(source) {
+        return "is empty"
+    }
+
+    let doc: std.json.Value = try {
+        std.json.decode<std.json.Value>(source)?
+    } catch {
+        std.json.Bad { at, .. } => return "is not JSON (${position(source, at)})",
+    }
+
+    match check_entries(doc) {
+        .NotHar => "is JSON but not a HAR file: it has no log.entries list",
+        .BadEntry { index, bad: e } => "has an invalid entry #${index + 1}: ${field_problem(e)}",
+        .Fine => "is not a valid HAR: ${field_problem(bad)}",
+    }
+}
+
+/// Whether a decoded document is shaped like a HAR: an object whose `log`
+/// is an object with an `entries` list.
+pub fn is_har_shaped(doc: std.json.Value) -> bool {
+    !(check_shape(doc, false) is .NotHar)
+}
+
+/// The failure the scan raises for JSON that is not shaped like a HAR;
+/// `problem` turns it into the same message as the other commands.
+pub fn not_har() -> std.json.Bad {
+    std.json.Bad { at: 0, field: .Some("entries"), expected: "Vec", found: .Missing }
+}
+
+priv enum EntriesCheck {
+    NotHar,
+    BadEntry { index: u64, bad: std.json.Bad },
+    Fine,
+}
+
+priv fn check_entries(doc: std.json.Value) -> EntriesCheck {
+    check_shape(doc, true)
+}
+
+/// Walks the document in place (the log holds every body, too big to
+/// copy); with `entries`, also decodes each entry to find the first bad one.
+priv fn check_shape(doc: std.json.Value, entries: bool) -> EntriesCheck {
+    if doc is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] == "log" && values[i] is .Object { keys: log_keys, values: log_values } {
+                for j in 0..log_keys.len() {
+                    if log_keys[j] == "entries" && log_values[j] is .List { items } {
+                        return if entries { first_bad(items) } else { .Fine }
+                    }
+                }
+            }
+        }
+    }
+
+    .NotHar
+}
+
+priv fn first_bad(items: buf<std.json.Value>) -> EntriesCheck {
+    for i in 0..items.len() {
+        let text = std.json.encode(items[i])
+        let failure: Option<std.json.Bad> = try {
+            let _ = std.json.decode<Entry>(text)?
+            .None
+        } catch {
+            e => .Some(e),
+        }
+
+        if failure is .Some(e) {
+            return .BadEntry { index: i, bad: e }
+        }
+    }
+
+    .Fine
+}
+
+/// What is wrong with one field: "`status` is missing", "`time` should be
+/// a number, not text", "`bodySize` is out of range".
+priv fn field_problem(e: std.json.Bad) -> str {
+    let name = if e.field is .Some(f) { "`$f`" } else { "a value" }
+
+    if e.found == .Missing {
+        return "$name is missing"
+    }
+
+    if e.found == .Number && (e.expected == "f64" || e.expected == "i64" || e.expected == "u64") {
+        return if e.expected == "f64" { "$name is out of range" } else { "$name should be ${expected_kind(e.expected)}" }
+    }
+
+    "$name should be ${expected_kind(e.expected)}, not ${found_kind(e.found)}"
+}
+
+priv fn expected_kind(expected: str) -> str {
+    match expected {
+        "f64" | "f32" => "a number",
+        "u64" | "u32" | "u16" | "u8" => "a whole number of 0 or more",
+        "i64" | "i32" => "a whole number",
+        "str" => "text",
+        "bool" => "true or false",
+        "Vec" => "a list",
+        _ => "an object",
+    }
+}
+
+priv fn found_kind(found: std.json.Token) -> str {
+    match found {
+        .Open => "an object",
+        .OpenList => "a list",
+        .Str => "text",
+        .Number => "a number",
+        .True | .False => "true or false",
+        .Null => "null",
+        _ => "something else",
+    }
+}
+
+/// "line L, column C" of byte `at`, counting characters, both from 1.
+priv fn position(source: str, at: u64) -> str {
+    let bytes: [u8] = source
+    let end = if at < bytes.len() { at } else { bytes.len() }
+    let line: u64 = 1
+    let column: u64 = 1
+
+    for i in 0..end {
+        if bytes[i] == '\n' {
+            line += 1
+            column = 1
+        } else if (bytes[i] & 0xC0) != 0x80 {
+            // Continuation bytes belong to the character before them.
+            column += 1
+        }
+    }
+
+    "line $line, column $column"
+}
+
+priv fn is_blank(source: str) -> bool {
+    let bytes: [u8] = source
+
+    for b in bytes {
+        if b != ' ' && b != '\n' && b != '\r' && b != '\t' {
+            return false
+        }
+    }
+
+    true
+}

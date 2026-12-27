@@ -57,7 +57,10 @@ with your own tools, then scan again to check.
 
 Any HAR 1.2 file: Chrome, Edge, Firefox and Safari exports, Playwright and
 most proxies. Fields Harpeek doesn't need are ignored, and an unexpected
-value blanks one detail rather than rejecting the file.
+value blanks one detail rather than rejecting the file. Each entry needs
+its `time`, request method and URL, and response status; when one is
+missing, the error names the entry and the field. `scan` checks any file
+with a `log.entries` list, even one with broken entries.
 
 ## Is there a binary download?
 
