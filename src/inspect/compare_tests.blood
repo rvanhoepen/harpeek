@@ -53,7 +53,7 @@ test "puts metrics and the cache mix side by side when they fit" {
     let app = compare_frame(s, 120, 32)
 
     assert compare_overview_layout(s, 120, 32).side_by_side
-    assert app.row(4).contains("Warning: Cache characteristics differ")
+    assert app.row(4).contains("Verdict: Not directly comparable. The cache mix differs by")
     assert app.contains("Metrics")
     assert app.contains("Cache origin")
     assert app.contains("Failed requests                   1           0  -100.00%")
@@ -82,7 +82,7 @@ test "stacks and scrolls the overview on small terminals" {
 
     assert !layout.side_by_side
     assert layout.scrolls
-    assert layout.warning_rows == 3
+    assert layout.top_rows >= 3
 
     let top = compare_frame(s, 80, 24)
 
@@ -95,8 +95,8 @@ test "stacks and scrolls the overview on small terminals" {
 
     let bottom = compare_frame(s, 80, 24)
 
-    // The warning stays on top while the sections scroll.
-    assert bottom.row(4).contains("Warning: Cache characteristics differ")
+    // The verdict stays on top while the sections scroll.
+    assert bottom.row(4).contains("Verdict: Not directly comparable.")
     assert bottom.contains("Memory cache")
     assert bottom.contains("Cache mix differs by 50.00%")
     assert compare_hit(mut s, 'j') == .None

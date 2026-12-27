@@ -52,6 +52,8 @@ pub struct Comparison {
     pub before_cache: CacheStats,
     pub after_cache: CacheStats,
     pub cache_mix: CacheMix,
+    /// What changed, in one line, and what moved (see verdict.blood).
+    pub verdict: Verdict = Verdict {},
 }
 
 pub fn compare(before: Report, after: Report) -> Comparison {
@@ -82,12 +84,15 @@ pub fn compare(before: Report, after: Report) -> Comparison {
         },
     ]
 
-    Comparison {
+    let c = Comparison {
         metrics,
         before_cache: before.cache.clone(),
         after_cache: after.cache.clone(),
         cache_mix: cache_mix(before.cache, after.cache),
     }
+
+    c.verdict = Verdict.of(before, after, c)
+    c
 }
 
 pub fn cache_mix(before: CacheStats, after: CacheStats) -> CacheMix {

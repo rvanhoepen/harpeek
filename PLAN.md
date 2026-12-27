@@ -199,6 +199,41 @@ this section, and test the boundaries.
 - Green means lower, red means higher, dim means unchanged or unavailable.
   Colors show direction, not a judgment.
 
+**Verdict**
+
+`analysis/verdict.blood`: `compare` fills `Comparison.verdict` from both
+reports, so text, Markdown, JSON, the interactive Overview and its export
+all say the same. It uses only numbers that are fair to compare, never
+claims a cause, and identifies requests by resource type and entry number,
+never by path or host.
+- A change counts when it is at least 5% (`VERDICT_FLAT_PERCENT`) and
+  20 ms (`VERDICT_FLAT_MS`); smaller ones are no change. Project
+  heuristics: one capture per side has no noise estimate.
+- Cache mix similar or not recorded: the direction of page onLoad, the
+  request window and network median latency, each when both sides have
+  it. Only lower is "Faster", only higher "Slower", both "Mixed", none
+  "About the same"; with none of the three, "Nothing to compare". The
+  summary lists their changes and always ends "one capture each, so repeat
+  to confirm"; an unrecorded cache adds "comparability was not assessed".
+- Cache mix differs (`CacheMix.Different`): "Not directly comparable", the
+  distance, the metrics that are not comparable, and network-only median
+  and P95 latency with both network request counts ("few samples" under 10
+  on a side, `VERDICT_MIN_NETWORK`).
+- Then a changed failed-request count, and findings resolved, new and
+  persisting (`FindingDiff.all`).
+- What moved: up to 3 endpoints (`EndpointDiff.all` order) whose total
+  time changed by at least 50 ms (`MOVE_MIN_MS`): "HTML #1: 750 ms →
+  300 ms", the request counts when they differ, then "from cache after"
+  / "from cache before" when every request on one side was a cache hit,
+  else "mostly wait (TTFB)" for the phase carrying at least half the
+  change (one request on each side). New and gone endpoints read "New:
+  JSON #5, 180 ms" and "Gone: …".
+- Text: "Verdict: …" and "What moved: …" under the heading, the direction
+  word colored with `--color` (green Faster, red Slower, yellow Mixed,
+  bold yellow Not directly comparable, dim otherwise). Markdown: a bold
+  "**Verdict: ….**" paragraph and a "What moved" paragraph before the
+  cache alert. JSON: a `verdict` member (see "JSON output").
+
 **Cache**
 
 Rules are based on Chrome DevTools' HAR exporter
@@ -387,8 +422,10 @@ pieces, sharing `header_row`, `display_name` and the Line model. Rules:
 - The Overview shows the same metrics and values as `harpeek compare`.
   Changes are green when lower, red when higher and quiet when equal or
   unavailable, marking a direction rather than a verdict.
-- With `CacheMix.Different`, `analysis.CACHE_WARNING` sits on top in the
-  warning color and never scrolls away.
+- The verdict and what moved sit on top and never scroll away, the
+  verdict in its direction's tone (warning color when not comparable; it
+  then stands in for `analysis.CACHE_WARNING`, which the reports still
+  print).
 - The Metrics and Cache origin panels sit side by side when both fit
   (about 110 columns and the panel height); otherwise both sections stack
   in one column that scrolls with ↑/↓, j/k, PgUp/PgDn, Home/End and g/G,
@@ -626,7 +663,7 @@ pull requests and issues. It reuses the text renderers' number formatting
   Why / Potential impact / Recommendation bullets), the slowest requests,
   and a `<sub>` footnote with the thresholds.
 - `compare`: a `## Harpeek comparison: <before> → <after>` heading, the
-  cache warning as a GitHub `> [!WARNING]` alert when the mix differs, the
+  verdict and what moved (see "Verdict"), the cache warning as a GitHub `> [!WARNING]` alert when the mix differs, the
   metric table with signed changes, "Changes show direction, not cause.",
   the cache-origin table with the mix distance, and a findings table
   (`FindingDiff.all`: status, impact or "Medium → High", title, and what
@@ -707,7 +744,13 @@ renaming or changing a field's meaning does.
   `cache_mix_differs`, `message`) and `findings` (status
   "new"/"persisting"/"resolved", kind, title, impact, and a `before` and
   `after` side with impact, confidence, description, costs, estimated
-  savings and requests, or null).
+  savings and requests, or null), then `verdict`: `direction`
+  ("faster", "slower", "mixed", "about_same", "not_comparable",
+  "no_data"), `text` (the line the reports print), `moved` (each with
+  `resource_type`, `before_entry`/`after_entry` or null, request counts,
+  `before_ms`/`after_ms`, `phase` and its `phase_before_ms`/`_after_ms` or
+  null, `from_cache_before`/`_after`, `text`) and `findings` (new,
+  resolved, persisting counts). `hosts`, when asked for, still comes last.
 - Golden tests in `render/json_tests.blood` freeze both documents.
 
 **Launcher**
@@ -787,6 +830,8 @@ Mark items done here when they land.
 - Network transfer and decoded content by type
 - Terminal tables with optional color
 - `compare` with signed percentage changes
+- The comparison verdict: one line on what changed, using only comparable
+  numbers, and what moved by request (see "Verdict" in section 4)
 - Layered source layout (`har`, `analysis`, `render`, `fmt`, `cli`)
 - Cache-aware analysis and comparison: per-entry origin, network-only latency,
   side-by-side cache mix and a thresholded comparability warning (see

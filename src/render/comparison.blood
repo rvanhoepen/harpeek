@@ -5,6 +5,7 @@ pub fn comparison(c: harpeek.analysis.Comparison, color: bool, hosts: Option<Vec
     let output = harpeek.fmt.paint("Harpeek — Performance comparison", .Heading, color)
 
     output.push("\n\n")
+    output.push(verdict_text(c.verdict, color))
     output.push(metrics_table(c.metrics, color))
     output.push(cache_context(c.before_cache, c.after_cache, c.cache_mix, color))
 
@@ -13,6 +14,31 @@ pub fn comparison(c: harpeek.analysis.Comparison, color: bool, hosts: Option<Vec
     }
 
     output
+}
+
+/// The verdict line and what moved, then a blank line.
+priv fn verdict_text(v: harpeek.analysis.Verdict, color: bool) -> str {
+    let label = harpeek.fmt.paint("${v.direction.label()}.", direction_style(v.direction), color)
+    let out = if v.summary.is_empty() { "Verdict: $label\n" } else { "Verdict: $label ${v.summary}\n" }
+    let moved = v.moved()
+
+    if !moved.is_empty() {
+        out.push("What moved: $moved.\n")
+    }
+
+    out.push("\n")
+    out
+}
+
+/// Green and red mark a direction, as the change column does, not proof.
+priv fn direction_style(d: harpeek.analysis.Direction) -> harpeek.fmt.Style {
+    match d {
+        .Faster => .Improved,
+        .Slower => .Regressed,
+        .Mixed => .Caution,
+        .NotComparable => .Warning,
+        .Same | .NoData => .Muted,
+    }
 }
 
 priv fn metrics_table(metrics: Vec<harpeek.analysis.Metric>, color: bool) -> str {

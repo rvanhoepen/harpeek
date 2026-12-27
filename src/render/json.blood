@@ -242,6 +242,45 @@ priv struct JsonComparison {
     cache: JsonCacheComparison,
     warnings: Vec<JsonWarning>,
     findings: Vec<JsonFindingDiff>,
+    verdict: JsonVerdict,
+}
+
+@derive(std.Json)
+priv struct JsonVerdict {
+    /// "faster", "slower", "mixed", "about_same", "not_comparable" or
+    /// "no_data".
+    direction: str,
+    /// The line the text and Markdown reports print.
+    text: str,
+    moved: Vec<JsonMove>,
+    findings: JsonVerdictFindings,
+}
+
+@derive(std.Json)
+priv struct JsonMove {
+    /// Resource type of the endpoint's first request.
+    resource_type: str,
+    /// Entry numbers of its first request; null on the side it is missing.
+    before_entry: Option<u64>,
+    after_entry: Option<u64>,
+    before_requests: u64,
+    after_requests: u64,
+    before_ms: f64,
+    after_ms: f64,
+    /// The phase carrying most of the change, or null.
+    phase: Option<str>,
+    phase_before_ms: Option<f64>,
+    phase_after_ms: Option<f64>,
+    from_cache_before: bool,
+    from_cache_after: bool,
+    text: str,
+}
+
+@derive(std.Json, Copy)
+priv struct JsonVerdictFindings {
+    new: u64,
+    resolved: u64,
+    persisting: u64,
 }
 
 @derive(std.Json)
@@ -343,12 +382,42 @@ pub fn json_comparison(
         },
         warnings,
         findings: [json_finding_diff(d) for d in diffs],
+        verdict: json_verdict(c.verdict),
     }
 
     pretty(with_hosts(std.json.encode(doc), if hosts is .Some(h) { json_host_diffs(h) } else { "" }))
 }
 
 // Pieces -------------------------------------------------------------------
+
+priv fn json_verdict(v: harpeek.analysis.Verdict) -> JsonVerdict {
+    JsonVerdict {
+        direction: v.direction.key(),
+        text: v.line(),
+        moved: [json_move(m) for m in v.moves],
+        findings: JsonVerdictFindings { new: v.new, resolved: v.resolved, persisting: v.persisting },
+    }
+}
+
+priv fn json_move(m: harpeek.analysis.EndpointMove) -> JsonMove {
+    let phase: Option<str> = if m.phase is .Some(p) { .Some(phase_key(p)) } else { .None }
+
+    JsonMove {
+        resource_type: m.kind.clone(),
+        before_entry: m.before_entry,
+        after_entry: m.after_entry,
+        before_requests: m.before_requests,
+        after_requests: m.after_requests,
+        before_ms: rounded(m.before_ms),
+        after_ms: rounded(m.after_ms),
+        phase,
+        phase_before_ms: if m.phase is .Some(_) { .Some(rounded(m.phase_before_ms)) } else { .None },
+        phase_after_ms: if m.phase is .Some(_) { .Some(rounded(m.phase_after_ms)) } else { .None },
+        from_cache_before: m.cached_before,
+        from_cache_after: m.cached_after,
+        text: m.describe(),
+    }
+}
 
 priv fn json_metric(m: harpeek.analysis.Metric) -> JsonMetric {
     let (delta, percent, change): (Option<f64>, Option<f64>, str) = match (m.before, m.after) {

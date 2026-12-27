@@ -479,7 +479,33 @@ priv const JSON_COMPARE_GOLDEN: str = r#"{
       },
       "after": null
     }
-  ]
+  ],
+  "verdict": {
+    "direction": "not_comparable",
+    "text": "Not directly comparable. The cache mix differs by 25.00%, so page timings, the request window and transferred bytes are not comparable. Network-only latency, which the cache does not serve: median -29.17%, P95 -60.00% (3 and 4 requests, few samples). Failed requests 1 → 0. Findings: 3 resolved, 1 new.",
+    "moved": [
+      {
+        "resource_type": "HTML",
+        "before_entry": 1,
+        "after_entry": 1,
+        "before_requests": 1,
+        "after_requests": 1,
+        "before_ms": 750.0,
+        "after_ms": 300.0,
+        "phase": "wait",
+        "phase_before_ms": 700.0,
+        "phase_after_ms": 250.0,
+        "from_cache_before": false,
+        "from_cache_after": false,
+        "text": "HTML #1: 750 ms → 300 ms, mostly wait (TTFB)"
+      }
+    ],
+    "findings": {
+      "new": 1,
+      "resolved": 3,
+      "persisting": 0
+    }
+  }
 }
 "#
 

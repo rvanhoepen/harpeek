@@ -1,0 +1,426 @@
+namespace harpeek.analysis
+
+// The comparison's verdict: one line on top of every compare output that
+// says what changed, using only numbers that are fair to compare, and a
+// "what moved" line that ties the change to requests. It never claims a
+// cause, and with one capture per side it always says to repeat.
+//
+// - Comparable (cache mix similar, or not recorded): the direction of page
+//   onLoad, the request window and network median latency. Each moves when
+//   it changes by at least VERDICT_FLAT_PERCENT and VERDICT_FLAT_MS; all
+//   flat is "About the same", only better "Faster", only worse "Slower",
+//   both "Mixed".
+// - Cache mix differs: "Not directly comparable", and only network-only
+//   latency, which the cache does not serve, is reported.
+// - Moves: endpoints whose total time changed by at least MOVE_MIN_MS,
+//   largest first, by resource type and entry number (never by path).
+
+/// Changes smaller than this, in percent, count as no change.
+pub const VERDICT_FLAT_PERCENT: f64 = 5.0
+/// Changes smaller than this, in ms, count as no change.
+pub const VERDICT_FLAT_MS: f64 = 20.0
+/// Fewer network requests than this on a side make its latency uncertain.
+pub const VERDICT_MIN_NETWORK: u64 = 10
+/// Endpoint time moves smaller than this are left out of "what moved".
+pub const MOVE_MIN_MS: f64 = 50.0
+/// Endpoint moves listed, at most.
+pub const MOVES_SHOWN: u64 = 3
+
+@derive(Copy, Eq)
+pub enum Direction {
+    Faster,
+    Slower,
+    Mixed,
+    Same,
+    /// The cache mix differs too much to compare timings.
+    NotComparable,
+    /// No timing is available on both sides.
+    NoData,
+}
+
+pub fn Direction.label(d: Direction) -> str {
+    match d {
+        .Faster => "Faster",
+        .Slower => "Slower",
+        .Mixed => "Mixed",
+        .Same => "About the same",
+        .NotComparable => "Not directly comparable",
+        .NoData => "Nothing to compare",
+    }
+}
+
+/// Stable identifier for machine output.
+pub fn Direction.key(d: Direction) -> str {
+    match d {
+        .Faster => "faster",
+        .Slower => "slower",
+        .Mixed => "mixed",
+        .Same => "about_same",
+        .NotComparable => "not_comparable",
+        .NoData => "no_data",
+    }
+}
+
+/// One metric the verdict rests on.
+@derive(Copy)
+pub struct VerdictBasis {
+    pub before: f64,
+    pub after: f64,
+    /// -1 better, 0 flat, 1 worse.
+    pub sign: i64,
+}
+
+/// One endpoint whose time moved: by resource type and entry numbers.
+pub struct EndpointMove {
+    /// Resource type of its first request ("HTML", "Images", ...).
+    pub kind: str,
+    /// Entry number of its first request on each side, if it has one.
+    pub before_entry: Option<u64> = .None,
+    pub after_entry: Option<u64> = .None,
+    pub before_requests: u64 = 0,
+    pub after_requests: u64 = 0,
+    /// Total time of its requests on each side.
+    pub before_ms: f64 = 0.0,
+    pub after_ms: f64 = 0.0,
+    /// The phase that moved most, when one request on each side and that
+    /// phase carries at least half the change.
+    pub phase: Option<Phase> = .None,
+    pub phase_before_ms: f64 = 0.0,
+    pub phase_after_ms: f64 = 0.0,
+    /// Every request on that side came from the memory or disk cache.
+    pub cached_before: bool = false,
+    pub cached_after: bool = false,
+}
+
+pub struct Verdict {
+    pub direction: Direction = .NoData,
+    /// After the label: what the direction rests on and its caveats.
+    pub summary: str = "",
+    pub moves: Vec<EndpointMove> = [],
+    pub resolved: u64 = 0,
+    pub new: u64 = 0,
+    pub persisting: u64 = 0,
+}
+
+/// "Faster. Page onLoad -38.20%, …" in one line.
+pub fn Verdict.line(v: Verdict) -> str {
+    if v.summary.is_empty() { "${v.direction.label()}." } else { "${v.direction.label()}. ${v.summary}" }
+}
+
+/// "HTML #1: 1.20 s → 310 ms, mostly wait; New: Image #30, 120 ms", or
+/// "" when nothing moved by MOVE_MIN_MS.
+pub fn Verdict.moved(v: Verdict) -> str {
+    let parts: Vec<str> = [m.describe() for m in v.moves]
+
+    std.text.join(parts, "; ")
+}
+
+priv fn kind_noun(kind: str) -> str {
+    if kind == "Images" {
+        "Image"
+    } else if kind == "Fonts" {
+        "Font"
+    } else if kind == "Other" || kind.is_empty() {
+        "Request"
+    } else {
+        kind.clone()
+    }
+}
+
+priv fn entries_text(before: Option<u64>, after: Option<u64>) -> str {
+    match (before, after) {
+        (.Some(b), .Some(a)) => if b == a { "#$b" } else { "#$b → #$a" },
+        (.Some(b), .None) => "#$b",
+        (.None, .Some(a)) => "#$a",
+        (.None, .None) => "",
+    }
+}
+
+pub fn phase_word(p: Phase) -> str {
+    match p {
+        .Blocked => "blocked",
+        .Dns => "DNS",
+        .Connect => "connect",
+        .Send => "send",
+        .Wait => "wait (TTFB)",
+        .Receive => "receive",
+    }
+}
+
+/// One move as prose.
+pub fn EndpointMove.describe(m: EndpointMove) -> str {
+    let name = "${kind_noun(m.kind)} ${entries_text(m.before_entry, m.after_entry)}"
+
+    if m.before_requests == 0 {
+        return "New: $name, ${harpeek.fmt.short_ms(m.after_ms)}"
+    }
+
+    if m.after_requests == 0 {
+        return "Gone: $name, ${harpeek.fmt.short_ms(m.before_ms)}"
+    }
+
+    let out = "$name: ${harpeek.fmt.short_ms(m.before_ms)} → ${harpeek.fmt.short_ms(m.after_ms)}"
+    let notes: Vec<str> = []
+
+    if m.before_requests != m.after_requests {
+        notes.push("${m.before_requests} → ${m.after_requests} requests")
+    }
+
+    // A cache hit explains the move better than its phases.
+    if m.cached_after && !m.cached_before {
+        notes.push("from cache after")
+    } else if m.cached_before && !m.cached_after {
+        notes.push("from cache before")
+    } else if m.phase is .Some(p) {
+        notes.push("mostly ${phase_word(p)}")
+    }
+
+    if !notes.is_empty() {
+        out.push(", ")
+        out.push(std.text.join(notes, ", "))
+    }
+
+    out
+}
+
+priv fn metric_of(metrics: Vec<Metric>, key: str) -> Option<VerdictBasis> {
+    for m in metrics {
+        if m.key == key {
+            return match (m.before, m.after) {
+                (.Some(b), .Some(a)) => .Some(VerdictBasis { before: b, after: a, sign: change_sign(b, a) }),
+                _ => .None,
+            }
+        }
+    }
+
+    .None
+}
+
+/// -1 better (lower), 1 worse, 0 when the change is within both the
+/// percent and the ms band.
+pub fn change_sign(before: f64, after: f64) -> i64 {
+    let delta = after - before
+    let magnitude = if delta < 0.0 { -delta } else { delta }
+    let percent = percent_change(before, after)
+    let large = match percent {
+        .Some(p) => (if p < 0.0 { -p } else { p }) >= VERDICT_FLAT_PERCENT,
+        .None => true,
+    }
+
+    if !large || magnitude < VERDICT_FLAT_MS {
+        0
+    } else if delta < 0.0 {
+        -1
+    } else {
+        1
+    }
+}
+
+priv fn change_text(b: VerdictBasis) -> str {
+    match percent_change(b.before, b.after) {
+        .Some(p) => harpeek.fmt.percent(p),
+        .None => "new",
+    }
+}
+
+/// "network median latency -12.50%" pieces, in basis order.
+priv fn basis_parts(metrics: Vec<Metric>) -> (Vec<str>, Vec<i64>) {
+    let parts: Vec<str> = []
+    let signs: Vec<i64> = []
+
+    for (key, name) in [("page_load_ms", "page onLoad"), ("request_window_ms", "request window"), ("network_median_latency_ms", "network median latency")] {
+        if metric_of(metrics, key) is .Some(b) {
+            parts.push("$name ${change_text(b)}")
+            signs.push(b.sign)
+        }
+    }
+
+    (parts, signs)
+}
+
+priv fn direction_of(signs: Vec<i64>) -> Direction {
+    if signs.is_empty() {
+        return .NoData
+    }
+
+    let better = signs.contains(-1)
+    let worse = signs.contains(1)
+
+    if better && worse {
+        .Mixed
+    } else if better {
+        .Faster
+    } else if worse {
+        .Slower
+    } else {
+        .Same
+    }
+}
+
+/// "Network-only latency, which the cache does not serve: median -29.17%,
+/// P95 -60.00% (3 and 4 requests, few samples)."
+priv fn network_sentence(metrics: Vec<Metric>, before: CacheStats, after: CacheStats) -> str {
+    let parts: Vec<str> = []
+
+    for (key, name) in [("network_median_latency_ms", "median"), ("network_p95_latency_ms", "P95")] {
+        if metric_of(metrics, key) is .Some(b) {
+            parts.push("$name ${change_text(b)}")
+        }
+    }
+
+    if parts.is_empty() {
+        return ""
+    }
+
+    let nb = before.counts.count(.Network)
+    let na = after.counts.count(.Network)
+    let few = if nb < VERDICT_MIN_NETWORK || na < VERDICT_MIN_NETWORK { ", few samples" } else { "" }
+
+    "Network-only latency, which the cache does not serve: ${std.text.join(parts, ", ")} ($nb and $na requests$few)."
+}
+
+priv fn failures_sentence(metrics: Vec<Metric>) -> str {
+    if metric_of(metrics, "failed_requests") is .Some(b) {
+        if b.before != b.after {
+            return "Failed requests ${b.before.to_u64()} → ${b.after.to_u64()}."
+        }
+    }
+
+    ""
+}
+
+priv fn findings_sentence(v: Verdict) -> str {
+    let parts: Vec<str> = []
+
+    if v.resolved > 0 {
+        parts.push("${v.resolved} resolved")
+    }
+
+    if v.new > 0 {
+        parts.push("${v.new} new")
+    }
+
+    if v.persisting > 0 {
+        parts.push("${v.persisting} persisting")
+    }
+
+    if parts.is_empty() { "" } else { "Findings: ${std.text.join(parts, ", ")}." }
+}
+
+priv fn sentences(sentences: Vec<str>) -> str {
+    std.text.join([s.clone() for s in sentences if !s.is_empty()], " ")
+}
+
+/// The verdict over two reports and their comparison.
+pub fn Verdict.of(before: Report, after: Report, c: Comparison) -> Verdict {
+    let v = Verdict {}
+
+    for d in FindingDiff.all(before, after) {
+        match d.status {
+            .New => v.new += 1,
+            .Resolved => v.resolved += 1,
+            .Persisting => v.persisting += 1,
+        }
+    }
+
+    v.moves = endpoint_moves(before, after)
+
+    let failures = failures_sentence(c.metrics)
+    let findings = findings_sentence(v)
+
+    if c.cache_mix is .Different { distance_permille } {
+        v.direction = .NotComparable
+        v.summary = sentences([
+            "The cache mix differs by ${harpeek.fmt.permille(distance_permille)}, so page timings, the request window and transferred bytes are not comparable.",
+            network_sentence(c.metrics, c.before_cache, c.after_cache),
+            failures,
+            findings,
+        ])
+        return v
+    }
+
+    let (parts, signs) = basis_parts(c.metrics)
+
+    v.direction = direction_of(signs)
+
+    let basis = if parts.is_empty() { "No page or request timing on both sides." } else { "${capitalized(std.text.join(parts, ", "))}; one capture each, so repeat to confirm." }
+    let caveat = if c.cache_mix is .Unassessed && !parts.is_empty() { "Cache use is not recorded, so comparability was not assessed." } else { "" }
+
+    v.summary = sentences([basis, caveat, failures, findings])
+    v
+}
+
+priv fn endpoint_moves(before: Report, after: Report) -> Vec<EndpointMove> {
+    let out: Vec<EndpointMove> = []
+
+    // Already largest change first.
+    for d in EndpointDiff.all(before, after) {
+        if out.len() >= MOVES_SHOWN {
+            break
+        }
+
+        let delta = d.delta_ms()
+
+        if (if delta < 0.0 { -delta } else { delta }) < MOVE_MIN_MS {
+            continue
+        }
+
+        let m = EndpointMove {
+            kind: d.kind.clone(),
+            before_requests: d.before.count(),
+            after_requests: d.after.count(),
+            before_ms: d.before.total_ms,
+            after_ms: d.after.total_ms,
+            cached_before: d.before.count() > 0 && d.before.cached == d.before.count(),
+            cached_after: d.after.count() > 0 && d.after.cached == d.after.count(),
+        }
+
+        if !d.before.requests.is_empty() {
+            m.before_entry = .Some(before.requests[d.before.requests[0]].entry_number)
+        }
+
+        if !d.after.requests.is_empty() {
+            m.after_entry = .Some(after.requests[d.after.requests[0]].entry_number)
+        }
+
+        if d.before.count() == 1 && d.after.count() == 1 {
+            main_phase(mut m, before.requests[d.before.requests[0]].timings, after.requests[d.after.requests[0]].timings)
+        }
+
+        out.push(m)
+    }
+
+    out
+}
+
+/// Names the phase that moved most when it carries at least half of the
+/// request's change.
+priv fn main_phase(mut m: EndpointMove, b: harpeek.har.Timings, a: harpeek.har.Timings) {
+    let total = m.after_ms - m.before_ms
+    let best: f64 = 0.0
+
+    for p in phases() {
+        let pb = p.of(b)
+        let pa = p.of(a)
+
+        if pb < 0.0 || pa < 0.0 {
+            continue
+        }
+
+        let d = pa - pb
+        let size = if d < 0.0 { -d } else { d }
+
+        if size > best && (d < 0.0) == (total < 0.0) {
+            best = size
+            m.phase = .Some(p)
+            m.phase_before_ms = pb
+            m.phase_after_ms = pa
+        }
+    }
+
+    let whole = if total < 0.0 { -total } else { total }
+
+    if best * 2.0 < whole {
+        m.phase = .None
+    }
+}

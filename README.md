@@ -135,6 +135,19 @@ Puts two captures side by side with signed percentage changes, compares the
 cache mix, and warns when the two differ so much in cache use that their
 latency numbers aren't comparable.
 
+It starts with a verdict, built only from numbers that are fair to
+compare, and what moved, by request type and entry number:
+
+```text
+Verdict: Faster. Page onLoad -38.20%, request window -31.05%, network median latency -12.50%; one capture each, so repeat to confirm. Findings: 2 resolved.
+What moved: HTML #1: 750 ms → 300 ms, mostly wait (TTFB); New: JSON #5, 180 ms.
+```
+
+A change under 5% or 20 ms counts as no change. When the cache mix
+differs, the verdict says the captures aren't directly comparable and
+reports only network-only latency, which the cache doesn't serve.
+Harpeek reports what changed, never why.
+
 ```text
 Metric                     Before      After    Change
 ----------------------  ---------  ---------  --------
@@ -180,7 +193,9 @@ changed:
 ```
 
 `change` is `measured`, `zero_baseline` (the before value is 0, so there is
-no percentage) or `unavailable`. Like the other outputs, JSON never
+no percentage) or `unavailable`. A comparison ends with a `verdict` member:
+its `direction` (`faster`, `slower`, `mixed`, `about_same`,
+`not_comparable` or `no_data`), the `text` line, and what `moved`. Like the other outputs, JSON never
 contains URLs or local folders; `--include-hosts` adds a last `hosts`
 member.
 
@@ -267,8 +282,8 @@ Opens a full-screen inspector in the terminal:
 Opens the comparison full screen with the same header and keys, titled
 `harpeek COMPARE` with a `before.har -> after.har` line and five tabs:
 Overview, Endpoints, Waterfall, Resources and Issues. The Overview shows
-the comparison metrics (green when lower, red when higher) beside the
-cache mix, with the cache warning on top when it applies; on smaller
+the verdict and what moved on top, then the comparison metrics (green
+when lower, red when higher) beside the cache mix; on smaller
 terminals the sections stack and ↑/↓, PgUp/PgDn and Home/End scroll them.
 The other views:
 

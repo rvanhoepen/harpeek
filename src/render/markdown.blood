@@ -34,6 +34,19 @@ pub fn markdown_comparison(
     hosts: Option<Vec<harpeek.analysis.HostDiff>> = .None
 ) -> str {
     let out = "## Harpeek comparison: ${md_text(before_name)} → ${md_text(after_name)}\n\n"
+    let moved = c.verdict.moved()
+
+    out.push("**Verdict: ${md_text(c.verdict.direction.label())}.**")
+
+    if !c.verdict.summary.is_empty() {
+        out.push(" ${md_text(c.verdict.summary)}")
+    }
+
+    out.push("\n\n")
+
+    if !moved.is_empty() {
+        out.push("What moved: ${md_text(moved)}.\n\n")
+    }
 
     if c.cache_mix is .Different { .. } {
         // The alert has its own "Warning" title.

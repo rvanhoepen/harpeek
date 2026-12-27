@@ -1,0 +1,138 @@
+namespace harpeek.analysis
+
+/// A network GET to `path` on the test host taking `time` ms.
+priv fn hit_at(path: str, time: f64) -> harpeek.har.Entry {
+    request(time, "GET", "https://secret.example$path?token=s3cr3t", 200)
+}
+
+/// Ten network requests of `time` ms each, in a Chrome capture.
+priv fn network_of(time: f64) -> Report {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for i in 0..10 {
+        entries.push(hit_at("/r$i", time))
+    }
+
+    Report.from_capture(chrome_capture(move entries), .{})
+}
+
+priv fn verdict_of(before: Report, after: Report) -> Verdict {
+    compare(before, after).verdict
+}
+
+test "counts small changes as no change" {
+    assert change_sign(400.0, 200.0) == -1
+    assert change_sign(200.0, 400.0) == 1
+    // Under 5%.
+    assert change_sign(400.0, 410.0) == 0
+    // +50%, but only 5 ms.
+    assert change_sign(10.0, 15.0) == 0
+    assert change_sign(0.0, 100.0) == 1
+}
+
+test "calls the direction from comparable timings, with a hedge" {
+    let faster = verdict_of(network_of(400.0), network_of(200.0))
+
+    assert faster.direction == .Faster
+    assert faster.line() == "Faster. Network median latency -50.00%; one capture each, so repeat to confirm."
+    assert verdict_of(network_of(200.0), network_of(400.0)).direction == .Slower
+    assert verdict_of(network_of(400.0), network_of(410.0)).direction == .Same
+    assert verdict_of(network_of(400.0), network_of(410.0)).line().starts_with("About the same.")
+}
+
+test "calls opposite moves mixed" {
+    let before = paged([page("p", 800.0, 1000.0)], [hit_at("/a", 100.0)])
+    let after = paged([page("p", 300.0, 500.0)], [hit_at("/a", 300.0)])
+
+    before.log.creator = .Some(harpeek.har.Creator { name: harpeek.har.CHROME_DEVTOOLS })
+    after.log.creator = .Some(harpeek.har.Creator { name: harpeek.har.CHROME_DEVTOOLS })
+
+    let v = verdict_of(Report.from_capture(before, .{}), Report.from_capture(after, .{}))
+
+    assert v.direction == .Mixed
+    assert v.summary.starts_with("Page onLoad -50.00%")
+    assert v.summary.contains("network median latency +200.00%")
+}
+
+test "reports only network latency when the cache mix differs" {
+    let entries: Vec<harpeek.har.Entry> = []
+
+    for _ in 0..10 {
+        entries.push(cached(1.0, "memory"))
+    }
+
+    entries.push(hit_at("/r0", 390.0))
+
+    let v = verdict_of(network_of(400.0), Report.from_capture(chrome_capture(move entries), .{}))
+
+    assert v.direction == .NotComparable
+    assert v.line().starts_with("Not directly comparable. The cache mix differs by")
+    assert v.summary.contains("page timings, the request window and transferred bytes are not comparable")
+    assert v.summary.contains("Network-only latency, which the cache does not serve: median -2.50%")
+    assert v.summary.contains("(10 and 1 requests, few samples)")
+    assert !v.summary.contains("repeat to confirm")
+}
+
+test "says when comparability was not assessed" {
+    let before = Report.from_capture(paged([page("p", 800.0, 1000.0)], [get(100.0, 200)]), .{})
+    let after = Report.from_capture(paged([page("p", 300.0, 500.0)], [get(100.0, 200)]), .{})
+    let v = verdict_of(before, after)
+
+    assert v.direction == .Faster
+    assert v.summary.contains("Cache use is not recorded, so comparability was not assessed.")
+}
+
+test "has nothing to say about empty captures" {
+    let v = verdict_of(Report.from_capture(capture([]), .{}), Report.from_capture(capture([]), .{}))
+
+    assert v.direction == .NoData
+    assert v.line() == "Nothing to compare. No page or request timing on both sides."
+    assert v.moved().is_empty()
+}
+
+test "names failures and findings" {
+    let v = verdict_of(Report.from_capture(capture([get(100.0, 500)]), .{}), Report.from_capture(capture([get(100.0, 200)]), .{}))
+
+    assert v.summary.contains("Failed requests 1 → 0.")
+    assert v.resolved >= 1
+    assert v.summary.contains("resolved")
+}
+
+test "ties moves to requests by type and entry number" {
+    let slow = hit_at("/doc", 400.0)
+
+    slow.timings = harpeek.har.Timings { send: 0.0, wait: 380.0, receive: 20.0 }
+
+    let quick = hit_at("/doc", 100.0)
+
+    quick.timings = harpeek.har.Timings { send: 0.0, wait: 80.0, receive: 20.0 }
+
+    let before = Report.from_capture(chrome_capture([slow, hit_at("/gone", 100.0)]), .{})
+    let after = Report.from_capture(chrome_capture([quick, hit_at("/new", 300.0), hit_at("/tiny", 10.0)]), .{})
+    let v = verdict_of(before, after)
+    let moved = v.moved()
+
+    assert moved.contains("Request #1: 400 ms → 100 ms, mostly wait (TTFB)")
+    assert moved.contains("New: Request #2, 300 ms")
+    assert moved.contains("Gone: Request #2, 100 ms")
+    // Under MOVE_MIN_MS.
+    assert !moved.contains("#3")
+    assert v.moves[0].phase is .Some(.Wait)
+
+    // Never a host, path or query.
+    for out in [v.line(), moved] {
+        assert !out.contains("secret")
+        assert !out.contains("/doc")
+        assert !out.contains("token")
+    }
+}
+
+test "credits the cache for a move it explains" {
+    let after = hit_at("/img", 2.0)
+
+    after.from_cache = .Some("disk")
+
+    let v = verdict_of(Report.from_capture(chrome_capture([hit_at("/img", 300.0)]), .{}), Report.from_capture(chrome_capture([after]), .{}))
+
+    assert v.moved() == "Request #1: 300 ms → 2 ms, from cache after"
+}

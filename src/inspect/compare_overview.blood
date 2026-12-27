@@ -1,7 +1,9 @@
 namespace harpeek.inspect
 
-// The compare Overview: the comparison metrics and the cache mix, as in
-// `harpeek compare`. A cache warning stays on top. When the two panels do
+// The compare Overview: the verdict, what moved, the comparison metrics
+// and the cache mix, as in `harpeek compare`. The verdict stays on top; when
+// the cache mix differs it says so in the warning's color, in place of the
+// report's separate cache warning. When the two panels do
 // not fit side by side, the sections stack in one column that scrolls.
 
 priv const METRIC_NAME: u16 = 23
@@ -34,8 +36,8 @@ priv struct OverviewLayout {
     /// Rows for the scrolling column.
     window: u64,
     max_scroll: u64,
-    /// Rows the cache warning takes on top, 0 without a warning.
-    warning_rows: u64,
+    /// Rows the verdict and what moved take on top.
+    top_rows: u64,
 }
 
 priv fn compare_content_rows(screen_rows: u16) -> u64 {
@@ -46,25 +48,46 @@ priv fn content_cols(cols: u16) -> u64 {
     if cols > COMPARE_PADDING_COLS { (cols - COMPARE_PADDING_COLS).to_u64() } else { 1 }
 }
 
-priv fn warning_lines(s: CompareState, cols: u16) -> Vec<str> {
-    if s.comparison.cache_mix is .Different { .. } {
-        wrap_words(harpeek.analysis.CACHE_WARNING, content_cols(cols))
-    } else {
-        []
+priv fn direction_tone(d: harpeek.analysis.Direction) -> Tone {
+    match d {
+        .Faster => .Good,
+        .Slower => .Danger,
+        .Mixed | .NotComparable => .Warn,
+        .Same | .NoData => .Quiet,
     }
+}
+
+/// The verdict and what moved, wrapped to the view.
+priv fn top_lines(s: CompareState, cols: u16) -> Vec<Line> {
+    let v = s.comparison.verdict
+    let lines: Vec<Line> = []
+
+    for text in wrap_words("Verdict: ${v.line()}", content_cols(cols)) {
+        lines.push(toned(text, direction_tone(v.direction)))
+    }
+
+    let moved = v.moved()
+
+    if !moved.is_empty() {
+        for text in wrap_words("What moved: $moved.", content_cols(cols)) {
+            lines.push(toned(text, .Quiet))
+        }
+    }
+
+    lines
 }
 
 priv fn compare_overview_layout(s: CompareState, cols: u16, screen_rows: u16) -> OverviewLayout {
     let content = compare_content_rows(screen_rows)
-    let warning = warning_lines(s, cols).len()
-    // The warning and the gap under it.
-    let top = if warning > 0 { warning + 1 } else { 0 }
+    let rows = top_lines(s, cols).len()
+    // The verdict and the gap under it.
+    let top = if rows > 0 { rows + 1 } else { 0 }
     let room = if content > top { content - top } else { 1 }
     let wide = content_cols(cols) >= (metrics_width() + 1 + origins_width()).to_u64()
     let panel_rows = std.num.max(metric_lines(s).len(), origin_lines(s, side_note_width(cols)).len()) + 2
 
     if wide && panel_rows <= room {
-        return OverviewLayout { side_by_side: true, scrolls: false, window: room, max_scroll: 0, warning_rows: warning }
+        return OverviewLayout { side_by_side: true, scrolls: false, window: room, max_scroll: 0, top_rows: rows }
     }
 
     let total = column_lines(s, cols).len()
@@ -74,7 +97,7 @@ priv fn compare_overview_layout(s: CompareState, cols: u16, screen_rows: u16) ->
         scrolls: total > room,
         window: room,
         max_scroll: if total > room { total - room } else { 0 },
-        warning_rows: warning,
+        top_rows: rows,
     }
 }
 
@@ -228,12 +251,12 @@ priv fn column_lines(s: CompareState, cols: u16) -> Vec<Line> {
 priv fn compare_overview(s: CompareState, mut v: tui.View<Msg>) {
     let layout = compare_overview_layout(s, v.width(), v.height())
 
-    if layout.warning_rows > 0 {
-        let warning = warning_lines(s, v.width())
+    if layout.top_rows > 0 {
+        let top = top_lines(s, v.width())
 
-        v.col(width: .Fill, height: .fixed(layout.warning_rows.to_u16())) { mut v =>
-            for text in warning {
-                draw_line(toned(text, .Warn), mut v)
+        v.col(width: .Fill, height: .fixed(layout.top_rows.to_u16())) { mut v =>
+            for line in top {
+                draw_line(line, mut v)
             }
         }
     }

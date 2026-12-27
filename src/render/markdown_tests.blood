@@ -113,6 +113,10 @@ The same GET endpoint was requested twice within 100 ms; the repeats came from t
 
 priv const MD_COMPARE_GOLDEN: str = r#"## Harpeek comparison: before.har → after.har
 
+**Verdict: Not directly comparable.** The cache mix differs by 25.00%, so page timings, the request window and transferred bytes are not comparable. Network-only latency, which the cache does not serve: median -29.17%, P95 -60.00% (3 and 4 requests, few samples). Failed requests 1 → 0. Findings: 3 resolved, 1 new.
+
+What moved: HTML #1: 750 ms → 300 ms, mostly wait (TTFB).
+
 > [!WARNING]
 > Cache characteristics differ between captures. Request latency, page timings and transferred bytes may not be directly comparable. Compare equivalent cache states and network conditions.
 
