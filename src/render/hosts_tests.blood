@@ -1,0 +1,96 @@
+namespace harpeek.render
+
+priv fn many_hosts(n: u64) -> harpeek.analysis.Report {
+    let doc = r#"{"log":{"entries":["#
+
+    for i in 0..n {
+        if i > 0 {
+            doc.push(",")
+        }
+
+        doc.push("{\"time\":${100 + i},\"request\":{\"method\":\"GET\",\"url\":\"https://h$i.example/p\"},\"response\":{\"status\":200}}")
+    }
+
+    doc.push("]}}")
+    harpeek.analysis.Report.from_capture(harpeek.har.parse(doc) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }, .{})
+}
+
+priv fn all_hosts(r: harpeek.analysis.Report) -> Option<Vec<harpeek.analysis.HostStats>> {
+    .Some(harpeek.analysis.HostStats.all(r.requests))
+}
+
+test "leaves hosts out unless asked" {
+    let r = md_before()
+
+    assert !report(r, false).contains("Hosts")
+    assert !markdown_report(r, "a.har").contains("Hosts")
+    assert !json_report(r, "a.har").contains("\"hosts\"")
+    assert !markdown_report(r, "a.har").contains("secret.example")
+    assert !json_report(r, "a.har").contains("secret.example")
+}
+
+test "adds a Hosts section to text, Markdown and JSON" {
+    let r = md_before()
+    let text = report(r, false, all_hosts(r))
+
+    assert text.contains("\nHosts\n")
+    assert text.contains("Host")
+    assert text.contains("Transferred")
+
+    let md = markdown_report(r, "a.har", all_hosts(r))
+
+    assert md.contains("\n### Hosts\n\n| Host")
+    assert md.contains("hosts are included, full URLs are not.")
+    assert !md.contains("token")
+
+    let json = json_report(r, "a.har", all_hosts(r))
+
+    assert json.contains("\"hosts\": [")
+    assert json.contains("\"transferred_bytes\"")
+
+    // The document stays valid JSON.
+    assert !(std.json.format_pretty(json) ?? "").is_empty()
+}
+
+test "sums up the hosts past the first 15" {
+    let r = many_hosts(18)
+    let text = report(r, false, all_hosts(r))
+
+    assert text.contains("And 3 more hosts (3 requests).")
+    assert markdown_report(r, "a.har", all_hosts(r)).contains("And 3 more hosts (3 requests).")
+    assert json_report(r, "a.har", all_hosts(r)).contains("h0.example")
+    assert !text.contains("h0.example")
+    assert text.contains("h17.example")
+}
+
+test "compares hosts before and after" {
+    let b = md_before()
+    let a = md_after()
+    let hosts = harpeek.analysis.HostDiff.all(b, a)
+    let text = comparison(harpeek.analysis.compare(b, a), false, .Some(hosts.clone()))
+
+    assert text.contains("\nHosts\n")
+    assert text.contains("Time before")
+    assert !comparison(harpeek.analysis.compare(b, a), false).contains("Hosts")
+
+    let md = markdown_comparison(harpeek.analysis.compare(b, a), harpeek.analysis.FindingDiff.all(b, a), "b.har", "a.har", false, .Some(hosts.clone()))
+
+    assert md.contains("### Hosts")
+    assert md.contains("hosts are included, full URLs are not.")
+
+    let json = json_comparison(harpeek.analysis.compare(b, a), harpeek.analysis.FindingDiff.all(b, a), "b.har", "a.har", false, .Some(hosts))
+
+    assert json.contains("\"hosts\": [")
+    assert json.contains("\"before\": {")
+}
+
+test "names requests without a host" {
+    assert host_name("") == "(no host)"
+    assert json_host_name("").is_none()
+    assert more_hosts(1, 1) == "And 1 more host (1 request).\n"
+}
+
+test "appends hosts as the last JSON member" {
+    assert with_hosts("{\"a\":1}", "[]") == "{\"a\":1,\"hosts\":[]}"
+    assert with_hosts("{\"a\":1}", "") == "{\"a\":1}"
+}

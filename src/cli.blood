@@ -1,8 +1,8 @@
 namespace harpeek.cli
 
 pub const USAGE: str = "Usage:
-  harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
-  harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--ignore-origin]
+  harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-hosts] [--slow-ms <ms>] [--oversized-kib <KiB>]
+  harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--include-hosts] [--ignore-origin]
   harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 
 Options:
@@ -12,6 +12,8 @@ Options:
   --format <format>      Output as text (default), markdown (for pull
                          requests) or json (for automation)
   --interactive          Explore the comparison full screen
+  --include-hosts        Add requests, bytes and time per host (hosts are
+                         left out by default; not with --interactive)
   --ignore-origin        Match endpoints by method and path only (compare
                          localhost with staging)
   --slow-ms <ms>         Requests taking at least this long are slow (default 500)
@@ -30,10 +32,10 @@ pub enum Format {
 
 pub enum Command {
     Help,
-    Analyze { path: str, color: bool, options: harpeek.analysis.Options, format: Format },
+    Analyze { path: str, color: bool, options: harpeek.analysis.Options, format: Format, include_hosts: bool },
     /// Interactive full-screen view of one capture.
     Inspect { path: str, options: harpeek.analysis.Options },
-    Compare { before: str, after: str, color: bool, format: Format, ignore_origin: bool },
+    Compare { before: str, after: str, color: bool, format: Format, ignore_origin: bool, include_hosts: bool },
     /// `compare --interactive`: the comparison full screen.
     CompareInteractive { before: str, after: str, ignore_origin: bool },
 }
@@ -63,6 +65,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
     let color = false
     let interactive = false
     let ignore_origin = false
+    let include_hosts = false
     let format: Option<Format> = .None
     let options = harpeek.analysis.Options {}
     let i: u64 = 1
@@ -76,6 +79,8 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
             interactive = true
         } else if arg == "--ignore-origin" && !analyze {
             ignore_origin = true
+        } else if arg == "--include-hosts" && !inspect {
+            include_hosts = true
         } else if arg == "--format" && !inspect && i + 1 < n && format.is_none() {
             let .Some(f) = parse_format(args[i + 1]) else {
                 return .None
@@ -110,8 +115,9 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
         i += 1
     }
 
-    // The full-screen views pick their own presentation.
-    if interactive && format.is_some() {
+    // The full-screen views pick their own presentation; the compare's
+    // export dialog offers hosts on its own.
+    if interactive && (format.is_some() || include_hosts) {
         return .None
     }
 
@@ -141,7 +147,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
     }
 
     if analyze && operands.len() == 1 {
-        return .Some(.Analyze { path: operands[0].clone(), color, options, format })
+        return .Some(.Analyze { path: operands[0].clone(), color, options, format, include_hosts })
     }
 
     if !analyze && operands.len() == 2 && interactive {
@@ -160,6 +166,7 @@ pub fn parse(args: Vec<str>) -> Option<Command> {
             color,
             format,
             ignore_origin,
+            include_hosts,
         })
     }
 

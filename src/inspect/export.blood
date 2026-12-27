@@ -60,6 +60,8 @@ pub struct ExportDialog {
     pub name: str = "",
     /// Why the last save failed, shown in the dialog until the next edit.
     pub error: str = "",
+    /// Add the Hosts section (↑/↓). Off every time the dialog opens.
+    pub include_hosts: bool = false,
 }
 
 /// Work a key leaves for the run loop.
@@ -132,6 +134,11 @@ priv fn export_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
     if pressed(ev, terminal.KEY_TAB, 0) || pressed(ev, terminal.KEY_TAB, terminal.MOD_SHIFT) {
         s.export.format = s.export.format.step(!pressed(ev, terminal.KEY_TAB, terminal.MOD_SHIFT))
         s.export.error = ""
+        return .Redraw
+    }
+
+    if pressed(ev, terminal.KEY_UP, 0) || pressed(ev, terminal.KEY_DOWN, 0) {
+        s.export.include_hosts = !s.export.include_hosts
         return .Redraw
     }
 
@@ -228,7 +235,22 @@ pub fn run_export_step(mut s: CompareState) needs {
 /// The OSC 52 sequence for the Markdown, wrapped for the multiplexer the
 /// terminal runs in; empty when the text is too large to send.
 priv fn clipboard_sequence(s: CompareState) -> str {
-    terminal.clip_seq_for(s.markdown, s.clipboard_mux)
+    terminal.clip_seq_for(export_text(s), s.clipboard_mux)
+}
+
+/// What the dialog writes: JSON or Markdown, with hosts if chosen.
+priv fn export_text(s: CompareState) -> str {
+    match (s.export.format == .Json, s.export.include_hosts) {
+        (true, true) => s.json_hosts.clone(),
+        (true, false) => s.json.clone(),
+        (false, true) => s.markdown_hosts.clone(),
+        (false, false) => s.markdown.clone(),
+    }
+}
+
+/// " with hosts" when they are included, for the notices.
+priv fn hosts_note(included: bool) -> str {
+    if included { " with hosts" } else { "" }
 }
 
 priv fn copy_export(mut s: CompareState) needs {
@@ -254,17 +276,19 @@ priv fn copy_export(mut s: CompareState) needs {
         return
     }
 
+    let note = hosts_note(s.export.include_hosts)
+
     s.export = ExportDialog { format: .Clipboard }
-    s.notice = copied_notice(s.clipboard_known)
+    s.notice = copied_notice(s.clipboard_known, note)
 }
 
 /// What to say after copying: the terminal may ignore OSC 52, and nothing
 /// reports back whether it did.
-priv fn copied_notice(known: bool) -> str {
+priv fn copied_notice(known: bool, note: str) -> str {
     if known {
-        "Copied the comparison as Markdown to the clipboard."
+        "Copied the comparison as Markdown$note to the clipboard."
     } else {
-        "Sent the Markdown to the clipboard. If it did not arrive, the terminal may not allow OSC 52."
+        "Sent the Markdown$note to the clipboard. If it did not arrive, the terminal may not allow OSC 52."
     }
 }
 
@@ -277,7 +301,8 @@ priv fn save_export(mut s: CompareState) needs {
 } {
     let format = s.export.format
     let name = export_target(s.export.name, format)
-    let text = if format == .Json { s.json.clone() } else { s.markdown.clone() }
+    let text = export_text(s)
+    let note = hosts_note(s.export.include_hosts)
     let saved = try {
         write_new_file(name, text)?
         true
@@ -290,7 +315,7 @@ priv fn save_export(mut s: CompareState) needs {
 
     if saved {
         s.export = ExportDialog { format }
-        s.notice = "Saved the comparison as ${format.label()}: $name"
+        s.notice = "Saved the comparison as ${format.label()}$note: $name"
     }
 }
 
@@ -366,13 +391,26 @@ priv fn draw_export(s: CompareState, mut v: tui.View<Msg>) {
             draw_spans(field, mut v)
         }
 
+        draw_line(hosts_line(s.export.include_hosts), mut v)
+
         if s.export.error.is_empty() {
             draw_line(blank(), mut v)
         } else {
             draw_line(toned(s.export.error, .Warn), mut v)
         }
 
-        draw_line(toned(if copying { "Tab format  Enter copy  Esc cancel" } else { "Tab format  Enter save  Esc cancel" }, .Quiet), mut v)
+        draw_line(toned(if copying { "Tab format  ↑↓ hosts  Enter copy  Esc cancel" } else { "Tab format  ↑↓ hosts  Enter save  Esc cancel" }, .Quiet), mut v)
+    }
+}
+
+/// "Hosts [ ] left out" or "Hosts [x] included", in the warning tone
+/// when included.
+priv fn hosts_line(included: bool) -> Line {
+    Line {
+        spans: [
+            Span { text: "Hosts", tone: .Quiet, width: 6 },
+            if included { Span { text: "[x] included", tone: .Warn, fill: true } } else { Span { text: "[ ] left out", fill: true } },
+        ],
     }
 }
 

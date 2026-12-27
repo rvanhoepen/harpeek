@@ -1,0 +1,54 @@
+namespace harpeek.analysis
+
+priv fn hosts_report(entries: Vec<str>) -> Report {
+    let doc = r#"{"log":{"entries":["#
+
+    for i in 0..entries.len() {
+        if i > 0 {
+            doc.push(",")
+        }
+
+        doc.push(entries[i])
+    }
+
+    doc.push("]}}")
+
+    Report.from_capture(harpeek.har.parse(doc) ?? harpeek.har.Capture { log: harpeek.har.Log { entries: [] } }, Options {})
+}
+
+priv fn hosts_entry(url: str, ms: u64, status: u64, bytes: u64) -> str {
+    "{\"time\":$ms,\"request\":{\"method\":\"GET\",\"url\":\"$url\"},\"response\":{\"status\":$status,\"_transferSize\":$bytes}}"
+}
+
+test "sums requests, failures, bytes and time per host" {
+    let r = hosts_report([
+        hosts_entry("https://a.example/x?token=1", 100, 200, 1000),
+        hosts_entry("https://cdn.example/app.js", 300, 200, 5000),
+        hosts_entry("https://a.example/y", 50, 500, 200),
+        hosts_entry("data:image/png,abc", 1, 200, 0),
+    ])
+    let hosts = HostStats.all(r.requests)
+
+    assert hosts.len() == 3
+    assert hosts[0] == HostStats { host: "cdn.example", requests: 1, failed: 0, transferred_bytes: 5000, time_ms: 300.0 }
+    assert hosts[1] == HostStats { host: "a.example", requests: 2, failed: 1, transferred_bytes: 1200, time_ms: 150.0 }
+    assert hosts[2].host == ""
+    assert hosts[2].requests == 1
+}
+
+test "pairs hosts across captures, new and gone included" {
+    let b = hosts_report([hosts_entry("https://a.example/", 100, 200, 10), hosts_entry("https://old.example/", 20, 200, 10)])
+    let a = hosts_report([hosts_entry("https://a.example/", 400, 200, 10), hosts_entry("https://new.example/", 30, 200, 10)])
+    let diffs = HostDiff.all(b, a)
+
+    assert [d.host.clone() for d in diffs] == ["a.example", "new.example", "old.example"]
+    assert diffs[0].before.time_ms == 100.0 && diffs[0].after.time_ms == 400.0
+    assert diffs[1].before.requests == 0
+    assert diffs[2].after.requests == 0
+}
+
+test "keeps only host characters" {
+    assert host_of("https://ev\u{1b}[31mil.example/") == "ev[31mil.example"
+    assert host_of("https://a*b|c.example/") == "abc.example"
+    assert host_of("https://my_host.local:8080/") == "my_host.local:8080"
+}

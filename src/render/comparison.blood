@@ -1,12 +1,16 @@
 namespace harpeek.render
 
 /// Renders the compare command: metrics, cache context and caveats.
-pub fn comparison(c: harpeek.analysis.Comparison, color: bool) -> str {
+pub fn comparison(c: harpeek.analysis.Comparison, color: bool, hosts: Option<Vec<harpeek.analysis.HostDiff>> = .None) -> str {
     let output = harpeek.fmt.paint("Harpeek — Performance comparison", .Heading, color)
 
     output.push("\n\n")
     output.push(metrics_table(c.metrics, color))
     output.push(cache_context(c.before_cache, c.after_cache, c.cache_mix, color))
+
+    if hosts is .Some(h) {
+        output.push(host_diffs_text(h, color))
+    }
 
     output
 }

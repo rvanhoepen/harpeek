@@ -48,7 +48,7 @@ test "opens the dialog with a stamped name" {
 
     assert app.contains("Export")
     assert app.contains("File harpeek-compare-20261227-090503▏.md")
-    assert app.contains("Tab format  Enter save  Esc cancel")
+    assert app.contains("Tab format  ↑↓ hosts  Enter save  Esc cancel")
 }
 
 test "edits the name, taking every key as text" {
@@ -194,7 +194,7 @@ test "fits the dialog on a narrow screen" {
 
     assert app.contains("Export")
     assert app.contains("[Markdown]  JSON   Clipboard")
-    assert app.contains("Tab format  Enter save")
+    assert app.contains("Tab format  ↑↓ hosts")
 }
 
 test "switches between Markdown and JSON with Tab" {
@@ -240,7 +240,7 @@ test "copies the Markdown to the clipboard" {
 
     assert app.contains("Format  Markdown   JSON  [Clipboard]")
     assert app.contains("To   the terminal's clipboard")
-    assert app.contains("Tab format  Enter copy  Esc cancel")
+    assert app.contains("Tab format  ↑↓ hosts  Enter copy  Esc cancel")
 
     // Typing does nothing: there is no name to edit.
     assert compare_hit(mut s, 'x') == .None
@@ -313,4 +313,47 @@ test "replaces a typed extension with the chosen one" {
     assert export_target("data.md", .Json) == "data.json"
     assert export_target("data.JSON", .Markdown) == "data.md"
     assert export_target(".json", .Json) == ""
+}
+
+test "includes hosts only when chosen, every time anew" {
+    let s = exporting()
+
+    s.markdown_hosts = "## Harpeek comparison\n### Hosts\n"
+    open_at(mut s, 1798362303000000000)
+    assert !s.export.include_hosts
+    assert compare_frame(s, 100, 30).contains("Hosts [ ] left out")
+
+    assert compare_hit(mut s, terminal.KEY_DOWN) == .Redraw
+    assert s.export.include_hosts
+    assert compare_frame(s, 100, 30).contains("Hosts [x] included")
+
+    compare_hit(mut s, terminal.KEY_ENTER)
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Stdio.Capture } {
+        run_export_step(mut s)
+        assert std.sys.Fs.read_text("harpeek-compare-20261227-090503.md")? == "## Harpeek comparison\n### Hosts\n"
+    }
+
+    assert s.notice == "Saved the comparison as Markdown with hosts: harpeek-compare-20261227-090503.md"
+
+    // The next export starts without them again.
+    open_at(mut s, 1798362304000000000)
+    assert !s.export.include_hosts
+
+    compare_hit(mut s, terminal.KEY_UP)
+    compare_hit(mut s, terminal.KEY_UP)
+    assert !s.export.include_hosts
+}
+
+test "picks the text for the format and the hosts choice" {
+    let s = exporting()
+
+    s.markdown_hosts = "md+h"
+    s.json_hosts = "json+h"
+    s.export.format = .Json
+    assert export_text(s) == "{}\n"
+    s.export.include_hosts = true
+    assert export_text(s) == "json+h"
+    s.export.format = .Clipboard
+    assert export_text(s) == "md+h"
 }

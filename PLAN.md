@@ -38,8 +38,9 @@ before and after a change.
 - **Private by default.** Harpeek never uploads, phones home or prints URLs,
   headers, cookies, tokens or bodies by default. Requests are identified by
   their one-based entry number. The inspector also shows redacted paths
-  (no host, query or IDs; see "Paths" in section 4). Hosts appear only on
-  screen, after the user presses `H` in that session (see "Hosts").
+  (no host, query or IDs; see "Paths" in section 4). Hosts appear only
+  when asked for: on screen after `H`, in a report with `--include-hosts`
+  or the export dialog's option (see "Hosts").
 - **HAR input is untrusted.** Handle malformed input, missing fields, absurd
   values and large files gracefully. Never print raw input text that could
   carry terminal control characters.
@@ -65,8 +66,8 @@ before and after a change.
 ```sh
 harpeek
 harpeek --help
-harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color | --format text|markdown|json] [--ignore-origin]
+harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-hosts] [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown|json] [--include-hosts] [--ignore-origin]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 harpeek compare <before.har> <after.har> --interactive
 ```
@@ -462,8 +463,28 @@ While shown, the header says "hosts shown" (warning tone), paths read
 "host/path" in Requests, details, Waterfall, Issues evidence, and the
 compare's Endpoints, Resources and Waterfall, and the filter matches the
 host too (toggling refilters). An endpoint matched across several hosts
-(`--ignore-origin`) reads "/path (host1, host2)". Text, Markdown and JSON
-output never contain hosts.
+(`--ignore-origin`) reads "/path (host1, host2)".
+
+Reports carry hosts only on request: `--include-hosts` on `analyze` and
+`compare` (any format; rejected with `inspect` and `--interactive`), or
+the compare export dialog's "Hosts" option (↑/↓, off each time the dialog
+opens; the notice says "with hosts"). `analysis/hosts.blood` sums per host
+(`HostStats`: requests, failed as in Stats, known transferred bytes,
+summed durations; most time first) and pairs them across captures
+(`HostDiff`, a missing side counts zero; largest change in time first).
+`render/hosts.blood` adds a "Hosts" section after the cache section: text
+and Markdown show the 15 hosts with the most time (or change) and "And N
+more hosts (M requests)."; the comparison's columns are Host, Requests
+"b → a", Transferred "b → a", Time before/after ("-" without requests)
+and Change ("New", "Gone", a percentage, or "N/A"). Requests without a
+host are "(no host)". Markdown's footnote then says "hosts are included,
+full URLs are not." JSON appends a last `hosts` member: analysis
+`[{host, requests, failed, transferred_bytes, time_ms}]`, comparison
+`[{host, before, after}]` with those counts per side; `host` is null for
+requests without one. `host_of` keeps only host characters (letters,
+digits, `.-:[]_%`), so hosts are safe in a terminal and in Markdown (which
+still escapes them). The interactive compare pre-renders both variants
+(`CompareState.markdown_hosts`, `.json_hosts`).
 
 **Help**
 
@@ -518,7 +539,8 @@ pull requests and issues. It reuses the text renderers' number formatting
   was at stake in each capture) followed by the new findings' description
   and recommendation.
 - Files appear by base name (`fmt.base_name`), requests by entry number;
-  never URLs, hosts, paths or headers. Text from outside Harpeek goes
+  never URLs, paths or headers, and hosts only on request (see "Hosts").
+  Text from outside Harpeek goes
   through `md_text`: control characters become spaces, and backslash,
   backtick, `*`, `_`, `[`, `]`, `<`, `>`, `|` and `~` get a backslash. Harpeek never starts a line with outside text, so
   `#` stays.
@@ -565,7 +587,8 @@ renaming or changing a field's meaning does.
   raw numbers, milliseconds and percentages rounded to 3 decimals to drop
   float noise; `null` for unavailable values; enum-like values are
   lowercase snake_case strings; requests by entry number, files by base
-  name; never URLs, hosts, paths or headers.
+  name; never URLs, paths or headers; hosts only on request (`hosts`, see
+  "Hosts").
 - Both documents start with `schema_version`, `generator` ("harpeek")
   and `kind` ("analysis" or "comparison").
 - Analysis: `file`, `options` (`slow_request_ms`, `oversized_bytes`),
@@ -655,6 +678,8 @@ Mark items done here when they land.
   3 timed requests a side
 - `compare --ignore-origin`
 - Showing hosts on screen with `H` (see "Hosts" in section 4)
+- Hosts in reports on request: `--include-hosts` and the export dialog's
+  option
 - Reading a capture from stdin with `-`
 - Copying the compare's Markdown to the clipboard (OSC 52) from the export
   dialog
@@ -680,8 +705,7 @@ milestone by default.
 - Redacted paths in text, Markdown or JSON output (they are shown only in
   the inspector today). Decide per format; Markdown is shared more widely
   than a local terminal.
-- Hosts in reports (opt-in) and first-party vs third-party. Hosts show
-  only on screen today (`H`).
+- First-party vs third-party (hosts are shown on request today).
 - Split service worker responses by `_serviceWorkerResponseSource`
   (network, HTTP cache, Cache Storage) once captures with SW-served
   responses are available to verify against.

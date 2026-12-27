@@ -1,0 +1,273 @@
+namespace harpeek.render
+
+// The Hosts section, only with `--include-hosts` (or the export dialog's
+// option): requests, failures, bytes and time per host. Text and Markdown
+// list the HOSTS_SHOWN hosts with the most time (in a comparison, the
+// largest change) and sum up the rest; JSON lists them all. Hosts carry
+// only host characters (analysis.host_of), and Markdown escapes them as
+// any outside text.
+
+pub const HOSTS_SHOWN: u64 = 15
+
+priv fn host_name(host: str) -> str {
+    if host.is_empty() { "(no host)" } else { host.clone() }
+}
+
+/// "and 4 more hosts (12 requests)."
+priv fn more_hosts(hidden: u64, requests: u64) -> str {
+    let hosts = if hidden == 1 { "1 more host" } else { "$hidden more hosts" }
+    let reqs = if requests == 1 { "1 request" } else { "$requests requests" }
+
+    "And $hosts ($reqs).\n"
+}
+
+priv fn host_columns() -> Vec<Column> {
+    [
+        Column { title: "Host" },
+        Column { title: "Requests", right_align: true },
+        Column { title: "Failed", right_align: true },
+        Column { title: "Transferred", right_align: true },
+        Column { title: "Time", right_align: true },
+    ]
+}
+
+priv fn host_row(h: harpeek.analysis.HostStats) -> Vec<str> {
+    [
+        host_name(h.host),
+        "${h.requests}",
+        "${h.failed}",
+        harpeek.fmt.bytes(h.transferred_bytes),
+        harpeek.fmt.ms(h.time_ms),
+    ]
+}
+
+priv fn host_rows(hosts: Vec<harpeek.analysis.HostStats>) -> (Vec<Vec<str>>, str) {
+    let rows: Vec<Vec<str>> = []
+    let rest: u64 = 0
+
+    for k in 0..hosts.len() {
+        if k < HOSTS_SHOWN {
+            rows.push(host_row(hosts[k]))
+        } else {
+            rest += hosts[k].requests
+        }
+    }
+
+    let tail = if hosts.len() > HOSTS_SHOWN { more_hosts(hosts.len() - HOSTS_SHOWN, rest) } else { "" }
+
+    (rows, tail)
+}
+
+/// The analyze command's Hosts section.
+priv fn hosts_text(hosts: Vec<harpeek.analysis.HostStats>, color: bool) -> str {
+    let out = "\nHosts\n"
+
+    out.push("--------------------------------\n")
+
+    if hosts.is_empty() {
+        out.push("No requests.\n")
+        return out
+    }
+
+    let (rows, tail) = host_rows(hosts)
+
+    out.push(table(host_columns(), rows, color))
+
+    if !tail.is_empty() {
+        out.push("\n$tail")
+    }
+
+    out
+}
+
+priv fn hosts_markdown(hosts: Vec<harpeek.analysis.HostStats>) -> str {
+    let out = "\n### Hosts\n\n"
+
+    if hosts.is_empty() {
+        out.push("No requests.\n")
+        return out
+    }
+
+    // md_table escapes the cells itself.
+    let (rows, tail) = host_rows(hosts)
+
+    out.push(md_table(host_columns(), rows))
+
+    if !tail.is_empty() {
+        out.push("\n$tail")
+    }
+
+    out
+}
+
+// Comparison ---------------------------------------------------------------
+
+priv fn host_diff_columns() -> Vec<Column> {
+    [
+        Column { title: "Host" },
+        Column { title: "Requests", right_align: true },
+        Column { title: "Transferred", right_align: true },
+        Column { title: "Time before", right_align: true },
+        Column { title: "Time after", right_align: true },
+        Column { title: "Change", right_align: true },
+    ]
+}
+
+priv fn side_time(h: harpeek.analysis.HostStats) -> str {
+    if h.requests == 0 { "-" } else { harpeek.fmt.ms(h.time_ms) }
+}
+
+/// Change in time: "New" or "Gone" when one side has no requests there.
+priv fn host_change(d: harpeek.analysis.HostDiff) -> (str, Option<harpeek.fmt.Style>) {
+    if d.before.requests == 0 {
+        return ("New", .None)
+    }
+
+    if d.after.requests == 0 {
+        return ("Gone", .Some(.Muted))
+    }
+
+    match harpeek.analysis.percent_change(d.before.time_ms, d.after.time_ms) {
+        .Some(p) => (harpeek.fmt.percent(p), .Some(trend(d.before.time_ms, d.after.time_ms))),
+        .None => ("N/A", .Some(.Muted)),
+    }
+}
+
+priv fn host_diff_rows(diffs: Vec<harpeek.analysis.HostDiff>) -> (Vec<Vec<str>>, Vec<Option<harpeek.fmt.Style>>, str) {
+    let rows: Vec<Vec<str>> = []
+    let styles: Vec<Option<harpeek.fmt.Style>> = []
+    let rest: u64 = 0
+
+    for k in 0..diffs.len() {
+        let d = diffs[k]
+
+        if k >= HOSTS_SHOWN {
+            rest += d.before.requests + d.after.requests
+            continue
+        }
+
+        let (change, style) = host_change(d)
+
+        rows.push([
+            host_name(d.host),
+            "${d.before.requests} → ${d.after.requests}",
+            "${harpeek.fmt.bytes(d.before.transferred_bytes)} → ${harpeek.fmt.bytes(d.after.transferred_bytes)}",
+            side_time(d.before),
+            side_time(d.after),
+            change,
+        ])
+        styles.push(style)
+    }
+
+    let tail = if diffs.len() > HOSTS_SHOWN { more_hosts(diffs.len() - HOSTS_SHOWN, rest) } else { "" }
+
+    (rows, styles, tail)
+}
+
+priv fn host_diffs_text(diffs: Vec<harpeek.analysis.HostDiff>, color: bool) -> str {
+    let out = "\nHosts\n"
+
+    out.push("--------------------------------\n")
+
+    if diffs.is_empty() {
+        out.push("No requests in either capture.\n")
+        return out
+    }
+
+    let (rows, styles, tail) = host_diff_rows(diffs)
+
+    out.push(table_styled(host_diff_columns(), rows, styles, color))
+
+    if !tail.is_empty() {
+        out.push("\n$tail")
+    }
+
+    out
+}
+
+priv fn host_diffs_markdown(diffs: Vec<harpeek.analysis.HostDiff>) -> str {
+    let out = "\n### Hosts\n\n"
+
+    if diffs.is_empty() {
+        out.push("No requests in either capture.\n")
+        return out
+    }
+
+    let (rows, _styles, tail) = host_diff_rows(diffs)
+
+    out.push(md_table(host_diff_columns(), rows))
+
+    if !tail.is_empty() {
+        out.push("\n$tail")
+    }
+
+    out
+}
+
+// JSON ---------------------------------------------------------------------
+
+@derive(std.Json, Copy)
+priv struct JsonHostSide {
+    requests: u64,
+    failed: u64,
+    transferred_bytes: u64,
+    time_ms: f64,
+}
+
+@derive(std.Json)
+priv struct JsonHost {
+    /// null for requests without a host.
+    host: Option<str>,
+    requests: u64,
+    failed: u64,
+    transferred_bytes: u64,
+    time_ms: f64,
+}
+
+@derive(std.Json)
+priv struct JsonHostDiff {
+    host: Option<str>,
+    before: JsonHostSide,
+    after: JsonHostSide,
+}
+
+priv fn json_host_name(host: str) -> Option<str> {
+    if host.is_empty() { .None } else { .Some(host.clone()) }
+}
+
+priv fn json_host_side(h: harpeek.analysis.HostStats) -> JsonHostSide {
+    JsonHostSide { requests: h.requests, failed: h.failed, transferred_bytes: h.transferred_bytes, time_ms: rounded(h.time_ms) }
+}
+
+priv fn json_hosts(hosts: Vec<harpeek.analysis.HostStats>) -> str {
+    let out: Vec<JsonHost> = [JsonHost {
+        host: json_host_name(h.host),
+        requests: h.requests,
+        failed: h.failed,
+        transferred_bytes: h.transferred_bytes,
+        time_ms: rounded(h.time_ms),
+    } for h in hosts]
+
+    std.json.encode(out)
+}
+
+priv fn json_host_diffs(diffs: Vec<harpeek.analysis.HostDiff>) -> str {
+    let out: Vec<JsonHostDiff> = [JsonHostDiff { host: json_host_name(d.host), before: json_host_side(d.before), after: json_host_side(d.after) } for d in diffs]
+
+    std.json.encode(out)
+}
+
+/// The compact document with a last `"hosts"` member holding `hosts`
+/// (compact JSON); unchanged when `hosts` is empty.
+priv fn with_hosts(compact: str, hosts: str) -> str {
+    if hosts.is_empty() || !compact.ends_with("}") {
+        return compact.clone()
+    }
+
+    let out = compact[0..compact.len() - 1].clone()
+
+    out.push(",\"hosts\":")
+    out.push(hosts)
+    out.push("}")
+    out
+}

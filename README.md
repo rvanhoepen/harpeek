@@ -37,6 +37,8 @@ Its output never includes URLs, headers, cookies, page titles or bodies:
 - The inspector shows paths with the host, query string and ID-like
   segments removed (`/api/users/:id/orders`). Press `H` to show hosts on
   screen for that session; they are hidden again at the next start.
+- Reports include hosts only with `--include-hosts`, or the export
+  dialog's Hosts option, which starts off every time.
 - Request details show only an allowlist of cache-related header values.
 - Text from the capture is cleaned of terminal control sequences before it
   is drawn.
@@ -62,8 +64,8 @@ installing the compiler.
 
 ```text
 harpeek
-harpeek analyze <file.har> [--color | --format text|markdown|json] [--slow-ms <ms>] [--oversized-kib <KiB>]
-harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--ignore-origin]
+harpeek analyze <file.har> [--color | --format text|markdown|json] [--include-hosts] [--slow-ms <ms>] [--oversized-kib <KiB>]
+harpeek compare <before.har> <after.har> [--color | --format text|markdown|json | --interactive] [--include-hosts] [--ignore-origin]
 harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 ```
 
@@ -74,6 +76,7 @@ harpeek inspect <file.har> [--slow-ms <ms>] [--oversized-kib <KiB>]
 | `--format markdown` | Markdown for pull requests and issues: tables, findings, no URLs (default `text`) |
 | `--format json` | JSON for automation: raw numbers with units in the field names, `null` when unavailable |
 | `--interactive` | Explore the comparison full screen (`compare`) |
+| `--include-hosts` | Add a Hosts section: requests, failures, bytes and time per host. Hosts are left out unless you ask (`analyze`, `compare`) |
 | `--ignore-origin` | Match endpoints by method and path only, e.g. a localhost capture against staging (`compare`) |
 | `--slow-ms <ms>` | Requests taking at least this long count as slow (default 500) |
 | `--oversized-kib <KiB>` | Decoded resources at least this large count as oversized (default 512) |
@@ -129,8 +132,8 @@ Median latency           61.80 ms  490.00 ms  +692.88%
 ### Markdown
 
 `--format markdown` writes the same report as Markdown, ready to paste into
-a pull request or issue. Files appear by name and requests by number; URLs,
-hosts and local folders never do. In a comparison, findings are paired as
+a pull request or issue. Files appear by name and requests by number; URLs
+and local folders never do, and hosts only with `--include-hosts`. In a comparison, findings are paired as
 new, persisting or resolved:
 
 ```markdown
@@ -164,7 +167,8 @@ changed:
 
 `change` is `measured`, `zero_baseline` (the before value is 0, so there is
 no percentage) or `unavailable`. Like the other outputs, JSON never
-contains URLs, hosts or local folders.
+contains URLs or local folders; `--include-hosts` adds a last `hosts`
+member.
 
 ### `inspect`
 
@@ -192,7 +196,7 @@ Opens a full-screen inspector in the terminal:
 | ↑/↓, j/k, Home/End, g/G | Move the selection |
 | ←/→, h/l | In Issues, pick a request of the selected finding |
 | / | Filter Requests and Waterfall (or Endpoints and Resources in the compare): words like `js`, `post`, `4xx`, `404`, `failed`, `-png`; Enter keeps it, Esc clears it |
-| e | In the compare, save it as Markdown or JSON, or copy the Markdown to the clipboard (Tab switches): edit the suggested `harpeek-compare-<date>-<time>` name (the extension is added), Enter saves (never over an existing file), Esc cancels |
+| e | In the compare, save it as Markdown or JSON, or copy the Markdown to the clipboard (Tab switches): edit the suggested `harpeek-compare-<date>-<time>` name (the extension is added), ↑/↓ includes hosts (off each time), Enter saves (never over an existing file), Esc cancels |
 | PgUp/PgDn | Page the list, or scroll the details pane while it shows |
 | Enter | Show or hide the details pane; in Waterfall and Issues, open the request in Requests |
 | s / S | Sort Requests and Waterfall: file order, slowest, most transferred, largest, highest status; S reverses |

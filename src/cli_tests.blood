@@ -166,3 +166,11 @@ test "rejects stdin twice or for the full-screen views" {
         assert parse(args).is_none()
     }
 }
+
+test "parses including hosts" {
+    assert parse(["analyze", "a.har", "--include-hosts"]) is .Some(.Analyze { include_hosts: true, .. })
+    assert parse(["analyze", "a.har"]) is .Some(.Analyze { include_hosts: false, .. })
+    assert parse(["compare", "a.har", "b.har", "--include-hosts", "--format", "markdown"]) is .Some(.Compare { include_hosts: true, format: .Markdown, .. })
+    assert parse(["inspect", "a.har", "--include-hosts"]).is_none()
+    assert parse(["compare", "a.har", "b.har", "--interactive", "--include-hosts"]).is_none()
+}

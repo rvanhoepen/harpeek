@@ -1,12 +1,17 @@
 namespace harpeek.render
 
 /// Renders the analyze command's report.
-pub fn report(r: harpeek.analysis.Report, color: bool) -> str {
+pub fn report(r: harpeek.analysis.Report, color: bool, hosts: Option<Vec<harpeek.analysis.HostStats>> = .None) -> str {
     let output = summary(r.stats)
 
     output.push(diagnostics(r.diagnostics, r.options, color))
     output.push(transfer(r.transfer, color))
     output.push(cache(r.cache, color))
+
+    if hosts is .Some(h) {
+        output.push(hosts_text(h, color))
+    }
+
     output.push(pages(r.timeline, color))
     output.push(phase_breakdown(r.phases, color))
     output.push(findings(harpeek.analysis.Finding.all(r), color))

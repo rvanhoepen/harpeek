@@ -72,17 +72,30 @@ priv fn origin_of(url: str) -> str {
 }
 
 /// "host[:port]" from the URL's origin; empty when it has no authority.
+/// Only characters a host can hold are kept (letters, digits and
+/// `.-:[]_%`), so it is safe in a terminal, Markdown code or a table.
 pub fn host_of(url: str) -> str {
     let o = origin_of(url)
     let b: [u8] = o
+    let out = ""
 
     for i in 0..b.len() {
         if i + 2 < b.len() && b[i] == ':' && b[i + 1] == '/' && b[i + 2] == '/' {
-            return o[i + 3..b.len()].clone()
+            for k in i + 3..b.len() {
+                if host_byte(b[k]) {
+                    out.push_byte(b[k] & 127)
+                }
+            }
+
+            return out
         }
     }
 
-    ""
+    out
+}
+
+priv fn host_byte(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == ':' || c == '[' || c == ']' || c == '_' || c == '%'
 }
 
 priv fn ascii_lower(c: u8) -> u8 {

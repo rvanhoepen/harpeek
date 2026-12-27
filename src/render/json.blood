@@ -171,7 +171,7 @@ priv struct JsonSlow {
 }
 
 /// JSON for the analyze command. `name` is the capture's file name.
-pub fn json_report(r: harpeek.analysis.Report, name: str) -> str {
+pub fn json_report(r: harpeek.analysis.Report, name: str, hosts: Option<Vec<harpeek.analysis.HostStats>> = .None) -> str {
     let d = r.diagnostics
     let t = r.transfer
     let doc = JsonAnalysis {
@@ -223,7 +223,7 @@ pub fn json_report(r: harpeek.analysis.Report, name: str) -> str {
         slowest: [JsonSlow { entry: e.entry_number, status: e.status, duration_ms: rounded(e.duration) } for e in d.slowest],
     }
 
-    pretty(std.json.encode(doc))
+    pretty(with_hosts(std.json.encode(doc), if hosts is .Some(h) { json_hosts(h) } else { "" }))
 }
 
 // Compare ------------------------------------------------------------------
@@ -319,7 +319,8 @@ pub fn json_comparison(
     diffs: Vec<harpeek.analysis.FindingDiff>,
     before_name: str,
     after_name: str,
-    ignore_origin: bool = false
+    ignore_origin: bool = false,
+    hosts: Option<Vec<harpeek.analysis.HostDiff>> = .None
 ) -> str {
     let warnings: Vec<JsonWarning> = []
 
@@ -344,7 +345,7 @@ pub fn json_comparison(
         findings: [json_finding_diff(d) for d in diffs],
     }
 
-    pretty(std.json.encode(doc))
+    pretty(with_hosts(std.json.encode(doc), if hosts is .Some(h) { json_host_diffs(h) } else { "" }))
 }
 
 // Pieces -------------------------------------------------------------------

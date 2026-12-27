@@ -7,14 +7,19 @@ namespace harpeek.render
 // control characters removed and Markdown syntax escaped.
 
 /// Markdown for the analyze command. `name` is the capture's file name.
-pub fn markdown_report(r: harpeek.analysis.Report, name: str) -> str {
+pub fn markdown_report(r: harpeek.analysis.Report, name: str, hosts: Option<Vec<harpeek.analysis.HostStats>> = .None) -> str {
     let out = "## Harpeek analysis: ${md_text(name)}\n\n"
 
     out.push(md_table([Column { title: "Metric" }, Column { title: "Value", right_align: true }], report_rows(r)))
     out.push(md_cache(r.cache))
+
+    if hosts is .Some(h) {
+        out.push(hosts_markdown(h))
+    }
+
     out.push(md_findings(harpeek.analysis.Finding.all(r)))
     out.push(md_slowest(r.diagnostics))
-    out.push("\n<sub>Thresholds: slow from ${harpeek.fmt.ms(r.options.slow_request_ms)}, oversized from ${harpeek.fmt.bytes(r.options.oversized_bytes)}. Requests are numbered by their position in the HAR file; URLs are not shown.</sub>\n")
+    out.push("\n<sub>Thresholds: slow from ${harpeek.fmt.ms(r.options.slow_request_ms)}, oversized from ${harpeek.fmt.bytes(r.options.oversized_bytes)}. Requests are numbered by their position in the HAR file; ${urls_note(hosts.is_some())}</sub>\n")
     out
 }
 
@@ -25,7 +30,8 @@ pub fn markdown_comparison(
     diffs: Vec<harpeek.analysis.FindingDiff>,
     before_name: str,
     after_name: str,
-    ignore_origin: bool = false
+    ignore_origin: bool = false,
+    hosts: Option<Vec<harpeek.analysis.HostDiff>> = .None
 ) -> str {
     let out = "## Harpeek comparison: ${md_text(before_name)} → ${md_text(after_name)}\n\n"
 
@@ -78,12 +84,21 @@ pub fn markdown_comparison(
         .Unassessed => "\nCache use is not recorded for every request in one or both captures, so comparability could not be assessed.\n",
     })
 
+    if hosts is .Some(h) {
+        out.push(host_diffs_markdown(h))
+    }
+
     out.push(md_finding_diffs(diffs))
 
     let matching = if ignore_origin { " Endpoints are matched by method and path, ignoring origins." } else { "" }
 
-    out.push("\n<sub>Requests are numbered by their position in each HAR file; URLs are not shown.$matching</sub>\n")
+    out.push("\n<sub>Requests are numbered by their position in each HAR file; ${urls_note(hosts.is_some())}$matching</sub>\n")
     out
+}
+
+/// The footnote's privacy sentence.
+priv fn urls_note(include_hosts: bool) -> str {
+    if include_hosts { "hosts are included, full URLs are not." } else { "URLs are not shown." }
 }
 
 priv fn report_rows(r: harpeek.analysis.Report) -> Vec<Vec<str>> {

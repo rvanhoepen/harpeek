@@ -311,3 +311,19 @@ test "reports invalid JSON on stdin" {
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
     }
 }
+
+test "includes hosts when asked" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Stdio.Capture
+    } {
+        std.sys.write_text("/a.har", r#"{"log":{"entries":[{"time":5,"request":{"method":"GET","url":"https://shop.example/x"},"response":{"status":200}}]}}"#)?
+
+        assert exit_code(run(["analyze", "/a.har"])) == 0
+        assert !std.sys.Stdio.Capture.stdout_text()?.contains("shop.example")
+        std.sys.Stdio.Capture.clear_stdout()
+
+        assert exit_code(run(["analyze", "/a.har", "--include-hosts"])) == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("shop.example")
+    }
+}

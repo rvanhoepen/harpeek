@@ -48,23 +48,25 @@ pub fn run(args: Vec<str>) -> Outcome needs {
     try {
         let output = match command {
             .Help => cli.USAGE,
-            .Analyze { path, color, options, format } => {
+            .Analyze { path, color, options, format, include_hosts } => {
                 let report = load(path, options)?
+                let hosts: Option<Vec<analysis.HostStats>> = if include_hosts { .Some(analysis.HostStats.all(report.requests)) } else { .None }
 
                 match format {
-                    .Text => render.report(report, color),
-                    .Markdown => render.markdown_report(report, file_label(path)),
-                    .Json => render.json_report(report, file_label(path)),
+                    .Text => render.report(report, color, hosts),
+                    .Markdown => render.markdown_report(report, file_label(path), hosts),
+                    .Json => render.json_report(report, file_label(path), hosts),
                 }
             },
-            .Compare { before, after, color, format, ignore_origin } => {
+            .Compare { before, after, color, format, ignore_origin, include_hosts } => {
                 let b = matching(load(before, .{})?, ignore_origin)
                 let a = matching(load(after, .{})?, ignore_origin)
+                let hosts: Option<Vec<analysis.HostDiff>> = if include_hosts { .Some(analysis.HostDiff.all(b, a)) } else { .None }
 
                 match format {
-                    .Text => render.comparison(analysis.compare(b, a), color),
-                    .Markdown => render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), file_label(before), file_label(after), ignore_origin),
-                    .Json => render.json_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), file_label(before), file_label(after), ignore_origin),
+                    .Text => render.comparison(analysis.compare(b, a), color, hosts),
+                    .Markdown => render.markdown_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), file_label(before), file_label(after), ignore_origin, hosts),
+                    .Json => render.json_comparison(analysis.compare(b, a), analysis.FindingDiff.all(b, a), file_label(before), file_label(after), ignore_origin, hosts),
                 }
             },
             .Inspect { path, options } => {
@@ -189,6 +191,11 @@ priv fn exportable(move state: inspect.CompareState, before: str, after: str, ig
     s.origins_ignored = ignore_origin
     s.markdown = render.markdown_comparison(s.comparison, s.finding_diffs, file_label(before), file_label(after), ignore_origin)
     s.json = render.json_comparison(s.comparison, s.finding_diffs, file_label(before), file_label(after), ignore_origin)
+
+    let hosts = analysis.HostDiff.all(s.before, s.after)
+
+    s.markdown_hosts = render.markdown_comparison(s.comparison, s.finding_diffs, file_label(before), file_label(after), ignore_origin, .Some(hosts.clone()))
+    s.json_hosts = render.json_comparison(s.comparison, s.finding_diffs, file_label(before), file_label(after), ignore_origin, .Some(hosts))
     s
 }
 

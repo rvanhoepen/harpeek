@@ -1,0 +1,111 @@
+namespace harpeek.analysis
+
+// Requests, failures, bytes and time per host. Reports include them only
+// when asked (`--include-hosts`, or the export dialog's option): hosts are
+// hidden by default everywhere.
+
+/// One host's requests in one capture.
+@derive(Eq)
+pub struct HostStats {
+    /// "host[:port]" (RequestInfo.host); empty for requests without one.
+    pub host: str,
+    pub requests: u64 = 0,
+    /// No response, or HTTP 4xx/5xx (as in Stats).
+    pub failed: u64 = 0,
+    /// Known transferred bytes, summed.
+    pub transferred_bytes: u64 = 0,
+    /// Known durations, summed.
+    pub time_ms: f64 = 0.0,
+}
+
+/// Every host in the requests: the most time first, then the most
+/// requests, then by name.
+pub fn HostStats.all(requests: Vec<RequestInfo>) -> Vec<HostStats> {
+    let out: Vec<HostStats> = []
+    let at: std.Map<str, u64> = std.Map.new()
+
+    for r in requests {
+        let slot = at.get(r.host) ?? out.len()
+
+        if slot == out.len() {
+            at.insert(r.host.clone(), slot)
+            out.push(HostStats { host: r.host.clone() })
+        }
+
+        out[slot].requests += 1
+
+        if r.status == 0 || r.status >= 400 {
+            out[slot].failed += 1
+        }
+
+        if r.transferred_bytes is .Some(b) {
+            out[slot].transferred_bytes += b
+        }
+
+        if r.duration_ms is .Some(ms) {
+            out[slot].time_ms += ms
+        }
+    }
+
+    out.sort_by { a, b =>
+        if a.time_ms != b.time_ms {
+            if a.time_ms > b.time_ms { .Less } else { .Greater }
+        } else if a.requests != b.requests {
+            if a.requests > b.requests { .Less } else { .Greater }
+        } else {
+            a.host.cmp(b.host)
+        }
+    }
+
+    out
+}
+
+/// One host in either capture; a side without its requests counts zero.
+pub struct HostDiff {
+    pub host: str,
+    pub before: HostStats,
+    pub after: HostStats,
+}
+
+/// Every host in either capture: the largest change in time first, then
+/// the larger time, then by name.
+pub fn HostDiff.all(before: Report, after: Report) -> Vec<HostDiff> {
+    let out: Vec<HostDiff> = []
+    let at: std.Map<str, u64> = std.Map.new()
+
+    for h in HostStats.all(before.requests) {
+        at.insert(h.host.clone(), out.len())
+        out.push(HostDiff { host: h.host.clone(), before: h.clone(), after: HostStats { host: h.host.clone() } })
+    }
+
+    for h in HostStats.all(after.requests) {
+        let k = at.get(h.host) ?? out.len()
+
+        if k < out.len() {
+            out[k].after = h.clone()
+        } else {
+            out.push(HostDiff { host: h.host.clone(), before: HostStats { host: h.host.clone() }, after: h.clone() })
+        }
+    }
+
+    out.sort_by { a, b =>
+        let da = host_magnitude(a.after.time_ms - a.before.time_ms)
+        let db = host_magnitude(b.after.time_ms - b.before.time_ms)
+        let ta = std.num.max(a.before.time_ms, a.after.time_ms)
+        let tb = std.num.max(b.before.time_ms, b.after.time_ms)
+
+        if da != db {
+            if da > db { .Less } else { .Greater }
+        } else if ta != tb {
+            if ta > tb { .Less } else { .Greater }
+        } else {
+            a.host.cmp(b.host)
+        }
+    }
+
+    out
+}
+
+priv fn host_magnitude(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
