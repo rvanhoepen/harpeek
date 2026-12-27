@@ -112,20 +112,49 @@ priv fn scan_rows(r: harpeek.scan.ScanReport) -> Vec<Vec<str>> {
 
 priv const SCAN_FOOTNOTE: str = "Values are never printed: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses."
 
-/// The scan as text. With color, the verdict is red when exposed.
+/// Credential red, Session bold yellow, Personal yellow, Low dim.
+priv fn severity_style(s: harpeek.scan.Severity) -> harpeek.fmt.Style {
+    match s {
+        .Credential => .Regressed,
+        .Session => .Warning,
+        .Personal => .Caution,
+        .Low => .Muted,
+    }
+}
+
+/// The verdict's style: red when exposed, yellow for low-risk values
+/// only, green when nothing was found.
+priv fn verdict_style(r: harpeek.scan.ScanReport) -> harpeek.fmt.Style {
+    if r.exposed() {
+        .Regressed
+    } else if r.count(.Low) > 0 {
+        .Caution
+    } else {
+        .Improved
+    }
+}
+
+/// The scan as text. With color, the verdict and each severity are
+/// painted, and the notes under the table are dim.
 pub fn scan_report(r: harpeek.scan.ScanReport, color: bool) -> str {
     let out = harpeek.fmt.paint("Harpeek — Exposure scan", .Heading, color)
 
     out.push("\n\n")
-    out.push(harpeek.fmt.paint(scan_verdict(r), if r.exposed() { .Regressed } else { .Improved }, color))
+    out.push(harpeek.fmt.paint(scan_verdict(r), verdict_style(r), color))
     out.push("\n")
 
     if !r.exposures.is_empty() {
+        let styles: Vec<Option<harpeek.fmt.Style>> = [Option.Some(severity_style(e.severity)) for e in r.exposures]
+
         out.push("\n")
-        out.push(table(scan_columns(), scan_rows(r), color))
+        out.push(table_styled(scan_columns(), scan_rows(r), styles, color, .Some(0)))
     }
 
-    out.push("\n${scan_coverage(r)}\n$SCAN_FOOTNOTE\n")
+    out.push("\n")
+    out.push(harpeek.fmt.paint(scan_coverage(r), .Muted, color))
+    out.push("\n")
+    out.push(harpeek.fmt.paint(SCAN_FOOTNOTE, .Muted, color))
+    out.push("\n")
     out
 }
 

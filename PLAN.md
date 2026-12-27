@@ -510,7 +510,10 @@ Requests, Example), what was checked and a footnote. Markdown uses a
 CAUTION or NOTE alert; JSON (kind "scan") has `exposed`, `verdict`,
 `counts` per severity, `checked` and `exposures` (`severity`, `kind`,
 `location`, `name` or null, `values`, `occurrences`, `requests`,
-`preview`). `--color` paints the verdict. `-` reads stdin. Exit code 3
+`preview`). `--color` paints the verdict (red when exposed, yellow for
+low-risk values only, green when nothing was found), the Severity column
+(Credential red, Session bold yellow, Personal yellow, Low dim;
+`table_styled`'s `styled_column`) and dims the notes under the table. `-` reads stdin. Exit code 3
 when anything worse than Low was found, so scripts can gate an upload.
 Tests plant secrets and assert none appears in any format.
 

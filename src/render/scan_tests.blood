@@ -59,3 +59,18 @@ test "writes the scan as JSON" {
     assert json.contains("\"name\": null")
     assert !(std.json.format_pretty(json) ?? "").is_empty()
 }
+
+test "colors the verdict and each severity" {
+    let out = scan_report(leaky_scan(), true)
+
+    assert out.contains("\u{1b}[31mNot safe to share")
+    assert out.contains("\u{1b}[31mCredential\u{1b}[0m")
+    assert out.contains("\u{1b}[1;33mSession   \u{1b}[0m")
+    assert out.contains("\u{1b}[33mPersonal  \u{1b}[0m")
+    assert out.contains("\u{1b}[2mLow       \u{1b}[0m")
+    assert out.contains("\u{1b}[2mChecked 4 requests")
+
+    // Without color, no escapes at all.
+    assert !scan_report(leaky_scan(), false).contains("\u{1b}")
+    assert scan_report(harpeek.scan.ScanReport {}, true).contains("\u{1b}[32mNothing found")
+}
