@@ -1,0 +1,73 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews pull requests (https://docs.coderabbit.ai). The rules
+# below are the ones a reviewer of this project must know; AGENTS.md and
+# PLAN.md hold the rest.
+language: en-US
+
+reviews:
+  profile: chill
+  in_progress_fortune: false
+  poem: false
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: false
+
+  # Generated files: they change with the binary, and CI checks that they
+  # match it (snippets:check, screens:check).
+  path_filters:
+    - "!docs/src/snippets/**"
+    - "!docs/src/assets/screens/**"
+    - "!docs/examples/*.har"
+    - "!docs/package-lock.json"
+    - "!package.lock"
+
+  path_instructions:
+    - path: "**/*.blood"
+      instructions: |
+        This is Blood, not Rust or another language you know: syntax,
+        ownership, effects (`needs`/`fails`) and the standard library differ.
+        `blood check`, `blood lint` and `blood test` run in CI and catch type,
+        ownership and effect errors, so don't comment on those, and don't
+        suggest idioms from other languages. Focus on logic, edge cases and
+        the rules below.
+
+        Privacy is the product's core promise. Flag any change that could:
+        - print URLs, query strings, headers, cookies, page titles, request or
+          response bodies, or full local paths (files are named by base name);
+        - show hosts by default (only `--include-hosts`, the export dialog's
+          Hosts option or the inspector's `H` may);
+        - print values found by `scan` anywhere but the inspector's opt-in `V`;
+        - make network requests or start processes (the package's `caps`
+          forbid it; flag changes to `caps` in package.blood).
+        Default `analyze` text, Markdown and JSON output must stay
+        byte-identical unless the pull request says the change is intended.
+        Metric semantics are defined in PLAN.md section 4; a change to one
+        must update PLAN.md and the docs in the same pull request.
+
+    - path: "src/**/*_tests.blood"
+      instructions: |
+        Tests use synthetic data only. Secret-shaped values (API keys,
+        tokens) are built at runtime from pieces, never written as one
+        literal, so push protection and secret scanners don't fire; flag a
+        provider-key-shaped literal.
+
+    - path: "docs/src/content/**"
+      instructions: |
+        CLI output in the docs is generated from the binary
+        (`<Output name>` snippets and the screenshots), never typed by hand:
+        flag pasted output. Examples use only the synthetic captures in
+        docs/examples/. The site has no analytics or third-party scripts.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        Pin third-party actions to a full commit SHA with the version in a
+        comment, and keep `permissions` to the least each job needs.
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
+      - "docs/AGENTS.md"
+      - "PLAN.md"

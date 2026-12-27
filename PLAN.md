@@ -1231,6 +1231,11 @@ Harpeek's dependencies. Until then this is an idea, not a commitment.
    Pull requests are squash-merged with their title as the commit, so the
    title is a Conventional Commit too, starting in lowercase;
    `.github/workflows/pr-title.yml` checks it, for release-please to read.
+   The repository allows squash merges only, titled by the PR title with
+   its body as the message. CodeRabbit reviews pull requests with the
+   rules in `.coderabbit.yaml` (privacy invariants, generated docs,
+   Blood is not Rust); generated snippets, screenshots and lock files are
+   left out of reviews.
 
 ### Engineering conventions
 
