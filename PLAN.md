@@ -684,12 +684,13 @@ Layout and tooling:
 - A separate workflow, `.github/workflows/docs.yml`, runs on changes under
   `docs/**`: `npm ci`, `astro check`, `astro build` and a link check. The
   Blood CI stays as it is.
-- Hosting on Cloudflare, as static files only (no adapter, no on-demand
-  rendering). Pages is the working choice, but Cloudflare now recommends
-  Workers with static assets for new projects; decide when setting it up.
-  Either way, deploy from CI or Cloudflare's Git integration with the build
-  output `docs/dist`, and keep the API token in repository secrets. Domain
-  to be decided.
+- Hosting on Cloudflare Workers with static assets (decided; Cloudflare
+  recommends it over Pages for new projects), serving the site's static
+  build only: no adapter, no on-demand rendering. A Cloudflare config file
+  in `docs/` names the Worker and points its assets at `docs/dist`; deploy
+  from CI (or Workers Builds) with the API token in repository secrets.
+  The same site carries the landing ("marketing") pages and the docs.
+  Domain to be decided.
 - Branding from `assets/`: the scan-frame icon, the teal `#2DD4BF`, the
   motto and tagline from the README.
 
