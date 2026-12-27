@@ -66,7 +66,7 @@ ask. The inspector shows redacted paths (`/api/users/:id/orders`), and
 
 Each [release](https://github.com/rvanhoepen/harpeek/releases) has a
 binary for Linux on x86-64 (glibc 2.34 or newer) and for Macs with Apple
-silicon, with checksums and a build provenance attestation. On Linux:
+silicon (macOS 13 or newer), with checksums and a build provenance attestation. On Linux:
 
 ```sh
 curl -LO https://github.com/rvanhoepen/harpeek/releases/latest/download/harpeek-linux-x86_64.tar.gz

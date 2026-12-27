@@ -56,15 +56,18 @@ jobs:
           - os: ubuntu-24.04
             asset: harpeek-linux-x86_64
             cpu: x86-64-v2
-          # apple-m1 runs on every Mac with Apple silicon. Blood has no
+          # apple-m1 runs on every Mac with Apple silicon, from macOS 13 on
+          # (the build machine's own version otherwise). Blood has no
           # compiler for Intel Macs yet.
           - os: macos-15
             asset: harpeek-macos-arm64
             cpu: apple-m1
+            macos: "13.0"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
       BLOOD_CPU: ${{ matrix.cpu }}
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macos }}
       VERSION: ${{ needs.release-please.outputs.version }}
     steps:
       - uses: actions/checkout@v7

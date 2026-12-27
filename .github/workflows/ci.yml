@@ -16,7 +16,10 @@ concurrency:
 jobs:
   blood:
     name: check, lint, test and build
-    runs-on: ubuntu-latest
+    # The release's runner: a newer glibc on the build machine raises the
+    # glibc a binary needs (ubuntu-latest's 2.42 did), which the check below
+    # catches.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -81,9 +84,11 @@ jobs:
       - name: blood test
         run: blood test
 
+      # As in the release: any Apple silicon Mac on macOS 13 or newer.
       - name: blood build
         env:
           BLOOD_CPU: apple-m1
+          MACOSX_DEPLOYMENT_TARGET: "13.0"
         run: blood build harpeek.main -o harpeek
 
       - name: Check the binary

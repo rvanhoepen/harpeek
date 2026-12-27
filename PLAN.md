@@ -1194,15 +1194,20 @@ Rules:
   names keep `releases/latest/download/...` stable.
   - `harpeek-linux-x86_64.tar.gz`: ubuntu-24.04, `BLOOD_CPU=x86-64-v2`
     (no AVX2, about 15% slower `analyze` than v3), glibc 2.34 or newer.
-  - `harpeek-macos-arm64.tar.gz`: macos-15, `BLOOD_CPU=apple-m1`, every
-    Mac with Apple silicon; ad-hoc signed by the linker, not notarized
+  - `harpeek-macos-arm64.tar.gz`: macos-15, `BLOOD_CPU=apple-m1`,
+    `MACOSX_DEPLOYMENT_TARGET=13.0` (the build machine's version
+    otherwise): every Mac with Apple silicon on macOS 13 or newer; ad-hoc
+    signed by the linker, not notarized
     (`curl` downloads run as is; browser downloads need the quarantine
     flag cleared once, as Getting started explains).
   - `.github/scripts/check-binary.sh` checks every binary before it
     ships, in CI too (CI builds Linux at x86-64-v2 and has a macOS job
-    whose binary is kept 14 days as an artifact for trying on a Mac): the
+    whose binary is kept 14 days as an artifact for trying on a Mac; CI's
+    Linux job runs on ubuntu-24.04 like the release, since ubuntu-latest's
+    newer glibc raised the floor to 2.42): the
     version, the text commands on the examples, scan's exit 3, no AVX2 and
-    the glibc floor on Linux, arm64 and a valid signature on macOS, and
+    the glibc floor on Linux, arm64, a valid signature and the macOS 13
+    floor on macOS, and
     both full-screen views drawing and quitting in tmux.
   - Not yet: Intel Macs, Windows and Linux on ARM. Blood has no compiler
     for Intel Macs; setup-blood supports only Linux x86-64 and macOS
