@@ -178,32 +178,6 @@ test "wraps words for line-based text" {
     assert wrap_words("a  b", 10) == ["a b"]
 }
 
-test "explains that export is not available yet" {
-    let s = compared()
-
-    assert compare_frame(s, 120, 32).contains("e export")
-    assert compare_hit(mut s, 'e') == .Redraw
-
-    let app = compare_frame(s, 120, 32)
-
-    assert app.row(30).contains("Export is not available yet")
-    assert app.contains("e export")
-
-    // The next key dismisses it and still does its job.
-    assert compare_hit(mut s, terminal.KEY_TAB) == .Redraw
-    assert s.notice.is_empty()
-    assert s.tab == .Endpoints
-}
-
-test "dismisses the export notice with Esc instead of quitting" {
-    let s = compared()
-
-    compare_hit(mut s, 'e')
-    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Redraw
-    assert s.notice.is_empty()
-    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Quit
-}
-
 test "types e into a filter instead of exporting" {
     let s = compared()
 

@@ -106,7 +106,8 @@ regression-budget status needs its own new code.
 A single Blood package. Sources live under `src/`, one namespace per folder.
 Dependencies point one way: `main` → `cli`, `render`/`inspect` → `analysis` →
 `har`; `render`/`inspect` → `fmt`. `inspect` is the only user of the `tui`
-package, and its run loop is the only effectful code outside `main`.
+package, and its run loop is the only effectful code outside `main`
+(the compare's export writes its file from there, via `run_export_step`).
 
 | Path | Namespace | Responsibility |
 |---|---|---|
@@ -478,6 +479,21 @@ pull requests and issues. It reuses the text renderers' number formatting
   lines up; numeric columns are right-aligned (`---:`).
 - Golden tests in `render/markdown_tests.blood` freeze both outputs for
   two synthetic captures.
+- Export from the interactive compare (`inspect/export.blood`): main puts
+  the comparison's Markdown in `CompareState.markdown` (inspect never
+  calls render). `e` opens a dialog over the screen with an editable file
+  name, `harpeek-compare-YYYYMMDD-HHMMSS` in local time (UTC when the
+  time zone cannot be read), relative to the current directory. The `.md`
+  extension is not part of the input: it shows after the cursor and is
+  added on save, once (a typed `.md`, any case, is not doubled). While it
+  is open every printable key is text; Enter saves, Esc cancels (without
+  quitting), an empty name asks for one. The file is opened with
+  `CreateNew`, so an existing file is never overwritten: the dialog stays
+  open with "That file already exists" (or a missing-folder or permission
+  message). After saving, a notice above the footer names the file. Keys
+  only record an `ExportStep` (Open, Save); the run loop's key callback
+  calls `run_export_step`, which reads the clock and writes the file, so
+  the key logic stays testable (tests use `MemFs` and a fixed clock).
 
 **Launcher**
 
@@ -529,6 +545,8 @@ Mark items done here when they land.
   The interactive inspector milestone is complete.
 - Markdown step 1: `--format markdown` for `analyze` and `compare` (see
   "Markdown output" in section 4)
+- Markdown step 2: `e` in the interactive compare saves that Markdown to a
+  file. The Markdown export milestone is complete.
 - Request counts and latency statistics
 - `analyze` and `--help`
 - Diagnostics: status breakdown, slow and repeated requests, slowest five
@@ -681,15 +699,16 @@ Steps, each a separate commit:
 9. **Export key.** *(done)* `e` in compare is listed in the footer on every
    view; until Markdown and JSON export exist it shows a one-line notice
    above the footer, which the next key dismisses (Esc dismisses it without
-   quitting; while typing a filter, `e` is text). The Markdown milestone
-   wires it to a real export.
+   quitting; while typing a filter, `e` is text). Markdown step 2 replaced
+   the notice with a real export.
 
-### 2. Markdown export (next)
+### 2. Markdown export (done)
 
 1. **`--format markdown`.** *(done)* For both commands; see "Markdown
    output" in section 4.
-2. **Export from the compare.** `e` writes the same Markdown to a file
-   instead of showing the notice.
+2. **Export from the compare.** *(done)* `e` opens an "Export Markdown"
+   dialog and saves the same Markdown to a file (see "Markdown output" in
+   section 4).
 
 - `--format markdown` for both commands, comparison first, suitable for
   pasting into a PR: a heading, an aligned table, signed deltas, cache context
@@ -699,7 +718,7 @@ Steps, each a separate commit:
   HAR content, URLs or local paths by default.
 - Golden tests.
 
-### 3. JSON export
+### 3. JSON export (next)
 
 - `--format json` with a `schema_version` field, explicit units (`*_ms`,
   `*_bytes`), raw numbers, `null` for unavailable values, coverage counts,

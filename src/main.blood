@@ -69,7 +69,7 @@ pub fn run(args: Vec<str>) -> Outcome needs {
             .CompareInteractive { before, after } => {
                 let state = inspect.CompareState.new(load(before, .{})?, load(after, .{})?, before, after)
 
-                return .Compare { state }
+                return .Compare { state: exportable(move state, before, after) }
             },
         }
 
@@ -98,6 +98,7 @@ pub fn run(args: Vec<str>) -> Outcome needs {
 priv fn launch(move launcher: inspect.LaunchState) -> u8 needs {
     std.sys.Fs,
     std.sys.Env,
+    std.sys.Clock,
     std.sys.Stdio,
     std.os.Libc,
     std.os.ExitCleanup,
@@ -160,7 +161,7 @@ priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
 
                 let a = load(after, .{})?
 
-                return .Compare { state: inspect.CompareState.new(move b, move a, before, after) }
+                return .Compare { state: exportable(inspect.CompareState.new(move b, move a, before, after), before, after) }
             },
         }
     } catch {
@@ -168,6 +169,15 @@ priv fn open_choice(choice: inspect.LaunchChoice) -> Opened needs {
         std.Malformed { .. } => .Failed { notice: "${inspect.display_name(current)} contains invalid UTF-8." },
         std.json.Bad { .. } => .Failed { notice: "${inspect.display_name(current)} is not valid HAR JSON." },
     }
+}
+
+/// Gives the interactive compare its Markdown for `e`, the same as
+/// `compare --format markdown` writes.
+priv fn exportable(move state: inspect.CompareState, before: str, after: str) -> inspect.CompareState {
+    let s = state
+
+    s.markdown = render.markdown_comparison(s.comparison, s.finding_diffs, fmt.base_name(before), fmt.base_name(after))
+    s
 }
 
 /// The `.har` files directly in `dir` (regular files only), newest first.

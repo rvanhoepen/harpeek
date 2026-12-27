@@ -1,0 +1,194 @@
+namespace harpeek.inspect
+
+priv fn exporting() -> CompareState {
+    let s = compared()
+
+    s.markdown = "## Harpeek comparison\n"
+    s
+}
+
+priv fn type_name(mut s: CompareState, text: str) {
+    let bytes: [u8] = text
+
+    for b in bytes {
+        compare_hit(mut s, b.to_u32())
+    }
+}
+
+/// Opens the dialog as the run loop would, at a fixed time.
+priv fn open_at(mut s: CompareState, ns: i64) {
+    assert compare_hit(mut s, 'e') == .Redraw
+    assert s.export_step == .Open
+    s.export_step = .None
+    open_export(mut s, std.time.utc(std.time.Timestamp { ns }))
+}
+
+priv fn clear_name(mut s: CompareState) {
+    for _ in 0..s.export.name.len() {
+        compare_hit(mut s, terminal.KEY_BACKSPACE)
+    }
+}
+
+test "stamps the file name with the date and time" {
+    // 2026-12-27 09:05:03 UTC.
+    let now = std.time.utc(std.time.Timestamp { ns: 1798362303000000000 })
+
+    assert export_file_name(now) == "harpeek-compare-20261227-090503"
+}
+
+test "opens the dialog with a stamped name" {
+    let s = exporting()
+
+    open_at(mut s, 1798362303000000000)
+    assert s.export.open
+    assert s.export.name == "harpeek-compare-20261227-090503"
+
+    let app = compare_frame(s, 100, 30)
+
+    assert app.contains("Export Markdown")
+    assert app.contains("File harpeek-compare-20261227-090503▏.md")
+    assert app.contains("Enter save  Esc cancel")
+}
+
+test "edits the name, taking every key as text" {
+    let s = exporting()
+
+    open_at(mut s, 0)
+    clear_name(mut s)
+    type_name(mut s, "q1/e.md")
+    assert s.export.name == "q1/e.md"
+    assert s.tab == .Overview
+    assert compare_hit(mut s, terminal.KEY_TAB) == .None
+    assert s.export.open
+}
+
+test "cancels with Esc without quitting" {
+    let s = exporting()
+
+    open_at(mut s, 0)
+    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Redraw
+    assert !s.export.open
+    assert s.export_step == .None
+    assert compare_hit(mut s, terminal.KEY_ESCAPE) == .Quit
+}
+
+test "asks for a name when it is empty" {
+    let s = exporting()
+
+    open_at(mut s, 0)
+    clear_name(mut s)
+    type_name(mut s, "  ")
+    compare_hit(mut s, terminal.KEY_ENTER)
+    assert s.export_step == .None
+    assert s.export.error == "Type a file name."
+    assert compare_frame(s, 100, 30).contains("Type a file name.")
+    type_name(mut s, "x")
+    assert s.export.error.is_empty()
+}
+
+test "saves the Markdown and says where" {
+    let s = exporting()
+
+    open_at(mut s, 1798362303000000000)
+    compare_hit(mut s, terminal.KEY_ENTER)
+    assert s.export_step == .Save
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        run_export_step(mut s)
+        assert std.sys.Fs.read_text("harpeek-compare-20261227-090503.md")? == "## Harpeek comparison\n"
+    }
+
+    assert s.export_step == .None
+    assert !s.export.open
+    assert s.notice == "Saved the comparison as Markdown: harpeek-compare-20261227-090503.md"
+    assert compare_frame(s, 100, 30).contains("Saved the comparison as Markdown")
+}
+
+test "never overwrites a file" {
+    let s = exporting()
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.write_text("taken.md", "keep me")?
+        open_at(mut s, 0)
+        clear_name(mut s)
+        type_name(mut s, "taken")
+        compare_hit(mut s, terminal.KEY_ENTER)
+        run_export_step(mut s)
+        assert std.sys.Fs.read_text("taken.md")? == "keep me"
+    }
+
+    assert s.export.open
+    assert s.export.error == "That file already exists. Change the name."
+    assert s.notice.is_empty()
+}
+
+test "explains a missing folder" {
+    let s = exporting()
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        open_at(mut s, 0)
+        clear_name(mut s)
+        type_name(mut s, "no/such/dir")
+        compare_hit(mut s, terminal.KEY_ENTER)
+        run_export_step(mut s)
+    }
+
+    assert s.export.open
+    assert s.export.error == "That folder does not exist."
+}
+
+test "opens from the run loop with the clock" {
+    let s = exporting()
+
+    compare_hit(mut s, 'e')
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        run_export_step(mut s)
+    }
+
+    assert s.export.open
+    assert s.export.name.starts_with("harpeek-compare-")
+    assert !s.export.name.ends_with(".md")
+}
+
+test "adds the extension once" {
+    assert export_target("report") == "report.md"
+    assert export_target("  report  ") == "report.md"
+    assert export_target("report.md") == "report.md"
+    assert export_target("report.MD") == "report.md"
+    assert export_target("q1/e") == "q1/e.md"
+    assert export_target("") == ""
+    assert export_target(" .md") == ""
+}
+
+test "saves a name typed with .md without doubling it" {
+    let s = exporting()
+
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        open_at(mut s, 0)
+        clear_name(mut s)
+        type_name(mut s, "notes.md")
+        compare_hit(mut s, terminal.KEY_ENTER)
+        run_export_step(mut s)
+        assert std.sys.Fs.exists("notes.md")?
+        assert !std.sys.Fs.exists("notes.md.md")?
+    }
+
+    assert s.notice == "Saved the comparison as Markdown: notes.md"
+}
+
+test "shows the end of a long name" {
+    assert name_field("abc", 10) == "abc▏"
+    assert name_field("abcdefghij", 6) == "…ghij▏"
+}
+
+test "fits the dialog on a narrow screen" {
+    let s = exporting()
+
+    open_at(mut s, 0)
+
+    let app = compare_frame(s, 40, 20)
+
+    assert app.contains("Export Markdown")
+    assert app.contains("Enter save  Esc cancel")
+}

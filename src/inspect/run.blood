@@ -36,6 +36,8 @@ pub fn run(move state: State) -> i32 needs {
 /// `run`.
 pub fn run_compare(move state: CompareState) -> i32 needs {
     std.sys.Env,
+    std.sys.Fs,
+    std.sys.Clock,
     std.os.Libc,
     std.os.ExitCleanup,
     terminal.HostSys,
@@ -60,7 +62,13 @@ pub fn run_compare(move state: CompareState) -> i32 needs {
             draw_compare(s, mut v)
         },
         { mut s, move msg => compare_update(mut s, msg) },
-        { mut s, ev, _ => compare_key(mut s, ev) },
+        { mut s, ev, _ =>
+            let action = compare_key(mut s, ev)
+
+            // Export opens and saves here, where the clock and files are.
+            run_export_step(mut s)
+            action
+        },
     )
 }
 

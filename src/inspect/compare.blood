@@ -62,9 +62,14 @@ pub struct CompareState {
     pub issues_table: tui.kit.TableState = tui.kit.TableState {},
     /// Narrows Endpoints and Resources.
     pub filter: Filter = Filter {},
-    /// One line above the footer until the next key, such as the export
-    /// notice.
+    /// One line above the footer until the next key, such as where an
+    /// export was saved.
     pub notice: str = "",
+    /// The comparison as Markdown, for `e` (main renders it).
+    pub markdown: str = "",
+    pub export: ExportDialog = ExportDialog {},
+    /// What the run loop does after this key (see export.blood).
+    pub export_step: ExportStep = .None,
     pub screen_rows: u16 = 24,
     pub screen_cols: u16 = 80,
     pub ascii_glyphs: bool = false,
@@ -130,6 +135,10 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
 
     s.notice = ""
 
+    if s.export.open {
+        return export_key(mut s, ev)
+    }
+
     let filters = compare_filters(s.tab)
 
     if filters && s.filter.editing {
@@ -150,7 +159,7 @@ pub fn compare_key(mut s: CompareState, ev: terminal.Event) -> tui.Action {
     }
 
     if pressed(ev, 'e', 0) {
-        s.notice = EXPORT_NOTICE
+        s.export_step = .Open
         return .Redraw
     }
 
@@ -255,8 +264,6 @@ priv fn scroll_by_key(ev: terminal.Event, scroll: u64, max: u64, window: u64) ->
     .Some(next)
 }
 
-/// Shown for `e` until Markdown and JSON export exist (roadmap 2 and 3).
-pub const EXPORT_NOTICE: str = "Export is not available yet: Markdown and JSON export come next on the roadmap."
 
 /// The whole compare screen: header, file line, tabs, view and key hints.
 pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
@@ -277,7 +284,7 @@ pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
 
         if compare_body_rows(s, v.height()) < v.height() {
             let line = if !s.notice.is_empty() {
-                toned(s.notice, .Warn)
+                toned(s.notice, .Good)
             } else if s.tab == .Endpoints {
                 filter_line(s.filter, shown_endpoints(s).len(), s.endpoints.len(), "endpoints")
             } else {
@@ -290,6 +297,10 @@ pub fn draw_compare(s: CompareState, mut v: tui.View<Msg>) {
         }
 
         tui.kit.key_hints(mut v, "keys", fit_hints(compare_hints(s, v.width(), v.height()), v.width(), ["page", "jump", "views"]))
+
+        if s.export.open {
+            draw_export(s, mut v)
+        }
     }
 }
 
