@@ -147,6 +147,23 @@ test "shows only Chrome network error codes" {
     assert infos[3].detail.error == ""
 }
 
+test "reads Playwright's failure text like Chrome's error" {
+    let aborted = get(10.0, 0)
+    let message = get(10.0, 0)
+    let both = get(10.0, 0)
+
+    aborted.response.failure_text = json("\"net::ERR_ABORTED\"")
+    message.response.failure_text = json("\"NS_BINDING_ABORTED https://secret.example/\"")
+    both.response.error = json("\"net::ERR_FAILED\"")
+    both.response.failure_text = json("\"net::ERR_ABORTED\"")
+
+    let infos = RequestInfo.all(capture([aborted, message, both]), .{})
+
+    assert infos[0].detail.error == "net::ERR_ABORTED"
+    assert infos[1].detail.error == "failed"
+    assert infos[2].detail.error == "net::ERR_FAILED"
+}
+
 test "places the request against its page events" {
     let p = page("page_1", 400.0, 900.0)
 

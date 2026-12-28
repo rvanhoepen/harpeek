@@ -41,11 +41,11 @@ pub fn origin(entry: harpeek.har.Entry, chrome: bool) -> Origin {
         return .ServiceWorker
     }
 
-    if entry.response.status == 304 {
+    if entry.response.status_code() == 304 {
         return .Revalidated
     }
 
-    if chrome && entry.response.status > 0 {
+    if chrome && entry.response.status_code() > 0 {
         return .Network
     }
 

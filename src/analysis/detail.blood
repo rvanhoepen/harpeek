@@ -175,7 +175,7 @@ pub fn RequestDetail.of(
         uncompressed_text: o is .Network && encoding.is_empty() && is_text_kind(kind) &&
             (body ?? 0) >= UNCOMPRESSED_FLAG_BYTES,
         cache: cache_headers(headers),
-        error: network_error(harpeek.har.text_of(response.error)),
+        error: network_error(failure_of(response)),
         same_url,
         slow: entry.time >= options.slow_request_ms,
         oversized: (decoded ?? 0) >= options.oversized_bytes,
@@ -244,11 +244,18 @@ priv fn connection_use(entry: harpeek.har.Entry, o: Origin, chrome: bool) -> Con
 
     if entry.timings.connect >= 0.0 {
         .New
-    } else if chrome && entry.response.status > 0 {
+    } else if chrome && entry.response.status_code() > 0 {
         .Reused
     } else {
         .Unknown
     }
+}
+
+/// Chrome's `_error`, else Playwright's `_failureText`.
+priv fn failure_of(response: harpeek.har.Response) -> str {
+    let chrome = harpeek.har.text_of(response.error)
+
+    if chrome.is_empty() { harpeek.har.text_of(response.failure_text) } else { chrome }
 }
 
 /// Only Chrome's own error codes are shown; any other text is replaced,

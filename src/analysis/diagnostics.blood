@@ -52,7 +52,7 @@ pub fn Diagnostics.from_capture(capture: harpeek.har.Capture, options: Options) 
     for entry in capture.log.entries {
         entry_number += 1
 
-        let status = entry.response.status
+        let status = entry.response.status_code()
 
         if status == 0 {
             no_response += 1

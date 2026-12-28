@@ -172,6 +172,8 @@ this section, and test the boundaries.
 - Failed requests count status 0 and statuses ≥ 400.
 - Diagnostics split 4xx, 5xx and status 0. Status 0 means no status was
   recorded, not a confirmed server failure.
+- A negative status (Playwright writes -1 when no response arrived) reads
+  as status 0 (`Response.status_code`).
 
 **Diagnostics**
 - Slow means ≥ 500 ms and oversized means decoded content ≥ 512 KiB by
@@ -352,8 +354,8 @@ The inspector's details pane (`analysis.RequestDetail`, built with each
   header is read; headers with ids or hosts (`cf-ray`, `x-amz-*`,
   `x-served-by`, cookies) are deliberately left off the list.
 - Allowlisted values keep printable ASCII only, are capped at 120 bytes and
-  are still drawn as untrusted. `_error` is shown only when it is a Chrome
-  `net::ERR_*` code, else as "failed".
+  are still drawn as untrusted. `_error` (or Playwright's `_failureText`)
+  is shown only when it is a Chrome `net::ERR_*` code, else as "failed".
 - Connection: new when a connect phase is recorded; reused for a Chrome
   export without one; not used for memory, disk or service worker
   responses. "Shared with" counts other entries with the same HAR

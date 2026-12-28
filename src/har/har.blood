@@ -125,7 +125,9 @@ pub struct Request {
 
 @derive(std.Json)
 pub struct Response {
-    pub status: u64,
+    /// As written: Playwright writes -1 when no response arrived. Read it
+    /// through `status_code`.
+    pub status: i64,
 
     @std.Json(rename: "bodySize")
     pub body_size: i64 = -1,
@@ -151,6 +153,17 @@ pub struct Response {
     /// Chrome extension: the network error, such as "net::ERR_ABORTED".
     @std.Json(rename: "_error")
     pub error: Option<std.json.Value> = .None,
+
+    /// Playwright's equivalent of `_error` ("net::ERR_ABORTED" in
+    /// Chromium; other browsers' messages are shown as "failed").
+    @std.Json(rename: "_failureText")
+    pub failure_text: Option<std.json.Value> = .None,
+}
+
+/// The HTTP status, or 0 when no response arrived (HAR's 0, or a negative
+/// status as Playwright writes).
+pub fn Response.status_code(r: Response) -> u64 {
+    if r.status < 0 { 0 } else { r.status.to_u64() }
 }
 
 @derive(std.Json)

@@ -39,7 +39,7 @@ test "names the first invalid entry and its field" {
     assert problem_of(entry_text("")) == "has an invalid entry #2: `time` is missing"
     assert problem_of(entry_text("\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{}")) == "has an invalid entry #2: `status` is missing"
     assert problem_of(entry_text("\"time\":\"soon\",\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200}")) == "has an invalid entry #2: `time` should be a number, not text"
-    assert problem_of(entry_text("\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":-1}")) == "has an invalid entry #2: `status` should be a whole number of 0 or more"
+    assert problem_of(entry_text("\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":2.5}")) == "has an invalid entry #2: `status` should be a whole number"
     assert problem_of(entry_text("\"time\":1e400,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200}")) == "has an invalid entry #2: `time` is out of range"
     assert problem_of(entry_text("\"time\":1,\"request\":{\"method\":\"GET\",\"url\":\"u\"},\"response\":{\"status\":200,\"bodySize\":99999999999999999999}")) == "has an invalid entry #2: `bodySize` should be a whole number"
     assert problem_of(entry_text("\"time\":1,\"request\":null,\"response\":{\"status\":200}")) == "has an invalid entry #2: `request` should be an object, not null"

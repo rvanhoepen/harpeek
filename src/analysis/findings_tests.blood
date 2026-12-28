@@ -292,6 +292,31 @@ test "groups failures and rates server errors high" {
     assert only(findings_of([at(0.0, 5.0, "https://example.com/c", 0)]), .Failed).description == "One request failed without a response."
 }
 
+test "counts Playwright's -1 status as a failure without a response" {
+    let capture = harpeek.har.parse(r#"{
+        "log": {
+            "creator": { "name": "Playwright", "version": "1.49.0" },
+            "entries": [
+                {
+                    "time": 12,
+                    "request": { "method": "GET", "url": "https://example.com/gone" },
+                    "response": { "status": -1, "_failureText": "net::ERR_ABORTED" }
+                },
+                {
+                    "time": 30,
+                    "request": { "method": "GET", "url": "https://example.com/" },
+                    "response": { "status": 200 }
+                }
+            ]
+        }
+    }"#)?
+
+    let f = only(Finding.all(Report.from_capture(capture, .{})), .Failed)
+
+    assert f.description == "One request failed without a response."
+    assert f.entries() == [1]
+}
+
 test "summarizes slow requests slowest first" {
     let found = findings_of([at(0.0, 600.0, "https://example.com/a", 200), at(0.0, 1200.0, "https://example.com/b", 200)])
     let f = only(found, .Slow)

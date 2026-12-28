@@ -54,7 +54,7 @@ pub fn RequestInfo.all(capture: harpeek.har.Capture, options: Options) -> Vec<Re
             entry_number: i + 1,
             method: entry.request.method.clone(),
             path: redacted_path(entry.request.url),
-            status: entry.response.status,
+            status: entry.response.status_code(),
             kind: kind_of(entry),
             origin: o,
             page: page_number(capture.log.pages, entry),

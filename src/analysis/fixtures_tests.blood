@@ -20,7 +20,7 @@ priv fn request(
             method: method.clone(),
             url: url.clone(),
         },
-        response: harpeek.har.Response { status },
+        response: harpeek.har.Response { status: status.to_i64() },
     }
 }
 

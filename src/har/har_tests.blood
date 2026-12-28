@@ -179,3 +179,27 @@ test "parses an empty HAR capture" {
 
     assert capture.log.entries.len() == 0
 }
+
+test "reads Playwright's -1 status as no response" {
+    let capture = parse(r#"{
+        "log": {
+            "creator": { "name": "Playwright", "version": "1.49.0" },
+            "entries": [
+                {
+                    "time": 12,
+                    "request": { "method": "GET", "url": "https://example.com/gone" },
+                    "response": { "status": -1, "statusText": "", "bodySize": -1, "_failureText": "net::ERR_ABORTED" }
+                },
+                {
+                    "time": 30,
+                    "request": { "method": "GET", "url": "https://example.com/" },
+                    "response": { "status": 200 }
+                }
+            ]
+        }
+    }"#)?
+
+    assert capture.log.entries[0].response.status_code() == 0
+    assert text_of(capture.log.entries[0].response.failure_text) == "net::ERR_ABORTED"
+    assert capture.log.entries[1].response.status_code() == 200
+}

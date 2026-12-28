@@ -23,7 +23,7 @@ pub fn Stats.from_capture(capture: harpeek.har.Capture) -> Stats {
     let durations: Vec<f64> = []
 
     for entry in capture.log.entries {
-        let status = entry.response.status
+        let status = entry.response.status_code()
 
         if status == 0 || status >= 400 {
             failed_requests += 1
