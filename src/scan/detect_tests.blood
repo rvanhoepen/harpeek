@@ -52,6 +52,16 @@ test "recognizes email addresses but not file names" {
     assert find_formats("write to jane@example.org.", false).is_empty()
 }
 
+test "tells example fields from data" {
+    for n in ["placeholder", "inputPlaceholder", "example", "exampleEmail", "sample_value", "help_text", "helpText", "tooltip", "hint", "emailHint", "hintText"] {
+        assert is_example_name(n)
+    }
+
+    for n in ["", "email", "user_email", "contact", "label", "value", "thinking", "name"] {
+        assert !is_example_name(n)
+    }
+}
+
 test "finds private keys" {
     let found = find_formats("x -----BEGIN RSA PRIVATE KEY-----\nMIIB\n-----END RSA PRIVATE KEY----- y", false)
 

@@ -279,10 +279,15 @@ priv fn scan_field(mut c: Collector, name: str, value: str, location: Location, 
 }
 
 /// Values found by format; `name` is the field they sit in, if any, so
-/// the report says where to look without showing them.
+/// the report says where to look without showing them. Addresses in a
+/// placeholder or example field are examples, so they count as low risk.
 priv fn scan_free_text(mut c: Collector, text: str, emails: bool, location: Location, number: u64, name: str = "") {
+    let example = is_example_name(name)
+
     for f in find_formats(text, emails) {
-        c.add(f.severity, f.kind, location, name, f.value, number)
+        let severity = if example && f.kind == .Email { Severity.Low } else { f.severity }
+
+        c.add(severity, f.kind, location, name, f.value, number)
     }
 }
 

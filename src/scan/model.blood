@@ -14,7 +14,8 @@ pub enum Severity {
     Session,
     /// Personal data: email and client IP addresses.
     Personal,
-    /// Unlikely to matter alone: other cookies, CSRF tokens, private IPs.
+    /// Unlikely to matter alone: other cookies, CSRF tokens, private IPs,
+    /// example addresses in placeholder fields.
     Low,
 }
 

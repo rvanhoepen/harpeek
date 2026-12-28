@@ -26,7 +26,7 @@ It reports and never changes the file.
   - **Personal**: personal data about someone (email addresses, public IP
     addresses).
   - **Low**: unlikely to matter alone (CSRF tokens, other cookies, private
-    IP addresses).
+    IP addresses, example addresses in placeholder fields).
 - **Found** and **Where**: what kind of value and where it sits: URL,
   request or response header, cookie, request or response body, or a
   WebSocket message.
@@ -53,7 +53,10 @@ the places it knows, and you know your data better.
   wherever they appear.
 - **Personal data**: email addresses (not in HTML, scripts or stylesheets,
   where they are mostly contact addresses), and client IP addresses in
-  forwarding headers and JSON fields.
+  forwarding headers and JSON fields. An address in a field that holds
+  text for a form to show (`placeholder`, `example…`, `sample…`, `hint`,
+  `help_text`, `tooltip`) is an example, not a person's, and counts as
+  Low.
 
 It reads URLs (query and fragment, percent-decoded, and `user:password@`),
 request and response headers, cookies, text request and response bodies

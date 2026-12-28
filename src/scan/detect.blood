@@ -127,6 +127,16 @@ pub fn is_password_name(name: str) -> bool {
     !contains_any(c, ["csrf", "xsrf"]) && (contains_any(c, ["password", "passwd", "passphrase"]) || parts.contains("pwd") || parts.contains("pass"))
 }
 
+/// Names of fields that hold text written for a form or a page to show,
+/// not data: "placeholder", "examplePhone", "help_text", "hint". An
+/// address there ("you@company.com") is an example, not a person's.
+pub fn is_example_name(name: str) -> bool {
+    let c = collapsed(name)
+    let parts = name_parts(name)
+
+    contains_any(c, ["placeholder", "example", "sample", "helptext", "tooltip"]) || parts.contains("hint") || c.starts_with("hint") || c.ends_with("hint")
+}
+
 /// Whether a preview may show characters of the value: only for
 /// machine-made tokens. Passwords, addresses and URL credentials show
 /// their length alone, since a few characters of them say too much.

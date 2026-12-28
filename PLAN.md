@@ -547,7 +547,11 @@ base64url segments, "eyJ", 10+ chars in the first two), AWS (AKIA/ASIA +
 16), GitHub (ghp_/gho_/ghu_/ghs_/ghr_ + 36, github_pat_), Stripe live
 (sk_live_/rk_live_), Slack (xox?-), Google (AIza + 35), PEM private keys,
 and emails (letters-only TLD, not image or script file names). Public IPs
-are Personal; private, loopback and CGNAT ones Low.
+are Personal; private, loopback and CGNAT ones Low. Emails in a field
+named for display text (`detect.is_example_name`: placeholder, example,
+sample, helptext, tooltip, hint) are Low, not Personal, since a form's
+example address otherwise made a real capture exit 3. Only the email
+severity changes; credentials there are still reported.
 
 Exposures group by kind, location, severity and name: occurrences,
 distinct values (FNV hashes; values are never kept), entry numbers and a

@@ -91,6 +91,21 @@ test "finds nothing in a clean capture" {
     assert !r.exposed()
 }
 
+test "counts addresses in placeholder and example fields as low risk" {
+    let body = r#"{\"fields\":[{\"name\":\"email\",\"placeholder\":\"jane@company.example\",\"exampleEmail\":\"sam@company.example\"}],\"owner\":{\"email\":\"jo@company.example\"}}"#
+    let entry = r#"{"request":{"method":"GET","url":"https://a.example/form"},"response":{"status":200,"content":{"mimeType":"application/json","text":"BODY"}}}"#.replace("BODY", body)
+    let r = scan_text("{\"log\":{\"entries\":[$entry]}}") ?? ScanReport {}
+
+    assert r.count(.Low) == 2
+    assert r.count(.Personal) == 1
+
+    // Only addresses: a token in an example field is still a credential.
+    let t = scan_text("{\"log\":{\"entries\":[{\"request\":{\"method\":\"GET\",\"url\":\"https://a.example/?placeholder=$GITHUB\"}}]}}") ?? ScanReport {}
+
+    assert t.count(.Credential) == 1
+    assert !(scan_text(r#"{"log":{"entries":[{"request":{"method":"GET","url":"https://a.example/?placeholder=you%40mail.example"}}]}}"#) ?? ScanReport {}).exposed()
+}
+
 test "scans what the analysis would reject" {
     // No time, no status: still scanned.
     let r = scan_text(r#"{"log":{"entries":[{"request":{"url":"https://a.example/?password=x"}}]}}"#) ?? ScanReport {}
