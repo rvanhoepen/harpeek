@@ -41,6 +41,10 @@ pub fn findings(found: Vec<harpeek.analysis.Finding>, color: bool) -> str {
         if !f.requests.is_empty() {
             output.push("  Requests: ${findings_entry_list(f.entries())}\n")
         }
+
+        if !f.id.is_empty() {
+            output.push("  ID: ${f.id}\n")
+        }
     }
 
     output

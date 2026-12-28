@@ -82,6 +82,7 @@ One request failed with HTTP 500.
 - **Why:** The capture records each failure directly: no response, a browser network error, or an HTTP error status.
 - **Potential impact:** Not estimated, since the cost depends on what each request was for.
 - **Recommendation:** Check the failing endpoints; failed requests waste time and can break features.
+- **ID:** `failed_requests-65e359c7`
 
 **Slow server response**: Medium impact, high confidence, request #1
 
@@ -90,6 +91,7 @@ The main document waited 700 ms for its first byte (TTFB).
 - **Why:** Time to first byte is the recorded wait after the request was sent, so it points at the server rather than the network. The browser cannot parse the page or request its resources until it arrives.
 - **Potential impact:** Getting it to 200 ms would save about 500 ms on every load (estimate).
 - **Recommendation:** Check server processing, caching and redirects for the main document; everything else waits on it.
+- **ID:** `slow_document-f76b68b7`
 
 **Repeated requests served from cache**: Low impact, medium confidence, requests #2, #3
 
@@ -98,6 +100,7 @@ The same GET endpoint was requested twice within 100 ms; the repeats came from t
 - **Why:** Cache hits cost almost no network time, but each repeat still runs the request and its handling code in the page.
 - **Potential impact:** Small, since the repeats did not use the network.
 - **Recommendation:** Usually cheap, but check whether every request is needed.
+- **ID:** `repeated_cached_requests-3bd2dfbb`
 
 ### Slowest requests
 

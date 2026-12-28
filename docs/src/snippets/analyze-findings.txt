@@ -7,6 +7,7 @@ High impact, medium confidence: Potential API waterfall
   Potential impact: Running them concurrently could save up to 505 ms (estimate: the chain minus its longest request).
   Recommendation: Investigate whether these requests can execute concurrently.
   Requests: #5, #6, #14
+  ID: api_waterfall-7381f96d
 
 High impact, high confidence: Failed requests
   One request failed with HTTP 500.
@@ -14,6 +15,7 @@ High impact, high confidence: Failed requests
   Potential impact: Not estimated, since the cost depends on what each request was for.
   Recommendation: Check the failing endpoints; failed requests waste time and can break features.
   Requests: #14
+  ID: failed_requests-65e359c7
 
 Medium impact, high confidence: Slow server response
   The main document waited 640 ms for its first byte (TTFB).
@@ -21,6 +23,7 @@ Medium impact, high confidence: Slow server response
   Potential impact: Getting it to 200 ms would save about 440 ms on every load (estimate).
   Recommendation: Check server processing, caching and redirects for the main document; everything else waits on it.
   Requests: #1
+  ID: slow_document-f76b68b7
 
 Medium impact, medium confidence: Redundant network activity
   The same GET endpoint was requested twice within 5 ms.
@@ -28,6 +31,7 @@ Medium impact, medium confidence: Redundant network activity
   Potential impact: Removing the repeats could save up to 103 ms of request time and 607 B of transfer (estimate: the repeats' own cost).
   Recommendation: Investigate request deduplication or shared client-side state.
   Requests: #7, #8
+  ID: redundant_requests-365870c2
 
 Medium impact, high confidence: Large JavaScript bundle
   A JavaScript resource decodes to 910 KiB.
@@ -35,6 +39,7 @@ Medium impact, high confidence: Large JavaScript bundle
   Potential impact: Not estimated, since it depends on how much is needed up front, which the capture cannot show.
   Recommendation: Split the bundle or defer code that is not needed up front.
   Requests: #2
+  ID: large_resource-85627717
 
 Medium impact, high confidence: Large uncompressed resource
   A 150 KiB CSS resource was transferred without observed compression.
@@ -42,3 +47,4 @@ Medium impact, high confidence: Large uncompressed resource
   Potential impact: Compression could save about 105 KiB of transfer (estimate: text typically shrinks by 70% or more).
   Recommendation: Review Brotli or gzip configuration.
   Requests: #3
+  ID: uncompressed_resource-30e46132

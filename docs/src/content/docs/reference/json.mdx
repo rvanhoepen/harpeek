@@ -37,8 +37,21 @@ go to stderr, with a non-zero [exit code](/reference/commands/#exit-codes).
 | `pages` | Each page's `number`, `requests`, `content_load_ms`, `load_ms` and `window_ms` |
 | `timeline` | The request window, and requests without a page or a start time |
 | `phases` | The cohort, and per phase the requests it applies to and their duration stats |
-| `findings` | Kind, impact, confidence, the text, `cost_ms`/`cost_bytes`, `estimated_saving_ms`/`_bytes` or `null`, and `requests` |
+| `findings` | `id`, kind, impact, confidence, the text, `cost_ms`/`cost_bytes`, `estimated_saving_ms`/`_bytes` or `null`, and `requests` |
 | `slowest` | The slowest requests |
+
+### Finding IDs
+
+Each finding has an `id`: its kind and 8 hex digits, such as
+`api_waterfall-7381f96d`. The digits are a hash of what the finding is
+about: the first request's host, method and path with IDs collapsed
+(`/orders/:id`) for findings about one URL, else the title. So the same
+problem on the same page keeps its ID from one capture to the next,
+whatever the timings, and with or without `--ignore-origin`. Use it to
+name a finding to an agent, to track one across runs, or to skip a known
+one in CI. An ID never contains the URL, and it is unique within a report;
+if two findings would share one, the second gets `-2`. Text and Markdown
+reports show it too, on the finding's last line.
 
 ## Comparison
 
@@ -51,7 +64,7 @@ go to stderr, with a non-zero [exit code](/reference/commands/#exit-codes).
 | `metrics` | Every metric, as below |
 | `cache` | Both sides' `recorded` and origin counts, and `mix`: `state` (`similar`, `different`, `unassessed`), `distance_percent`, `warning_threshold_percent` |
 | `warnings` | `code` (such as `cache_mix_differs`) and `message` |
-| `findings` | `status` (`new`, `persisting`, `resolved`), kind, title, impact, and a `before` and `after` side or `null` |
+| `findings` | `id` (the after side's, else the before side's), `status` (`new`, `persisting`, `resolved`), kind, title, impact, and a `before` and `after` side, each with its own `id`, or `null` |
 | `verdict` | The verdict, as below |
 
 Each metric has a stable `key`, a `name`, a `unit` (`count`, `ms`,

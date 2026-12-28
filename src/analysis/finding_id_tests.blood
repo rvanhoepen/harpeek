@@ -1,0 +1,85 @@
+namespace harpeek.analysis
+
+priv fn chain(host: str, step: f64) -> Vec<harpeek.har.Entry> {
+    [
+        api_call(0.0, 300.0, "https://$host/api/user/42"),
+        api_call(300.0 + step, 250.0, "https://$host/api/orders"),
+        api_call(560.0 + step * 2.0, 240.0, "https://$host/api/items"),
+    ]
+}
+
+priv fn ids_of(found: Vec<Finding>) -> Vec<str> {
+    [f.id.clone() for f in found]
+}
+
+priv fn is_hex(text: str) -> bool {
+    let b: [u8] = text
+
+    for c in b {
+        if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+            return false
+        }
+    }
+
+    true
+}
+
+test "names each finding by its kind and 8 hex digits" {
+    let found = findings_of(chain("shop.example", 5.0))
+    let f = only(found, .ApiWaterfall)
+
+    assert f.id.starts_with("api_waterfall-")
+    assert f.id.len() == "api_waterfall-".len() + 8
+    assert is_hex(f.id["api_waterfall-".len()..f.id.len()])
+
+    for g in found {
+        assert g.id.starts_with("${g.kind.key()}-")
+    }
+}
+
+test "keeps ids when the timings change" {
+    let a = only(findings_of(chain("shop.example", 5.0)), .ApiWaterfall)
+    let b = only(findings_of(chain("shop.example", 2.0)), .ApiWaterfall)
+
+    assert a.id == b.id
+}
+
+test "ties ids to the host, method and redacted path" {
+    let a = only(findings_of(chain("shop.example", 5.0)), .ApiWaterfall)
+    let other_host = only(findings_of(chain("staging.shop.example", 5.0)), .ApiWaterfall)
+    let other_id = chain("shop.example", 5.0)
+
+    other_id[0].request.url = "https://shop.example/api/user/77"
+
+    assert a.id != other_host.id
+    assert only(findings_of(other_id), .ApiWaterfall).id == a.id
+}
+
+test "keeps ids when origins are ignored" {
+    let report = Report.from_capture(chrome_capture(chain("shop.example", 5.0)), .{})
+    let plain = ids_of(Finding.all(report))
+    let ignoring = ids_of(Finding.all(Report.ignoring_origins(Report.from_capture(chrome_capture(chain("shop.example", 5.0)), .{}))))
+
+    assert plain == ignoring
+}
+
+test "never puts the URL in an id" {
+    for f in findings_of(chain("shop.example", 5.0)) {
+        assert !f.id.contains("shop")
+        assert !f.id.contains("api")
+            || f.id.starts_with("api_waterfall-")
+            || f.id.starts_with("slow_api-")
+        assert !f.id.contains("/")
+    }
+}
+
+test "numbers a repeated id within a report" {
+    let found: Vec<Finding> = [
+        Finding { kind: .Failed, impact: .High, title: "Failed requests", description: "", recommendation: "" },
+        Finding { kind: .Failed, impact: .High, title: "Failed requests", description: "", recommendation: "" },
+    ]
+
+    assign_ids(mut found, [])
+
+    assert found[1].id == "${found[0].id}-2"
+}

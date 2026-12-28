@@ -127,6 +127,8 @@ pub struct Finding {
     /// Time and bytes at stake, for ranking within an impact.
     pub cost_ms: f64 = 0.0,
     pub cost_bytes: u64 = 0,
+    /// Stable identifier, such as "api_waterfall-1f3c9a2e" (finding_id.blood).
+    pub id: str = "",
 }
 
 /// Entry numbers of the evidence (entry numbers are indices + 1).
@@ -174,6 +176,7 @@ pub fn Finding.all(report: Report) -> Vec<Finding> {
         }
     }
 
+    assign_ids(mut found, r)
     found
 }
 

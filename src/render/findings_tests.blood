@@ -10,21 +10,22 @@ priv fn sample_finding(move requests: Vec<u64>) -> harpeek.analysis.Finding {
         explanation: "Recorded directly.",
         potential: "Not estimated.",
         requests,
+        id: "failed_requests-1a2b3c4d",
     }
 }
 
 test "renders findings with impact, recommendation and entries" {
     let out = findings([sample_finding([0, 2])], false)
 
-    assert out == "\nFindings\n--------------------------------\nHigh impact, high confidence: Failed requests\n  Two requests failed.\n  Why: Recorded directly.\n  Potential impact: Not estimated.\n  Recommendation: Check them.\n  Requests: #1, #3\n"
+    assert out == "\nFindings\n--------------------------------\nHigh impact, high confidence: Failed requests\n  Two requests failed.\n  Why: Recorded directly.\n  Potential impact: Not estimated.\n  Recommendation: Check them.\n  Requests: #1, #3\n  ID: failed_requests-1a2b3c4d\n"
 }
 
 test "caps long entry lists and omits empty ones" {
     let many: Vec<u64> = [k for k in 0..12]
     let out = findings([sample_finding(move many), sample_finding([])], false)
 
-    assert out.contains("  Requests: #1, #2, #3, #4, #5, #6, #7, #8, #9, #10 +2 more\n\nHigh impact, high confidence")
-    assert out.ends_with("  Recommendation: Check them.\n")
+    assert out.contains("  Requests: #1, #2, #3, #4, #5, #6, #7, #8, #9, #10 +2 more\n  ID: failed_requests-1a2b3c4d\n\nHigh impact, high confidence")
+    assert out.ends_with("  Recommendation: Check them.\n  ID: failed_requests-1a2b3c4d\n")
 }
 
 test "says when nothing was found" {

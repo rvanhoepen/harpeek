@@ -156,6 +156,7 @@ priv const JSON_ANALYZE_GOLDEN: str = r#"{
   },
   "findings": [
     {
+      "id": "failed_requests-65e359c7",
       "kind": "failed_requests",
       "impact": "high",
       "confidence": "high",
@@ -173,6 +174,7 @@ priv const JSON_ANALYZE_GOLDEN: str = r#"{
       ]
     },
     {
+      "id": "slow_document-f76b68b7",
       "kind": "slow_document",
       "impact": "medium",
       "confidence": "high",
@@ -190,6 +192,7 @@ priv const JSON_ANALYZE_GOLDEN: str = r#"{
       ]
     },
     {
+      "id": "repeated_cached_requests-3bd2dfbb",
       "kind": "repeated_cached_requests",
       "impact": "low",
       "confidence": "medium",
@@ -403,12 +406,14 @@ priv const JSON_COMPARE_GOLDEN: str = r#"{
   ],
   "findings": [
     {
+      "id": "uncompressed_resource-53d1716f",
       "status": "new",
       "kind": "uncompressed_resource",
       "title": "Large uncompressed resource",
       "impact": "medium",
       "before": null,
       "after": {
+        "id": "uncompressed_resource-53d1716f",
         "impact": "medium",
         "confidence": "high",
         "description": "A 150 KiB CSS resource was transferred without observed compression.",
@@ -422,11 +427,13 @@ priv const JSON_COMPARE_GOLDEN: str = r#"{
       }
     },
     {
+      "id": "failed_requests-65e359c7",
       "status": "resolved",
       "kind": "failed_requests",
       "title": "Failed requests",
       "impact": "high",
       "before": {
+        "id": "failed_requests-65e359c7",
         "impact": "high",
         "confidence": "high",
         "description": "One request failed with HTTP 500.",
@@ -441,11 +448,13 @@ priv const JSON_COMPARE_GOLDEN: str = r#"{
       "after": null
     },
     {
+      "id": "slow_document-f76b68b7",
       "status": "resolved",
       "kind": "slow_document",
       "title": "Slow server response",
       "impact": "medium",
       "before": {
+        "id": "slow_document-f76b68b7",
         "impact": "medium",
         "confidence": "high",
         "description": "The main document waited 700 ms for its first byte (TTFB).",
@@ -460,11 +469,13 @@ priv const JSON_COMPARE_GOLDEN: str = r#"{
       "after": null
     },
     {
+      "id": "repeated_cached_requests-3bd2dfbb",
       "status": "resolved",
       "kind": "repeated_cached_requests",
       "title": "Repeated requests served from cache",
       "impact": "low",
       "before": {
+        "id": "repeated_cached_requests-3bd2dfbb",
         "impact": "low",
         "confidence": "medium",
         "description": "The same GET endpoint was requested twice within 100 ms; the repeats came from the browser cache.",

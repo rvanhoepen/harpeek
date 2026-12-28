@@ -1,0 +1,83 @@
+namespace harpeek.analysis
+
+// Finding identifiers: the kind's key and 8 hex digits, such as
+// "api_waterfall-1f3c9a2e", so agents can name a finding, CI can suppress
+// a known one, and runs can be compared. The digits hash what makes a
+// finding itself in a comparison (findings_diff.blood): the first
+// request's host, method and redacted path for findings about one URL,
+// else the title. They never contain the URL, and they do not change with
+// `--ignore-origin`. Unique within a report: a repeat gets "-2", "-3".
+
+/// Stable snake_case names for finding kinds.
+pub fn FindingKind.key(kind: FindingKind) -> str {
+    match kind {
+        .ApiWaterfall => "api_waterfall",
+        .Redundant => "redundant_requests",
+        .RepeatedCached => "repeated_cached_requests",
+        .Uncompressed => "uncompressed_resource",
+        .SlowDocument => "slow_document",
+        .SlowApi => "slow_api",
+        .ConnectionSetup => "connection_setup",
+        .Revalidated => "revalidated_requests",
+        .LargeResource => "large_resource",
+        .Failed => "failed_requests",
+        .Slow => "slow_requests",
+        .CacheUnrecorded => "cache_not_recorded",
+    }
+}
+
+priv fn identity_hash(f: Finding, requests: Vec<RequestInfo>) -> u64 {
+    if per_endpoint(f) && f.requests.len() > 0 && f.requests[0] < requests.len() {
+        let q = requests[f.requests[0]]
+
+        return fnv_add(fnv_add(FNV_OFFSET, "${q.route}"), q.host)
+    }
+
+    fnv_add(FNV_OFFSET, f.title)
+}
+
+/// The low 32 bits as 8 lowercase hex digits.
+priv fn hex8(value: u64) -> str {
+    let digits = "0123456789abcdef"
+    let d: [u8] = digits
+    let out: Vec<u8> = []
+    let v = value % 4294967296
+
+    for i in 0..8 {
+        let shift = 7 - i
+        let nibble = (v / pow16(shift)) % 16
+
+        out.push(d[nibble])
+    }
+
+    str.from_utf8(out) ?? "00000000"
+}
+
+priv fn pow16(n: u64) -> u64 {
+    let p: u64 = 1
+
+    for _ in 0..n {
+        p = p * 16
+    }
+
+    p
+}
+
+/// Sets each finding's `id`; findings must already be in report order.
+priv fn assign_ids(mut found: Vec<Finding>, requests: Vec<RequestInfo>) {
+    let used: Vec<str> = []
+
+    for f in mut found {
+        let base = "${f.kind.key()}-${hex8(identity_hash(f, requests))}"
+        let id = base.clone()
+        let n: u64 = 1
+
+        while used.contains(id) {
+            n = n + 1
+            id = "$base-$n"
+        }
+
+        used.push(id.clone())
+        f.id = id
+    }
+}

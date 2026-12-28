@@ -195,6 +195,9 @@ priv fn md_findings(found: Vec<harpeek.analysis.Finding>) -> str {
         }
 
         out.push("- **Recommendation:** ${f.recommendation}\n")
+        if !f.id.is_empty() {
+            out.push("- **ID:** `${f.id}`\n")
+        }
     }
 
     out

@@ -146,6 +146,9 @@ priv struct JsonPhase {
 
 @derive(std.Json)
 priv struct JsonFinding {
+    /// Stable within and across captures: kind and a hash of what the
+    /// finding is about ("api_waterfall-1f3c9a2e").
+    id: str,
     kind: str,
     impact: str,
     confidence: str,
@@ -330,6 +333,8 @@ priv struct JsonWarning {
 
 @derive(std.Json)
 priv struct JsonFindingDiff {
+    /// The after finding's id, else the before one's.
+    id: str,
     /// "new", "persisting" or "resolved".
     status: str,
     kind: str,
@@ -342,6 +347,7 @@ priv struct JsonFindingDiff {
 
 @derive(std.Json)
 priv struct JsonFindingSide {
+    id: str,
     impact: str,
     confidence: str,
     description: str,
@@ -474,6 +480,7 @@ priv fn json_mix(mix: harpeek.analysis.CacheMix) -> JsonCacheMix {
 
 priv fn json_finding(f: harpeek.analysis.Finding) -> JsonFinding {
     JsonFinding {
+        id: f.id.clone(),
         kind: finding_key(f.kind),
         impact: impact_key(f.impact),
         confidence: confidence_key(f.confidence),
@@ -496,6 +503,7 @@ priv fn json_finding_side(f: Option<harpeek.analysis.Finding>) -> Option<JsonFin
     }
 
     .Some(JsonFindingSide {
+        id: x.id.clone(),
         impact: impact_key(x.impact),
         confidence: confidence_key(x.confidence),
         description: x.description.clone(),
@@ -511,6 +519,7 @@ priv fn json_finding_diff(d: harpeek.analysis.FindingDiff) -> JsonFindingDiff {
     let f = d.current()
 
     JsonFindingDiff {
+        id: f.id.clone(),
         status: status_key(d.status),
         kind: finding_key(f.kind),
         title: f.title.clone(),
@@ -541,20 +550,7 @@ priv fn json_origins(c: harpeek.analysis.OriginCounts) -> JsonOrigins {
 
 /// Stable snake_case names for finding kinds.
 pub fn finding_key(kind: harpeek.analysis.FindingKind) -> str {
-    match kind {
-        .ApiWaterfall => "api_waterfall",
-        .Redundant => "redundant_requests",
-        .RepeatedCached => "repeated_cached_requests",
-        .Uncompressed => "uncompressed_resource",
-        .SlowDocument => "slow_document",
-        .SlowApi => "slow_api",
-        .ConnectionSetup => "connection_setup",
-        .Revalidated => "revalidated_requests",
-        .LargeResource => "large_resource",
-        .Failed => "failed_requests",
-        .Slow => "slow_requests",
-        .CacheUnrecorded => "cache_not_recorded",
-    }
+    kind.key()
 }
 
 priv fn impact_key(i: harpeek.analysis.Impact) -> str {

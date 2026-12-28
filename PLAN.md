@@ -759,7 +759,7 @@ renaming or changing a field's meaning does.
   `by_type`, `largest`), `cache` (`recorded`, request counts per origin),
   `pages`, `timeline` (request window, unassigned and undated requests),
   `phases` (cohort, and per phase the requests with a value and their
-  `duration_ms` stats), `findings` (kind, impact, confidence, the prose,
+  `duration_ms` stats), `findings` (`id`, kind, impact, confidence, the prose,
   `estimated_saving_ms`/`_bytes` or null, `cost_ms`/`_bytes`, `requests`)
   and `slowest`.
 - Comparison: `before`/`after` (`file`), `endpoint_matching`
@@ -770,9 +770,9 @@ renaming or changing a field's meaning does.
   counts and bytes are whole numbers), `cache` (both sides' counts and
   `mix`: state "similar"/"different"/"unassessed", `distance_percent`,
   `warning_threshold_percent`), `warnings` (`code` such as
-  `cache_mix_differs`, `message`) and `findings` (status
+  `cache_mix_differs`, `message`) and `findings` (`id`, status
   "new"/"persisting"/"resolved", kind, title, impact, and a `before` and
-  `after` side with impact, confidence, description, costs, estimated
+  `after` side with its `id`, impact, confidence, description, costs, estimated
   savings and requests, or null), then `verdict`: `direction`
   ("faster", "slower", "mixed", "about_same", "not_comparable",
   "no_data"), `text` (the line the reports print), `moved` (each with
@@ -781,6 +781,14 @@ renaming or changing a field's meaning does.
   null, `from_cache_before`/`_after`, `text`) and `findings` (new,
   resolved, persisting counts). `hosts`, when asked for, still comes last.
 - Golden tests in `render/json_tests.blood` freeze both documents.
+- Finding IDs (`analysis/finding_id.blood`): the kind's key and 8 hex
+  digits of an FNV hash of what pairs findings across captures
+  (`findings_diff.blood`): the first request's host and route (method and
+  redacted path) for per-URL findings, else the title. Stable across
+  captures and timings and unchanged by `--ignore-origin`; never contain
+  the URL; unique within a report ("-2" on a repeat). Text and Markdown
+  show them on each finding's last line ("ID: …"). The inspector does
+  not show them yet.
 
 **Launcher**
 
