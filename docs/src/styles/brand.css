@@ -41,6 +41,32 @@
 	font-size: var(--sl-text-lg);
 }
 
+/* The hero's highlights (in the tagline, index.mdx): small check-marked pills. */
+.hero .badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin: 1rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+.hero .badges li {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0.2rem 0.7rem;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-2);
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 999px;
+}
+.hero .badges li::before {
+	content: '✓';
+	font-weight: 700;
+	color: var(--sl-color-text-accent);
+}
+
 /* Terminal output is wide; let it scroll instead of wrapping, unless the
    block asks to wrap (Output's `wrap`, for prose such as findings). */
 .expressive-code pre:not(.wrap) {

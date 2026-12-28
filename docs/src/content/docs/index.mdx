@@ -7,7 +7,13 @@ head:
     content: Harpeek — See what your HAR files say, and whether your change helped
 hero:
   title: See what your HAR files say, and whether your change helped.
-  tagline: Harpeek is a fast, local command-line tool for the HAR files your browser exports. Find what slows a page down, compare before and after fairly, and check what a capture would leak before you share it.
+  tagline: >-
+    Harpeek is a fast, local command-line tool for the HAR files your browser exports. Find what slows a page down, compare before and after fairly, and check what a capture would leak before you share it.
+    <ul class="badges" aria-label="Highlights">
+    <li>Local-first, nothing uploaded</li>
+    <li>Open source, MIT</li>
+    <li>Linux and macOS</li>
+    </ul>
   actions:
     - text: Get started
       link: /start/getting-started/
@@ -30,7 +36,8 @@ import Output from '../../components/Output.astro';
 
 ## Install
 
-On Linux on x86-64 or a Mac with Apple silicon:
+On Linux on x86-64 or a Mac with Apple silicon (on Windows,
+[WSL 2 should work](/start/getting-started/#on-windows-with-wsl)):
 
 ```sh
 curl -fsSL https://harpeek.dev/install.sh | sh
