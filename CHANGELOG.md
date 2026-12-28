@@ -61,7 +61,7 @@
 * bound sizes and saturate byte totals so huge values can't overflow ([1c0a902](https://github.com/rvanhoepen/harpeek/commit/1c0a90265974fd273073abdc8b463081256f7220))
 * build the macOS binary for macOS 14.4, the oldest Blood supports ([a473ca9](https://github.com/rvanhoepen/harpeek/commit/a473ca97c392333b83c1d4a819645d884dd4df29))
 * count example addresses in placeholder fields as low risk in scan ([6ef558c](https://github.com/rvanhoepen/harpeek/commit/6ef558c6b886252c84ec4c8e3fa20ed80d11b12e))
-* keep the release binaries running on macOS 13 and glibc 2.34 ([cf82e43](https://github.com/rvanhoepen/harpeek/commit/cf82e4343ca571368a48b823f185b8fb68c428ab))
+* keep the Linux binary running on glibc 2.34 ([cf82e43](https://github.com/rvanhoepen/harpeek/commit/cf82e4343ca571368a48b823f185b8fb68c428ab))
 * pad table cells by character so arrows keep columns aligned ([ac0dbd6](https://github.com/rvanhoepen/harpeek/commit/ac0dbd6d6214d0e37f3f7797d70c09bc7a5c3451))
 * redraw rows instead of scrolling them under Zellij ([bedded3](https://github.com/rvanhoepen/harpeek/commit/bedded3cac1f5d6b2f6ea67be2cf2928d04e9aee))
 
