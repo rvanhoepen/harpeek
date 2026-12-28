@@ -64,7 +64,14 @@ ask. The inspector shows redacted paths (`/api/users/:id/orders`), and
 
 ## Install
 
-Each [release](https://github.com/rvanhoepen/harpeek/releases) has a
+With [Homebrew](https://brew.sh), on a Mac with Apple silicon or on Linux
+on x86-64:
+
+```sh
+brew install rvanhoepen/tap/harpeek
+```
+
+Or download it: each [release](https://github.com/rvanhoepen/harpeek/releases) has a
 binary for Linux on x86-64 (glibc 2.34 or newer) and for Macs with Apple
 silicon (macOS 14.4 or newer), with checksums and a build provenance attestation. On Linux:
 
