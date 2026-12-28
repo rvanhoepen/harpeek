@@ -1115,10 +1115,19 @@ As built:
   double spaces and pinned to their columns with `textLength`, and `█`,
   `─`, `│` drawn as shapes so bars and borders have no seams. `--check`
   compares like the snippets. Scenes: the inspector's five views (Exposure
-  on `leaky.har`) and the compare's Overview, Endpoints and Issues.
+  on `leaky.har`) and the compare's Overview, Endpoints and Issues. The
+  tmux, ANSI and SVG code lives in `docs/scripts/terminal.mjs`.
+- `docs/scripts/demo.mjs` records the demo the same way: `sh` (empty
+  environment, `PS1='$ '`, harpeek on PATH) types `analyze --color`,
+  `inspect` (Overview, Issues, the next finding, Requests), `compare` and
+  `scan` on the examples, capturing a screen after each step. The screens
+  become `docs/public/demo.svg`, shown in turn by CSS keyframes (typing is
+  a cursor and a cover moving in steps; reduced motion shows the
+  comparison), and `docs/public/demo.gif` through headless Chrome and
+  ImageMagick. `demo:check` compares the SVG; the GIF is not checked.
 - `.github/workflows/docs.yml` runs on `docs/**`, `src/**` and the Blood
   package files: build harpeek, `npm ci`, `snippets:check`,
-  `screens:check` (installs tmux if the runner lacks it), `astro check`,
+  `screens:check` and `demo:check` (installs tmux if the runner lacks it), `astro check`,
   `astro build` (link validation), `wrangler deploy --dry-run`, and on
   `main` the real deploy.
 - The landing page's features are `FeatureTabs.astro`: four cards that

@@ -17,6 +17,8 @@
     "screens": "node scripts/screens.mjs",
     "screens:check": "node scripts/screens.mjs --check",
     "og": "node scripts/og-image.mjs",
+    "demo": "node scripts/demo.mjs",
+    "demo:check": "node scripts/demo.mjs --check",
     "astro": "astro"
   },
   "dependencies": {

@@ -8,11 +8,14 @@
   `<Output name="…" />`. Never paste output by hand.
 - Screenshots are generated too: add a scene to `scripts/screens.mjs` and
   run `npm run screens` (needs tmux). Never add a screenshot of a real
-  capture.
+  capture. The demo (`public/demo.svg` and `demo.gif`) is recorded the
+  same way: edit the script in `scripts/demo.mjs` and run `npm run demo`
+  (the GIF also needs Chrome and ImageMagick).
 - Every page also ships as Markdown (`integrations/markdown-pages.mjs`).
   New pages go in the `sidebar` constant in `astro.config.mjs`, which
   feeds both the navigation and `llms.txt`.
-- Run `npm run snippets:check`, `npm run screens:check`, `npm run check`
+- Run `npm run snippets:check`, `npm run screens:check`,
+  `npm run demo:check`, `npm run check`
   and `npm run build` after edits.
 
 ## Development

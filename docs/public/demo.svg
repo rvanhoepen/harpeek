@@ -1,0 +1,908 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1032 636" width="1032" height="636" role="img" aria-label="Harpeek demo: analyze a capture, explore it in the inspector, compare two captures and scan one before sharing it">
+<title>Harpeek demo: analyze a capture, explore it in the inspector, compare two captures and scan one before sharing it</title>
+<style>.f0{animation:f0 32.81s step-end infinite}
+@keyframes f0{0%{opacity:1}6.187%{opacity:0}100%{opacity:0}}
+.t0{animation:t0 32.81s linear infinite}
+@keyframes t0{0%{transform:translateX(0)}0.000%{transform:translateX(0);animation-timing-function:steps(34,end)}4.663%{transform:translateX(285.6px)}100%{transform:translateX(285.6px)}}
+.f1{animation:f1 32.81s step-end infinite}
+@keyframes f1{0%{opacity:0}6.187%{opacity:1}19.902%{opacity:0}100%{opacity:0}}
+.f2{animation:f2 32.81s step-end infinite}
+@keyframes f2{0%{opacity:0}19.902%{opacity:1}24.992%{opacity:0}100%{opacity:0}}
+.t2{animation:t2 32.81s linear infinite}
+@keyframes t2{0%{transform:translateX(0)}19.902%{transform:translateX(0);animation-timing-function:steps(26,end)}23.468%{transform:translateX(218.4px)}100%{transform:translateX(218.4px)}}
+.f3{animation:f3 32.81s step-end infinite}
+@keyframes f3{0%{opacity:0}24.992%{opacity:1}32.612%{opacity:0}100%{opacity:0}}
+.f4{animation:f4 32.81s step-end infinite}
+@keyframes f4{0%{opacity:0}32.612%{opacity:1}41.756%{opacity:0}100%{opacity:0}}
+.f5{animation:f5 32.81s step-end infinite}
+@keyframes f5{0%{opacity:0}41.756%{opacity:1}49.375%{opacity:0}100%{opacity:0}}
+.f6{animation:f6 32.81s step-end infinite}
+@keyframes f6{0%{opacity:0}49.375%{opacity:1}58.519%{opacity:0}100%{opacity:0}}
+.f7{animation:f7 32.81s step-end infinite}
+@keyframes f7{0%{opacity:0}58.519%{opacity:1}64.980%{opacity:0}100%{opacity:0}}
+.t7{animation:t7 32.81s linear infinite}
+@keyframes t7{0%{transform:translateX(0)}58.519%{transform:translateX(0);animation-timing-function:steps(36,end)}63.456%{transform:translateX(302.4px)}100%{transform:translateX(302.4px)}}
+.f8{animation:f8 32.81s step-end infinite}
+@keyframes f8{0%{opacity:0}64.980%{opacity:1}81.743%{opacity:0}100%{opacity:0}}
+.f9{animation:f9 32.81s step-end infinite}
+@keyframes f9{0%{opacity:0}81.743%{opacity:1}86.285%{opacity:0}100%{opacity:0}}
+.t9{animation:t9 32.81s linear infinite}
+@keyframes t9{0%{transform:translateX(0)}81.743%{transform:translateX(0);animation-timing-function:steps(22,end)}84.761%{transform:translateX(184.8px)}100%{transform:translateX(184.8px)}}
+.f10{animation:f10 32.81s step-end infinite}
+@keyframes f10{0%{opacity:0}86.285%{opacity:1}100.000%{opacity:0}100%{opacity:0}}
+.f{opacity:0}
+@media (prefers-reduced-motion: reduce){.f,.t{animation:none}.f8{opacity:1}}</style>
+<rect width="100%" height="100%" rx="8" fill="#080b0f"/>
+<g class="f f0">
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="12.0" y="25.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$ harpeek analyze before.har --color</text>
+</g>
+<g class="t t0">
+<rect x="28.8" y="12" width="8.4" height="18" fill="#2dd4bf" opacity="0.85"/>
+<rect x="37.2" y="12" width="294.0" height="18" fill="#080b0f"/>
+</g>
+</g>
+<g class="f f1">
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="12.0" y="25.5" textLength="697.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">twork. The browser cannot parse the page or request its resources until it arrives.</text>
+<text x="28.8" y="43.5" textLength="739.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential impact: Getting it to 200 ms would save about 440 ms on every load (estimate).</text>
+<text x="28.8" y="61.5" textLength="957.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Recommendation: Check server processing, caching and redirects for the main document; everything else waits on it.</text>
+<text x="28.8" y="79.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Requests: #1</text>
+<text x="28.8" y="97.5" textLength="218.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">ID: slow_document-f76b68b7</text>
+<text x="12.0" y="133.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#e6c35c" font-weight="bold">Medium impact</text>
+<text x="121.2" y="133.5" textLength="394.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">, medium confidence: Redundant network activity</text>
+<text x="28.8" y="151.5" textLength="453.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">The same GET endpoint was requested twice within 5 ms.</text>
+<text x="28.8" y="169.5" textLength="991.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Why: Each repeat that the browser cache did not serve cost a full round trip for the same URL. Whether every request w</text>
+<text x="12.0" y="187.5" textLength="504.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">as needed depends on the app, which the capture cannot show.</text>
+<text x="28.8" y="205.5" textLength="991.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential impact: Removing the repeats could save up to 103 ms of request time and 607 B of transfer (estimate: the re</text>
+<text x="12.0" y="223.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">peats' own cost).</text>
+<text x="28.8" y="241.5" textLength="655.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Recommendation: Investigate request deduplication or shared client-side state.</text>
+<text x="28.8" y="259.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Requests: #7, #8</text>
+<text x="28.8" y="277.5" textLength="260.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">ID: redundant_requests-365870c2</text>
+<text x="12.0" y="313.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#e6c35c" font-weight="bold">Medium impact</text>
+<text x="121.2" y="313.5" textLength="352.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">, high confidence: Large JavaScript bundle</text>
+<text x="28.8" y="331.5" textLength="344.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">A JavaScript resource decodes to 910 KiB.</text>
+<text x="28.8" y="349.5" textLength="982.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Why: Decoded size is what the browser has to parse, run or decode after the download. Large resources delay rendering</text>
+<text x="12.0" y="367.5" textLength="428.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">and use memory, even when they transfer compressed.</text>
+<text x="28.8" y="385.5" textLength="940.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential impact: Not estimated, since it depends on how much is needed up front, which the capture cannot show.</text>
+<text x="28.8" y="403.5" textLength="630.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Recommendation: Split the bundle or defer code that is not needed up front.</text>
+<text x="28.8" y="421.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Requests: #2</text>
+<text x="28.8" y="439.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">ID: large_resource-85627717</text>
+<text x="12.0" y="475.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#e6c35c" font-weight="bold">Medium impact</text>
+<text x="121.2" y="475.5" textLength="386.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">, high confidence: Large uncompressed resource</text>
+<text x="28.8" y="493.5" textLength="571.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">A 150 KiB CSS resource was transferred without observed compression.</text>
+<text x="28.8" y="511.5" textLength="991.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Why: The response is text from the network with no Content-Encoding header, so every byte crossed the wire as is. Text</text>
+<text x="20.4" y="529.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">usually compresses well.</text>
+<text x="28.8" y="547.5" textLength="982.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential impact: Compression could save about 105 KiB of transfer (estimate: text typically shrinks by 70% or more).</text>
+<text x="28.8" y="565.5" textLength="436.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Recommendation: Review Brotli or gzip configuration.</text>
+<text x="28.8" y="583.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Requests: #3</text>
+<text x="28.8" y="601.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">ID: uncompressed_resource-30e46132</text>
+<text x="12.0" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$</text>
+</g>
+</g>
+<g class="f f2">
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="12.0" y="25.5" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$ harpeek inspect before.har</text>
+</g>
+<g class="t t2">
+<rect x="28.8" y="12" width="8.4" height="18" fill="#2dd4bf" opacity="0.85"/>
+<rect x="37.2" y="12" width="226.8" height="18" fill="#080b0f"/>
+</g>
+</g>
+<g class="f f3">
+<rect x="12.0" y="12" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="20.4" y="30" width="84.0" height="18" fill="#232930"/>
+<rect x="12.0" y="48" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="66" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="84" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="102" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="120" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="138" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="156" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="174" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="192" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="210" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="228" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="246" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="264" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="282" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="300" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="318" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="336" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="354" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="372" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="390" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="408" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="426" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="444" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="462" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="480" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="498" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="516" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="534" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="552" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="570" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="588" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="606" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="20.4" y="164.5" width="991.2" height="1" fill="#9a9fa6"/>
+<rect x="440.4" y="174" width="8.4" height="18" fill="#2dd4bf"/>
+<rect x="457.2" y="174" width="8.4" height="18" fill="#2dd4bf"/>
+<rect x="805.3" y="174" width="1" height="18" fill="#93baed"/>
+<rect x="956.5" y="174" width="1" height="18" fill="#fb9890"/>
+<rect x="457.2" y="192" width="8.4" height="18" fill="#2dd4bf"/>
+<rect x="116.5" y="228" width="1" height="18" fill="#93baed"/>
+<rect x="326.5" y="228" width="1" height="18" fill="#fb9890"/>
+<rect x="20.4" y="290.5" width="546.0" height="1" fill="#9a9fa6"/>
+<rect x="591.6" y="290.5" width="420.0" height="1" fill="#9a9fa6"/>
+<rect x="272.4" y="300" width="8.4" height="18" fill="#93baed"/>
+<rect x="280.8" y="300" width="8.4" height="18" fill="#e0ae57"/>
+<rect x="289.2" y="300" width="193.2" height="18" fill="#e8605b"/>
+<rect x="482.4" y="300" width="8.4" height="18" fill="#7ccd8e"/>
+<rect x="784.8" y="300" width="226.8" height="18" fill="#2dd4bf"/>
+<rect x="272.4" y="318" width="134.4" height="18" fill="#e8605b"/>
+<rect x="784.8" y="318" width="117.6" height="18" fill="#2dd4bf"/>
+<rect x="272.4" y="336" width="100.8" height="18" fill="#e8605b"/>
+<rect x="784.8" y="336" width="33.6" height="18" fill="#2dd4bf"/>
+<rect x="272.4" y="354" width="25.2" height="18" fill="#e8605b"/>
+<rect x="297.6" y="354" width="50.4" height="18" fill="#7ccd8e"/>
+<rect x="784.8" y="354" width="16.8" height="18" fill="#2dd4bf"/>
+<rect x="272.4" y="372" width="16.8" height="18" fill="#e8605b"/>
+<rect x="289.2" y="372" width="42.0" height="18" fill="#7ccd8e"/>
+<rect x="784.8" y="372" width="8.4" height="18" fill="#2dd4bf"/>
+<rect x="784.8" y="390" width="8.4" height="18" fill="#2dd4bf"/>
+<rect x="20.4" y="452.5" width="226.8" height="1" fill="#9a9fa6"/>
+<rect x="272.4" y="452.5" width="226.8" height="1" fill="#9a9fa6"/>
+<rect x="524.4" y="452.5" width="226.8" height="1" fill="#9a9fa6"/>
+<rect x="776.4" y="452.5" width="226.8" height="1" fill="#9a9fa6"/>
+<rect x="776.4" y="462" width="33.6" height="18" fill="#7ccd8e"/>
+<rect x="810.0" y="462" width="58.8" height="18" fill="#93baed"/>
+<rect x="868.8" y="462" width="134.4" height="18" fill="#9a9fa6"/>
+<rect x="776.4" y="480" width="8.4" height="18" fill="#7ccd8e"/>
+<rect x="776.4" y="498" width="8.4" height="18" fill="#93baed"/>
+<rect x="776.4" y="516" width="8.4" height="18" fill="#9a9fa6"/>
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="20.4" y="25.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf" font-weight="bold">⠻⠟⠯⠓⠉</text>
+<text x="70.8" y="25.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">harpeek</text>
+<text x="927.6" y="25.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">before.har</text>
+<text x="28.8" y="43.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold" text-decoration="underline">Overview</text>
+<text x="112.8" y="43.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Requests Waterfall Issues Exposure</text>
+<text x="20.4" y="79.5" textLength="697.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">15 requests in 1.93 s · onLoad 1.81 s · 829.67 KiB transferred · 6 of 15 from cache</text>
+<text x="20.4" y="97.5" textLength="982.8" lengthAdjust="spacingAndGlyphs" fill="#fb9890">Needs attention: Potential API waterfall (#5 and 2 more) · Failed requests (#14) · Slow server response (#1) · 3 more</text>
+<text x="20.4" y="115.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#fb9890">in Issues (4)</text>
+<text x="20.4" y="151.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Timeline</text>
+<text x="20.4" y="187.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Started</text>
+<text x="112.8" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▃</text>
+<text x="448.8" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▆</text>
+<text x="532.8" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▆</text>
+<text x="574.8" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▃</text>
+<text x="734.4" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▃</text>
+<text x="768.0" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▃</text>
+<text x="810.0" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▃</text>
+<text x="20.4" y="205.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">In flight</text>
+<text x="112.8" y="205.5" textLength="898.8" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▄▆ ▄▄▄▃▃▃▃▂▄▄▄▃▃▄▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂ ▂▂▂▂▃▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂</text>
+<text x="112.8" y="223.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">0</text>
+<text x="961.2" y="223.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1.93 s</text>
+<text x="129.6" y="241.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">onContentLoad 1.48 s</text>
+<text x="339.6" y="241.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">onLoad 1.81 s</text>
+<text x="20.4" y="277.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Slowest requests</text>
+<text x="591.6" y="277.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Decoded size by type</text>
+<text x="20.4" y="313.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#1</text>
+<text x="62.4" y="313.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">HTML</text>
+<text x="154.8" y="313.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">200</text>
+<text x="213.6" y="313.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">706 ms</text>
+<text x="499.2" y="313.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">wait</text>
+<text x="591.6" y="313.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">JavaScript</text>
+<text x="692.4" y="313.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">910.00 KiB</text>
+<text x="20.4" y="331.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#14</text>
+<text x="62.4" y="331.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">JSON</text>
+<text x="154.8" y="331.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#fb9890">500</text>
+<text x="213.6" y="331.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">424 ms</text>
+<text x="499.2" y="331.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">wait</text>
+<text x="591.6" y="331.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Images</text>
+<text x="692.4" y="331.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">480.00 KiB</text>
+<text x="902.4" y="331.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▎</text>
+<text x="20.4" y="349.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#5</text>
+<text x="62.4" y="349.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">JSON</text>
+<text x="154.8" y="349.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">200</text>
+<text x="213.6" y="349.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">324 ms</text>
+<text x="499.2" y="349.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">wait</text>
+<text x="591.6" y="349.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">CSS</text>
+<text x="692.4" y="349.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">150.00 KiB</text>
+<text x="818.4" y="349.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▌</text>
+<text x="20.4" y="367.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#9</text>
+<text x="62.4" y="367.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Images</text>
+<text x="154.8" y="367.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">200</text>
+<text x="213.6" y="367.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">232 ms</text>
+<text x="499.2" y="367.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">receive</text>
+<text x="591.6" y="367.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Fonts</text>
+<text x="700.8" y="367.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">96.00 KiB</text>
+<text x="801.6" y="367.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▉</text>
+<text x="20.4" y="385.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#2</text>
+<text x="62.4" y="385.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">JavaScript</text>
+<text x="154.8" y="385.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">200</text>
+<text x="213.6" y="385.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">182 ms</text>
+<text x="499.2" y="385.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">receive</text>
+<text x="591.6" y="385.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">HTML</text>
+<text x="700.8" y="385.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">48.00 KiB</text>
+<text x="793.2" y="385.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf">▍</text>
+<text x="591.6" y="403.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">JSON</text>
+<text x="700.8" y="403.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">32.12 KiB</text>
+<text x="20.4" y="439.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Requests</text>
+<text x="272.4" y="439.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Latency</text>
+<text x="524.4" y="439.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Transfer</text>
+<text x="776.4" y="439.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Cache origin</text>
+<text x="20.4" y="475.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Total</text>
+<text x="230.4" y="475.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">15</text>
+<text x="272.4" y="475.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Mean</text>
+<text x="423.6" y="475.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">157.72 ms</text>
+<text x="524.4" y="475.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Transferred</text>
+<text x="667.2" y="475.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">829.67 KiB</text>
+<text x="20.4" y="493.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Failed</text>
+<text x="238.8" y="493.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="272.4" y="493.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Median</text>
+<text x="423.6" y="493.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">103.20 ms</text>
+<text x="524.4" y="493.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Decoded</text>
+<text x="684.0" y="493.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1.68 MiB</text>
+<text x="793.2" y="493.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Memory cache</text>
+<text x="919.2" y="493.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">2 (13.33%)</text>
+<text x="20.4" y="511.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">HTTP 5xx</text>
+<text x="238.8" y="511.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="272.4" y="511.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">P95</text>
+<text x="423.6" y="511.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">706.20 ms</text>
+<text x="524.4" y="511.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Oversized</text>
+<text x="742.8" y="511.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="793.2" y="511.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Disk cache</text>
+<text x="919.2" y="511.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">4 (26.67%)</text>
+<text x="20.4" y="529.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Slow</text>
+<text x="238.8" y="529.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="272.4" y="529.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Network median</text>
+<text x="423.6" y="529.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">182.20 ms</text>
+<text x="793.2" y="529.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Network</text>
+<text x="919.2" y="529.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">9 (60.00%)</text>
+<text x="20.4" y="547.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Repeated GETs</text>
+<text x="238.8" y="547.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="272.4" y="547.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Network P95</text>
+<text x="423.6" y="547.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">706.20 ms</text>
+<text x="20.4" y="619.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">Tab/Shift+Tab</text>
+<text x="138.0" y="619.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">views</text>
+<text x="196.8" y="619.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">1-5</text>
+<text x="230.4" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">jump</text>
+<text x="280.8" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">H</text>
+<text x="297.6" y="619.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">show hosts</text>
+<text x="398.4" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">?</text>
+<text x="415.2" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">help</text>
+<text x="465.6" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">q</text>
+<text x="482.4" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">quit</text>
+</g>
+</g>
+<g class="f f4">
+<rect x="12.0" y="12" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="255.6" y="30" width="67.2" height="18" fill="#232930"/>
+<rect x="12.0" y="48" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="66" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="84" width="8.4" height="18" fill="#0f1216"/>
+<rect x="20.4" y="84" width="991.2" height="18" fill="#232930"/>
+<rect x="1011.6" y="84" width="8.4" height="18" fill="#0f1216"/>
+<rect x="12.0" y="102" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="120" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="138" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="156" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="174" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="192" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="210" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="228" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="246" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="264" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="282" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="300" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="318" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="336" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="354" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="372" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="390" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="408" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="426" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="444" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="462" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="480" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="498" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="516" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="534" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="552" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="570" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="588" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="606" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="28.8" y="416.5" width="974.4" height="1" fill="#73787f"/>
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="20.4" y="25.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf" font-weight="bold">⠻⠟⠯⠓⠉</text>
+<text x="70.8" y="25.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">harpeek</text>
+<text x="927.6" y="25.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">before.har</text>
+<text x="20.4" y="43.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Overview Requests Waterfall</text>
+<text x="264.0" y="43.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold" text-decoration="underline">Issues</text>
+<text x="331.2" y="43.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Exposure</text>
+<text x="20.4" y="79.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Impact</text>
+<text x="87.6" y="79.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Finding</text>
+<text x="852.0" y="79.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Requests</text>
+<text x="944.4" y="79.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">At stake</text>
+<text x="20.4" y="97.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#fb9890">High</text>
+<text x="87.6" y="97.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential API waterfall</text>
+<text x="835.2" y="97.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">3 requests</text>
+<text x="961.2" y="97.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">929 ms</text>
+<text x="20.4" y="115.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#fb9890">High</text>
+<text x="87.6" y="115.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Failed requests</text>
+<text x="843.6" y="115.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="20.4" y="133.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="133.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Slow server response</text>
+<text x="843.6" y="133.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="961.2" y="133.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">640 ms</text>
+<text x="20.4" y="151.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="151.5" textLength="218.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Redundant network activity</text>
+<text x="835.2" y="151.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">2 requests</text>
+<text x="961.2" y="151.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">103 ms</text>
+<text x="20.4" y="169.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="169.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Large JavaScript bundle</text>
+<text x="843.6" y="169.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="952.8" y="169.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">910 KiB</text>
+<text x="20.4" y="187.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="187.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Large uncompressed resource</text>
+<text x="843.6" y="187.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="952.8" y="187.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">150 KiB</text>
+<text x="28.8" y="403.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">High impact · Medium confidence · Potential API waterfall · request 1 of 3</text>
+<text x="28.8" y="439.5" textLength="680.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Three API requests appear to execute sequentially, consuming 929 ms collectively.</text>
+<text x="28.8" y="457.5" textLength="957.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Why: Each request started within 6 ms of the previous one finishing, which suggests it waited for that result. The</text>
+<text x="28.8" y="475.5" textLength="630.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">capture does not record the dependency, so the timing may be a coincidence.</text>
+<text x="28.8" y="493.5" textLength="974.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential impact: Running them concurrently could save up to 505 ms (estimate: the chain minus its longest request).</text>
+<text x="28.8" y="511.5" textLength="638.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Recommendation: Investigate whether these requests can execute concurrently.</text>
+<text x="28.8" y="529.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">› #5</text>
+<text x="96.0" y="529.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="163.2" y="529.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/products</text>
+<text x="927.6" y="529.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">324.20 ms</text>
+<text x="45.6" y="547.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#6</text>
+<text x="96.0" y="547.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="163.2" y="547.5" textLength="210.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/products/:id/reviews</text>
+<text x="927.6" y="547.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">170.20 ms</text>
+<text x="45.6" y="565.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#14</text>
+<text x="96.0" y="565.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">POST</text>
+<text x="163.2" y="565.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/recommendations</text>
+<text x="927.6" y="565.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">424.20 ms</text>
+<text x="20.4" y="619.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">Tab/Shift+Tab</text>
+<text x="138.0" y="619.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">views</text>
+<text x="196.8" y="619.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">1-5</text>
+<text x="230.4" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">jump</text>
+<text x="280.8" y="619.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">↑↓</text>
+<text x="306.0" y="619.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">finding</text>
+<text x="381.6" y="619.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">←→</text>
+<text x="406.8" y="619.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">request</text>
+<text x="482.4" y="619.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">Enter</text>
+<text x="532.8" y="619.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">details</text>
+<text x="608.4" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">H</text>
+<text x="625.2" y="619.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">show hosts</text>
+<text x="726.0" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">?</text>
+<text x="742.8" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">help</text>
+<text x="793.2" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">q</text>
+<text x="810.0" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">quit</text>
+</g>
+</g>
+<g class="f f5">
+<rect x="12.0" y="12" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="255.6" y="30" width="67.2" height="18" fill="#232930"/>
+<rect x="12.0" y="48" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="66" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="84" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="102" width="8.4" height="18" fill="#0f1216"/>
+<rect x="20.4" y="102" width="991.2" height="18" fill="#232930"/>
+<rect x="1011.6" y="102" width="8.4" height="18" fill="#0f1216"/>
+<rect x="12.0" y="120" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="138" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="156" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="174" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="192" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="210" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="228" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="246" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="264" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="282" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="300" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="318" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="336" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="354" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="372" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="390" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="408" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="426" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="444" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="462" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="480" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="498" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="516" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="534" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="552" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="570" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="588" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="606" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="28.8" y="416.5" width="974.4" height="1" fill="#73787f"/>
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="20.4" y="25.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf" font-weight="bold">⠻⠟⠯⠓⠉</text>
+<text x="70.8" y="25.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">harpeek</text>
+<text x="927.6" y="25.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">before.har</text>
+<text x="20.4" y="43.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Overview Requests Waterfall</text>
+<text x="264.0" y="43.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold" text-decoration="underline">Issues</text>
+<text x="331.2" y="43.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Exposure</text>
+<text x="20.4" y="79.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Impact</text>
+<text x="87.6" y="79.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Finding</text>
+<text x="852.0" y="79.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Requests</text>
+<text x="944.4" y="79.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">At stake</text>
+<text x="20.4" y="97.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#fb9890">High</text>
+<text x="87.6" y="97.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential API waterfall</text>
+<text x="835.2" y="97.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">3 requests</text>
+<text x="961.2" y="97.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">929 ms</text>
+<text x="20.4" y="115.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#fb9890">High</text>
+<text x="87.6" y="115.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Failed requests</text>
+<text x="843.6" y="115.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="20.4" y="133.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="133.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Slow server response</text>
+<text x="843.6" y="133.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="961.2" y="133.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">640 ms</text>
+<text x="20.4" y="151.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="151.5" textLength="218.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Redundant network activity</text>
+<text x="835.2" y="151.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">2 requests</text>
+<text x="961.2" y="151.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">103 ms</text>
+<text x="20.4" y="169.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="169.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Large JavaScript bundle</text>
+<text x="843.6" y="169.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="952.8" y="169.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">910 KiB</text>
+<text x="20.4" y="187.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">Medium</text>
+<text x="87.6" y="187.5" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Large uncompressed resource</text>
+<text x="843.6" y="187.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
+<text x="952.8" y="187.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">150 KiB</text>
+<text x="28.8" y="403.5" textLength="394.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">High impact · High confidence · Failed requests</text>
+<text x="28.8" y="439.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">One request failed with HTTP 500.</text>
+<text x="28.8" y="457.5" textLength="924.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Why: The capture records each failure directly: no response, a browser network error, or an HTTP error status.</text>
+<text x="28.8" y="475.5" textLength="714.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Potential impact: Not estimated, since the cost depends on what each request was for.</text>
+<text x="28.8" y="493.5" textLength="798.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Recommendation: Check the failing endpoints; failed requests waste time and can break features.</text>
+<text x="28.8" y="511.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">› #14</text>
+<text x="96.0" y="511.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">POST</text>
+<text x="163.2" y="511.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/recommendations</text>
+<text x="927.6" y="511.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">424.20 ms</text>
+<text x="20.4" y="619.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">Tab/Shift+Tab</text>
+<text x="138.0" y="619.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">views</text>
+<text x="196.8" y="619.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">1-5</text>
+<text x="230.4" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">jump</text>
+<text x="280.8" y="619.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">↑↓</text>
+<text x="306.0" y="619.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">finding</text>
+<text x="381.6" y="619.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">←→</text>
+<text x="406.8" y="619.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">request</text>
+<text x="482.4" y="619.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">Enter</text>
+<text x="532.8" y="619.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">details</text>
+<text x="608.4" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">H</text>
+<text x="625.2" y="619.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">show hosts</text>
+<text x="726.0" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">?</text>
+<text x="742.8" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">help</text>
+<text x="793.2" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">q</text>
+<text x="810.0" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">quit</text>
+</g>
+</g>
+<g class="f f6">
+<rect x="12.0" y="12" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="96.0" y="30" width="84.0" height="18" fill="#232930"/>
+<rect x="12.0" y="48" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="66" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="84" width="8.4" height="18" fill="#0f1216"/>
+<rect x="20.4" y="84" width="504.0" height="18" fill="#232930"/>
+<rect x="524.4" y="84" width="495.6" height="18" fill="#0f1216"/>
+<rect x="12.0" y="102" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="120" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="138" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="156" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="174" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="192" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="210" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="228" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="246" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="264" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="282" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="300" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="318" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="336" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="354" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="372" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="390" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="408" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="426" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="444" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="462" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="480" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="498" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="516" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="534" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="552" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="570" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="588" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="12.0" y="606" width="1008.0" height="18" fill="#0f1216"/>
+<rect x="544.9" y="66" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="84" width="1" height="18" fill="#73787f"/>
+<rect x="574.8" y="92.5" width="428.4" height="1" fill="#73787f"/>
+<rect x="544.9" y="102" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="120" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="138" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="156" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="174" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="192" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="210" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="228" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="246" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="264" width="1" height="18" fill="#73787f"/>
+<rect x="574.8" y="264" width="8.4" height="18" fill="#93baed"/>
+<rect x="583.2" y="264" width="16.8" height="18" fill="#e0ae57"/>
+<rect x="600.0" y="264" width="369.6" height="18" fill="#e8605b"/>
+<rect x="969.6" y="264" width="8.4" height="18" fill="#7ccd8e"/>
+<rect x="544.9" y="282" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="300" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="318" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="336" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="354" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="372" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="390" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="408" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="426" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="444" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="462" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="480" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="498" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="516" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="534" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="552" width="1" height="18" fill="#73787f"/>
+<rect x="544.9" y="570" width="1" height="18" fill="#73787f"/>
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="20.4" y="25.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#2dd4bf" font-weight="bold">⠻⠟⠯⠓⠉</text>
+<text x="70.8" y="25.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">harpeek</text>
+<text x="927.6" y="25.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">before.har</text>
+<text x="20.4" y="43.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Overview</text>
+<text x="104.4" y="43.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold" text-decoration="underline">Requests</text>
+<text x="188.4" y="43.5" textLength="210.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Waterfall Issues Exposure</text>
+<text x="20.4" y="79.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6" font-weight="bold">#</text>
+<text x="70.8" y="79.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6" font-weight="bold">Method</text>
+<text x="138.0" y="79.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6" font-weight="bold">Path</text>
+<text x="280.8" y="79.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6" font-weight="bold">Status Transferred</text>
+<text x="457.2" y="79.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6" font-weight="bold">Duration</text>
+<text x="574.8" y="79.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Request #1</text>
+<text x="675.6" y="79.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">lines 1-27 of 38</text>
+<text x="20.4" y="97.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">#1</text>
+<text x="70.8" y="97.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="97.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/</text>
+<text x="280.8" y="97.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="356.4" y="97.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">14.69 KiB</text>
+<text x="448.8" y="97.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">706.20 ms</text>
+<text x="20.4" y="115.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#2</text>
+<text x="70.8" y="115.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="115.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/assets/app.js</text>
+<text x="280.8" y="115.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="348.0" y="115.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">273.29 KiB</text>
+<text x="448.8" y="115.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">182.20 ms</text>
+<text x="574.8" y="115.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">GET</text>
+<text x="616.8" y="115.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">200</text>
+<text x="658.8" y="115.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">h2</text>
+<text x="20.4" y="133.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#3</text>
+<text x="70.8" y="133.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="133.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/assets/app.css</text>
+<text x="280.8" y="133.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="348.0" y="133.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">150.29 KiB</text>
+<text x="448.8" y="133.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">117.20 ms</text>
+<text x="574.8" y="133.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/</text>
+<text x="20.4" y="151.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#4</text>
+<text x="70.8" y="151.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="151.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/fonts/inter.wo… 200</text>
+<text x="406.8" y="151.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 B</text>
+<text x="465.6" y="151.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1.00 ms</text>
+<text x="20.4" y="169.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#5</text>
+<text x="70.8" y="169.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="169.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/products</text>
+<text x="280.8" y="169.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="364.8" y="169.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">6.89 KiB</text>
+<text x="448.8" y="169.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">324.20 ms</text>
+<text x="574.8" y="169.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Type</text>
+<text x="692.4" y="169.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">HTML, text/html</text>
+<text x="20.4" y="187.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#6</text>
+<text x="70.8" y="187.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="187.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/products/:… 200</text>
+<text x="364.8" y="187.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">2.69 KiB</text>
+<text x="448.8" y="187.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">170.20 ms</text>
+<text x="574.8" y="187.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Chrome type</text>
+<text x="692.4" y="187.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">document</text>
+<text x="20.4" y="205.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#7</text>
+<text x="70.8" y="205.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="205.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/cart</text>
+<text x="280.8" y="205.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="390.0" y="205.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">607 B</text>
+<text x="448.8" y="205.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">100.20 ms</text>
+<text x="574.8" y="205.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Priority</text>
+<text x="692.4" y="205.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">High</text>
+<text x="20.4" y="223.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#8</text>
+<text x="70.8" y="223.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="223.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/cart</text>
+<text x="280.8" y="223.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="390.0" y="223.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">607 B</text>
+<text x="448.8" y="223.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">103.20 ms</text>
+<text x="574.8" y="223.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Page</text>
+<text x="692.4" y="223.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#1</text>
+<text x="20.4" y="241.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#9</text>
+<text x="70.8" y="241.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="241.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/img/hero.avif</text>
+<text x="280.8" y="241.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="348.0" y="241.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">380.29 KiB</text>
+<text x="448.8" y="241.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">232.20 ms</text>
+<text x="20.4" y="259.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#10</text>
+<text x="70.8" y="259.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="259.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/img/thumb-1.we… 200</text>
+<text x="406.8" y="259.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 B</text>
+<text x="465.6" y="259.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1.00 ms</text>
+<text x="574.8" y="259.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Timing</text>
+<text x="642.0" y="259.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">706.20 ms</text>
+<text x="20.4" y="277.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#11</text>
+<text x="70.8" y="277.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="277.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/img/thumb-2.we… 200</text>
+<text x="406.8" y="277.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 B</text>
+<text x="465.6" y="277.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1.00 ms</text>
+<text x="20.4" y="295.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#12</text>
+<text x="70.8" y="295.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="295.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/img/thumb-3.we… 200</text>
+<text x="406.8" y="295.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 B</text>
+<text x="465.6" y="295.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1.00 ms</text>
+<text x="574.8" y="295.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#73787f">■</text>
+<text x="591.6" y="295.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Blocked</text>
+<text x="717.6" y="295.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">2.00 ms</text>
+<text x="810.0" y="295.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">0%</text>
+<text x="20.4" y="313.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#13</text>
+<text x="70.8" y="313.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="313.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/img/thumb-4.we… 200</text>
+<text x="406.8" y="313.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 B</text>
+<text x="465.6" y="313.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1.00 ms</text>
+<text x="574.8" y="313.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#93baed">■</text>
+<text x="591.6" y="313.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">DNS</text>
+<text x="709.2" y="313.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">12.00 ms</text>
+<text x="810.0" y="313.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">2%</text>
+<text x="20.4" y="331.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#14</text>
+<text x="70.8" y="331.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">POST</text>
+<text x="138.0" y="331.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/api/recommenda… 500</text>
+<text x="390.0" y="331.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">336 B</text>
+<text x="448.8" y="331.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">424.20 ms</text>
+<text x="574.8" y="331.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e0ae57">■</text>
+<text x="591.6" y="331.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Connect</text>
+<text x="709.2" y="331.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">34.00 ms</text>
+<text x="810.0" y="331.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">5%</text>
+<text x="20.4" y="349.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#15</text>
+<text x="70.8" y="349.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">GET</text>
+<text x="138.0" y="349.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">/favicon.ico</text>
+<text x="280.8" y="349.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">200</text>
+<text x="406.8" y="349.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 B</text>
+<text x="465.6" y="349.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1.00 ms</text>
+<text x="574.8" y="349.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">■</text>
+<text x="591.6" y="349.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Send</text>
+<text x="717.6" y="349.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0.20 ms</text>
+<text x="810.0" y="349.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">0%</text>
+<text x="574.8" y="367.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b">■</text>
+<text x="591.6" y="367.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Wait (TTFB)</text>
+<text x="700.8" y="367.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">640.00 ms</text>
+<text x="801.6" y="367.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">91%</text>
+<text x="574.8" y="385.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7ccd8e">■</text>
+<text x="591.6" y="385.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Receive</text>
+<text x="709.2" y="385.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">18.00 ms</text>
+<text x="810.0" y="385.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">3%</text>
+<text x="574.8" y="403.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Start</text>
+<text x="692.4" y="403.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">+0.00 ms after the first request</text>
+<text x="574.8" y="421.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Page start</text>
+<text x="692.4" y="421.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">+0.00 ms after the page began</text>
+<text x="574.8" y="439.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">onLoad</text>
+<text x="692.4" y="439.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">finished 1103.80 ms before it</text>
+<text x="574.8" y="475.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Size</text>
+<text x="574.8" y="493.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Transferred</text>
+<text x="692.4" y="493.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">14.69 KiB</text>
+<text x="574.8" y="511.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Response</text>
+<text x="692.4" y="511.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">body 14.40 KiB</text>
+<text x="574.8" y="529.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Decoded</text>
+<text x="692.4" y="529.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">48.00 KiB</text>
+<text x="574.8" y="547.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Compression</text>
+<text x="692.4" y="547.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">br, 3.3x smaller</text>
+<text x="574.8" y="565.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">Request</text>
+<text x="692.4" y="565.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">body 0 B</text>
+<text x="20.4" y="619.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">↑↓</text>
+<text x="45.6" y="619.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">select</text>
+<text x="112.8" y="619.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">PgUp/Dn</text>
+<text x="180.0" y="619.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">scroll details</text>
+<text x="314.4" y="619.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">Enter</text>
+<text x="364.8" y="619.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">hide details</text>
+<text x="482.4" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">s</text>
+<text x="499.2" y="619.5" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">sort: file order</text>
+<text x="650.4" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">/</text>
+<text x="667.2" y="619.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">filter</text>
+<text x="734.4" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">?</text>
+<text x="751.2" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">help</text>
+<text x="801.6" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e8605b" font-weight="bold">q</text>
+<text x="818.4" y="619.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">quit</text>
+</g>
+</g>
+<g class="f f7">
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="12.0" y="25.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$ harpeek compare before.har after.har</text>
+</g>
+<g class="t t7">
+<rect x="28.8" y="12" width="8.4" height="18" fill="#2dd4bf" opacity="0.85"/>
+<rect x="37.2" y="12" width="310.8" height="18" fill="#080b0f"/>
+</g>
+</g>
+<g class="f f8">
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="12.0" y="25.5" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Harpeek — Performance comparison</text>
+<text x="12.0" y="61.5" textLength="1008.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Verdict: Faster. Page onLoad -38.12%, request window -27.38%, network median latency -6.59%; one capture each, so repeat</text>
+<text x="20.4" y="79.5" textLength="588.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">to confirm. Failed requests 1 → 0. Findings: 5 resolved, 1 persisting.</text>
+<text x="12.0" y="97.5" textLength="999.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">What moved: HTML #1: 706 ms → 246 ms, mostly wait (TTFB); Gone: JSON #14, 424 ms; JSON #5: 324 ms → 134 ms, mostly wait</text>
+<text x="12.0" y="115.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">(TTFB).</text>
+<text x="12.0" y="151.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Metric</text>
+<text x="247.2" y="151.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Before</text>
+<text x="356.4" y="151.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">After</text>
+<text x="432.0" y="151.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Change</text>
+<text x="12.0" y="169.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">----------------------</text>
+<text x="213.6" y="169.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">----------</text>
+<text x="314.4" y="169.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">----------</text>
+<text x="415.2" y="169.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">--------</text>
+<text x="12.0" y="187.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Requests</text>
+<text x="280.8" y="187.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">15</text>
+<text x="381.6" y="187.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">13</text>
+<text x="423.6" y="187.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-13.33%</text>
+<text x="12.0" y="205.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Failed requests</text>
+<text x="289.2" y="205.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="390.0" y="205.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0</text>
+<text x="415.2" y="205.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-100.00%</text>
+<text x="12.0" y="223.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Transferred</text>
+<text x="213.6" y="223.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">829.67 KiB</text>
+<text x="314.4" y="223.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">723.75 KiB</text>
+<text x="423.6" y="223.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-12.77%</text>
+<text x="12.0" y="241.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Mean latency</text>
+<text x="222.0" y="241.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">157.72 ms</text>
+<text x="331.2" y="241.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">87.57 ms</text>
+<text x="423.6" y="241.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-44.48%</text>
+<text x="12.0" y="259.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Median latency</text>
+<text x="222.0" y="259.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">103.20 ms</text>
+<text x="331.2" y="259.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">67.20 ms</text>
+<text x="423.6" y="259.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-34.88%</text>
+<text x="12.0" y="277.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">P95 latency</text>
+<text x="222.0" y="277.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">706.20 ms</text>
+<text x="322.8" y="277.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">246.20 ms</text>
+<text x="423.6" y="277.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-65.14%</text>
+<text x="12.0" y="295.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Network mean latency</text>
+<text x="222.0" y="295.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">262.20 ms</text>
+<text x="322.8" y="295.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">161.77 ms</text>
+<text x="423.6" y="295.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-38.30%</text>
+<text x="12.0" y="313.5" textLength="184.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Network median latency</text>
+<text x="222.0" y="313.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">182.20 ms</text>
+<text x="322.8" y="313.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">170.20 ms</text>
+<text x="432.0" y="313.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-6.59%</text>
+<text x="12.0" y="331.5" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Network P95 latency</text>
+<text x="222.0" y="331.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">706.20 ms</text>
+<text x="322.8" y="331.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">246.20 ms</text>
+<text x="423.6" y="331.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-65.14%</text>
+<text x="12.0" y="349.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Page onContentLoad</text>
+<text x="213.6" y="349.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1480.00 ms</text>
+<text x="322.8" y="349.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">760.00 ms</text>
+<text x="423.6" y="349.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-48.65%</text>
+<text x="12.0" y="367.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Page onLoad</text>
+<text x="213.6" y="367.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1810.00 ms</text>
+<text x="314.4" y="367.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1120.00 ms</text>
+<text x="423.6" y="367.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-38.12%</text>
+<text x="12.0" y="385.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Request window</text>
+<text x="213.6" y="385.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1929.20 ms</text>
+<text x="314.4" y="385.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1401.00 ms</text>
+<text x="423.6" y="385.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-27.38%</text>
+<text x="12.0" y="421.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Cache origin</text>
+<text x="12.0" y="439.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Origin</text>
+<text x="205.2" y="439.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Before</text>
+<text x="314.4" y="439.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">After</text>
+<text x="12.0" y="457.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-----------------</text>
+<text x="171.6" y="457.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">----------</text>
+<text x="272.4" y="457.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">----------</text>
+<text x="12.0" y="475.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Memory cache</text>
+<text x="171.6" y="475.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">2 (13.33%)</text>
+<text x="272.4" y="475.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">2 (15.38%)</text>
+<text x="12.0" y="493.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Disk cache</text>
+<text x="171.6" y="493.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">4 (26.67%)</text>
+<text x="272.4" y="493.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">4 (30.77%)</text>
+<text x="12.0" y="511.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Service worker</text>
+<text x="180.0" y="511.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 (0.00%)</text>
+<text x="280.8" y="511.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 (0.00%)</text>
+<text x="12.0" y="529.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Revalidated (304)</text>
+<text x="180.0" y="529.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 (0.00%)</text>
+<text x="280.8" y="529.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 (0.00%)</text>
+<text x="12.0" y="547.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Network</text>
+<text x="171.6" y="547.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">9 (60.00%)</text>
+<text x="272.4" y="547.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">7 (53.85%)</text>
+<text x="12.0" y="565.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Unknown</text>
+<text x="180.0" y="565.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 (0.00%)</text>
+<text x="280.8" y="565.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">0 (0.00%)</text>
+<text x="12.0" y="601.5" textLength="537.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Cache mix differs by 6.10% (below the 10.00% warning threshold).</text>
+<text x="12.0" y="619.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$</text>
+</g>
+</g>
+<g class="f f9">
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="12.0" y="25.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$ harpeek scan leaky.har</text>
+</g>
+<g class="t t9">
+<rect x="28.8" y="12" width="8.4" height="18" fill="#2dd4bf" opacity="0.85"/>
+<rect x="37.2" y="12" width="193.2" height="18" fill="#080b0f"/>
+</g>
+</g>
+<g class="f f10">
+<g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space: pre">
+<text x="12.0" y="25.5" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$ harpeek scan leaky.har</text>
+<text x="12.0" y="43.5" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Harpeek — Exposure scan</text>
+<text x="12.0" y="79.5" textLength="722.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Not safe to share as it is: 3 credentials, 2 session values and 2 personal data items.</text>
+<text x="12.0" y="115.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Severity</text>
+<text x="112.8" y="115.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Found</text>
+<text x="297.6" y="115.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Where</text>
+<text x="440.4" y="115.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Name</text>
+<text x="566.4" y="115.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Values</text>
+<text x="633.6" y="115.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Requests</text>
+<text x="717.6" y="115.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Example</text>
+<text x="12.0" y="133.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">----------</text>
+<text x="112.8" y="133.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">--------------------</text>
+<text x="297.6" y="133.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">---------------</text>
+<text x="440.4" y="133.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">-------------</text>
+<text x="566.4" y="133.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">------</text>
+<text x="633.6" y="133.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">--------</text>
+<text x="717.6" y="133.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">------------------</text>
+<text x="12.0" y="151.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Credential</text>
+<text x="112.8" y="151.5" textLength="168.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Authorization header</text>
+<text x="297.6" y="151.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">request header</text>
+<text x="440.4" y="151.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">authorization</text>
+<text x="608.4" y="151.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="633.6" y="151.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#3</text>
+<text x="717.6" y="151.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">(90 chars)</text>
+<text x="12.0" y="169.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Credential</text>
+<text x="112.8" y="169.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Secret field</text>
+<text x="297.6" y="169.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">request body</text>
+<text x="440.4" y="169.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">password</text>
+<text x="608.4" y="169.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="633.6" y="169.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#2</text>
+<text x="717.6" y="169.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">(21 chars)</text>
+<text x="12.0" y="187.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Credential</text>
+<text x="112.8" y="187.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Secret field</text>
+<text x="297.6" y="187.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">response body</text>
+<text x="440.4" y="187.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">token</text>
+<text x="608.4" y="187.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="633.6" y="187.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#2</text>
+<text x="717.6" y="187.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">eyJh…3M (83 chars)</text>
+<text x="12.0" y="205.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Session</text>
+<text x="112.8" y="205.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Cookie</text>
+<text x="297.6" y="205.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">request header</text>
+<text x="440.4" y="205.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">sid</text>
+<text x="608.4" y="205.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="633.6" y="205.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#1</text>
+<text x="717.6" y="205.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">7f3c…e6 (32 chars)</text>
+<text x="12.0" y="223.5" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Session</text>
+<text x="112.8" y="223.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Set-Cookie</text>
+<text x="297.6" y="223.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">response header</text>
+<text x="440.4" y="223.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">sid</text>
+<text x="608.4" y="223.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="633.6" y="223.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#2</text>
+<text x="717.6" y="223.5" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">7f3c…e6 (32 chars)</text>
+<text x="12.0" y="241.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Personal</text>
+<text x="112.8" y="241.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Email address</text>
+<text x="297.6" y="241.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">request body</text>
+<text x="440.4" y="241.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">email</text>
+<text x="608.4" y="241.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="633.6" y="241.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#2</text>
+<text x="717.6" y="241.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">(16 chars)</text>
+<text x="12.0" y="259.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Personal</text>
+<text x="112.8" y="259.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Email address</text>
+<text x="297.6" y="259.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">response body</text>
+<text x="440.4" y="259.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">email</text>
+<text x="608.4" y="259.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
+<text x="633.6" y="259.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">#3</text>
+<text x="717.6" y="259.5" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">(16 chars)</text>
+<text x="12.0" y="295.5" textLength="621.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Checked 4 requests: URLs, headers, cookies and 3 text bodies and messages.</text>
+<text x="12.0" y="313.5" textLength="999.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Values are masked: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords</text>
+<text x="12.0" y="331.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">and addresses.</text>
+<text x="12.0" y="349.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">$</text>
+</g>
+</g>
+</svg>

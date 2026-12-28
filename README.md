@@ -50,7 +50,7 @@ full of secrets: the [Harpeek skill](skills/harpeek/SKILL.md) tells them
 how ([setup](https://harpeek.dev/guides/agents/)).
 
 <p align="center">
-  <img src="docs/src/assets/screens/inspect-requests.svg" alt="harpeek inspect: the request list beside one request's details, timing phases and sizes">
+  <img src="docs/public/demo.svg" alt="Demo: harpeek analyze, inspect, compare and scan on the example captures">
 </p>
 
 It is written in [Blood](https://github.com/anomalyco/blood) and is young:
