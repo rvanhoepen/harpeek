@@ -1236,7 +1236,15 @@ Rules:
     both full-screen views drawing and quitting in tmux.
   - Not yet: Intel Macs, Windows and Linux on ARM. Blood has no compiler
     for Intel Macs; setup-blood supports only Linux x86-64 and macOS
-    arm64. Next: install through mise's GitHub backend and a Homebrew tap.
+    arm64. Next: install through mise's GitHub backend.
+  - Homebrew *(done)*: `brew install rvanhoepen/tap/harpeek` from
+    `rvanhoepen/homebrew-tap`. `.github/scripts/homebrew-formula.sh`
+    writes `Formula/harpeek.rb` from a release's `SHA256SUMS` (macOS arm64
+    14.4+ and Linux x86-64 only, a `--version` and `analyze` test; passes
+    `brew audit --strict --online`), and the release workflow's
+    `homebrew` job commits it to the tap after publish, with the
+    `HOMEBREW_TAP_TOKEN` secret (contents write on the tap only). The
+    provenance attestation covers `SHA256SUMS` as well as the tarballs.
 - License *(done: MIT)*.
 
 ### 6. Demo

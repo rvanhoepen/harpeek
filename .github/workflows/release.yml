@@ -4,8 +4,9 @@ name: Release
 # version and its changelog worked out from the Conventional Commit titles
 # (release-please-config.json). Merging it tags the version and creates the
 # GitHub release; the binaries jobs then build harpeek for Linux on x86-64
-# and macOS on Apple silicon, and publish attaches both with SHA256SUMS and
-# a build provenance attestation.
+# and macOS on Apple silicon, publish attaches both with SHA256SUMS and a
+# build provenance attestation for all three, and homebrew points the
+# formula in rvanhoepen/homebrew-tap at the new release.
 #
 # Resources created with GITHUB_TOKEN don't trigger other workflows, so CI
 # and the PR title check don't run on the release pull request, and the
@@ -134,11 +135,58 @@ jobs:
           sha256sum harpeek-*.tar.gz > SHA256SUMS
           cat SHA256SUMS
 
+      # SHA256SUMS too, so one verified file vouches for every tarball.
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: dist/harpeek-*.tar.gz
+          subject-path: |
+            dist/harpeek-*.tar.gz
+            dist/SHA256SUMS
 
       - name: Attach
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/harpeek-*.tar.gz dist/SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+
+  homebrew:
+    name: update the Homebrew tap
+    needs: [release-please, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          path: harpeek
+
+      # The checksums as published, so the formula matches what users get.
+      - name: Download SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --pattern SHA256SUMS --dir dist --repo "$GITHUB_REPOSITORY"
+
+      # HOMEBREW_TAP_TOKEN: a fine-grained token with contents write access
+      # to rvanhoepen/homebrew-tap only.
+      - uses: actions/checkout@v7
+        with:
+          repository: rvanhoepen/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Commit the formula
+        working-directory: tap
+        run: |
+          ../harpeek/.github/scripts/homebrew-formula.sh "$VERSION" ../dist/SHA256SUMS > Formula/harpeek.rb
+          cat Formula/harpeek.rb
+          if git diff --quiet; then
+            echo "Formula already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "feat: harpeek $VERSION"
+          git push
