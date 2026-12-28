@@ -15,6 +15,29 @@ releases; the [changelog](https://github.com/rvanhoepen/harpeek/blob/main/CHANGE
 lists what changed.
 :::
 
+## Install with the script
+
+On Linux on x86-64 (glibc 2.34 or newer) or a Mac with Apple silicon
+(macOS 14.4 or newer):
+
+```sh
+curl -fsSL https://harpeek.dev/install.sh | sh
+```
+
+The [script](https://github.com/rvanhoepen/harpeek/blob/main/docs/public/install.sh)
+picks the build for your system, downloads it from the latest GitHub
+release with `SHA256SUMS`, checks the checksum, and installs `harpeek` into
+`~/.local/bin`; it never asks for root. With a logged-in GitHub CLI 2.49.0
+or newer it also checks the build provenance attestation (see below). Set
+`HARPEEK_VERSION=X.Y.Z` for another release, or `HARPEEK_INSTALL_DIR` for
+another folder:
+
+```sh
+curl -fsSL https://harpeek.dev/install.sh | HARPEEK_INSTALL_DIR=/usr/local/bin sh
+```
+
+Run it again to update.
+
 ## Install with Homebrew
 
 On a Mac with Apple silicon (macOS 14.4 or newer) or on Linux on x86-64,
@@ -27,6 +50,25 @@ harpeek --version
 
 The formula installs the release binary below, checked against its
 SHA-256, and `brew upgrade` picks up new releases.
+
+## Install with mise
+
+[mise](https://mise.jdx.dev) installs the release for your system straight
+from GitHub, on the same platforms:
+
+```sh
+mise use -g github:rvanhoepen/harpeek
+harpeek --version
+```
+
+Before installing, mise checks the download against the release's
+`SHA256SUMS` and its GitHub build attestation. Drop `-g` to pin Harpeek in
+a project's `mise.toml` instead, for everyone who works on it and for CI.
+
+mise waits until a release is a day old before it installs it (its
+[`minimum_release_age`](https://mise.jdx.dev/configuration/settings.html#minimum_release_age)
+setting). To install one sooner, name its version:
+`mise use -g github:rvanhoepen/harpeek@X.Y.Z`.
 
 ## Download
 

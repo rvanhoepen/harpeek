@@ -64,11 +64,24 @@ ask. The inspector shows redacted paths (`/api/users/:id/orders`), and
 
 ## Install
 
-With [Homebrew](https://brew.sh), on a Mac with Apple silicon or on Linux
-on x86-64:
+On a Mac with Apple silicon or on Linux on x86-64, the
+[install script](docs/public/install.sh) picks your build, checks it and
+puts it in `~/.local/bin`:
+
+```sh
+curl -fsSL https://harpeek.dev/install.sh | sh
+```
+
+With [Homebrew](https://brew.sh):
 
 ```sh
 brew install rvanhoepen/tap/harpeek
+```
+
+or with [mise](https://mise.jdx.dev):
+
+```sh
+mise use -g github:rvanhoepen/harpeek
 ```
 
 Or download it: each [release](https://github.com/rvanhoepen/harpeek/releases) has a

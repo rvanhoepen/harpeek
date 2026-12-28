@@ -68,9 +68,19 @@ jobs:
       - name: astro check
         run: npm run check
 
+      # harpeek.dev/install.sh, run as users do, against the latest release.
+      - name: Install script works
+        run: |
+          shellcheck -s sh public/install.sh
+          HARPEEK_INSTALL_DIR="$RUNNER_TEMP/bin" sh < public/install.sh
+          "$RUNNER_TEMP/bin/harpeek" --version
+
       # Starlight's link validator runs as part of the build.
       - name: astro build
         run: npm run build
+
+      - name: The site serves install.sh
+        run: cmp public/install.sh dist/install.sh
 
       - name: Cloudflare config is valid
         env:

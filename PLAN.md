@@ -1236,7 +1236,26 @@ Rules:
     both full-screen views drawing and quitting in tmux.
   - Not yet: Intel Macs, Windows and Linux on ARM. Blood has no compiler
     for Intel Macs; setup-blood supports only Linux x86-64 and macOS
-    arm64. Next: install through mise's GitHub backend.
+    arm64.
+  - Install script *(done)*: `curl -fsSL https://harpeek.dev/install.sh |
+    sh`, from `docs/public/install.sh` (served as is by the site; the
+    homepage and Getting started show it). POSIX sh, all in one function
+    so a cut-off download runs nothing; picks the asset from `uname`
+    (refuses Intel Macs and other systems with a pointer to building from
+    source), checks glibc 2.34 / macOS 14.4, downloads with curl or wget
+    over HTTPS only, checks `SHA256SUMS`, checks the attestation when a
+    logged-in `gh` 2.49+ is present (refuses on a failed check), installs
+    to `~/.local/bin` (`HARPEEK_INSTALL_DIR`) by atomic rename, never as
+    root; `HARPEEK_VERSION` pins a release. The docs workflow shellchecks
+    it, installs the latest release with it, and checks the built site
+    serves it unchanged.
+  - mise *(done)*: `mise use -g github:rvanhoepen/harpeek` works with no
+    configuration: mise's github backend picks the asset by OS and
+    architecture from the names, checks `SHA256SUMS` and the GitHub
+    attestation (branch-run provenance counts), and by default installs a
+    release only once it is 24 hours old (`minimum_release_age`). Keep
+    asset names as they are, or mise stops finding them. A shorthand in
+    mise's registry (`mise use harpeek`) would need a pull request there.
   - Homebrew *(done)*: `brew install rvanhoepen/tap/harpeek` from
     `rvanhoepen/homebrew-tap`. `.github/scripts/homebrew-formula.sh`
     writes `Formula/harpeek.rb` from a release's `SHA256SUMS` (macOS arm64
