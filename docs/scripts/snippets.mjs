@@ -31,6 +31,16 @@ function section(from, to) {
 	};
 }
 
+/** The first finding of a text report, with the command's Findings heading left out. */
+function firstFinding(text) {
+	const lines = text.split('\n');
+	const heading = lines.findIndex((l) => l === 'Findings');
+	if (heading < 0) throw new Error('no Findings section');
+	const start = heading + 2;
+	const end = lines.findIndex((l, i) => i > start && l.trim() === '');
+	return `${lines.slice(start, end < 0 ? lines.length : end).join('\n').trimEnd()}\n`;
+}
+
 /** The first `n` lines. */
 function head(n) {
 	return (text) => `${text.split('\n').slice(0, n).join('\n').trimEnd()}\n`;
@@ -72,6 +82,7 @@ const snippets = [
 	{ name: 'analyze', args: ['analyze', 'before.har'] },
 	{ name: 'analyze-summary', args: ['analyze', 'before.har'], pick: head(22) },
 	{ name: 'analyze-findings', args: ['analyze', 'before.har'], pick: section('Findings') },
+	{ name: 'analyze-finding', args: ['analyze', 'before.har'], pick: firstFinding },
 	{ name: 'analyze-cache', args: ['analyze', 'before.har'], pick: section('Cache', 'Pages') },
 	{ name: 'compare', args: ['compare', 'before.har', 'after.har'] },
 	{ name: 'compare-verdict', args: ['compare', 'before.har', 'after.har'], pick: head(5) },

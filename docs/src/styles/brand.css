@@ -5,13 +5,44 @@
 	--sl-color-accent-high: #99f6e4;
 }
 
+/* Teal-700 in the light theme: links, the site name and buttons need 4.5:1
+   on white (teal-600 is 3.7:1). */
 :root[data-theme='light'] {
 	--sl-color-accent-low: #ccfbf1;
-	--sl-color-accent: #0d9488;
+	--sl-color-accent: #0f766e;
 	--sl-color-accent-high: #134e4a;
 }
 
-/* Terminal output is wide; let it scroll instead of wrapping. */
-.expressive-code pre {
+/* The landing hero has no image: one left-aligned column, a modest
+   headline and less space around it than Starlight's two-column hero, so
+   the features start higher. */
+.hero:not(:has(> img, > .hero-html)) {
+	grid-template-columns: 100%;
+	padding-block: 2rem 0.25rem;
+}
+.hero:not(:has(> img, > .hero-html)) .stack {
+	gap: 1.5rem;
+	text-align: start;
+}
+.hero:not(:has(> img, > .hero-html)) .copy {
+	align-items: flex-start;
+}
+.hero:not(:has(> img, > .hero-html)) .actions {
+	justify-content: flex-start;
+}
+.hero:not(:has(> img, > .hero-html)) h1 {
+	max-width: 30ch;
+	font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.35rem);
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+.hero:not(:has(> img, > .hero-html)) .tagline {
+	max-width: 62ch;
+	font-size: var(--sl-text-lg);
+}
+
+/* Terminal output is wide; let it scroll instead of wrapping, unless the
+   block asks to wrap (Output's `wrap`, for prose such as findings). */
+.expressive-code pre:not(.wrap) {
 	white-space: pre;
 }

@@ -1,0 +1,222 @@
+---
+// The landing page's workflow: capture, analyze, change, compare, as four
+// connected cards (a row on wide screens, a column on phones). The last
+// step is the one Harpeek is built around, so it carries the accent.
+import { Icon } from '@astrojs/starlight/components';
+
+const steps = [
+	{
+		title: 'Capture',
+		icon: 'download',
+		text: 'Record the page in your browser and save the HAR.',
+		chip: 'DevTools › Network › Export HAR',
+		code: false,
+		link: { href: '/start/capturing/', label: 'Capturing comparable HARs' },
+	},
+	{
+		title: 'Analyze',
+		icon: 'magnifier',
+		text: 'Findings ranked by impact, each with its evidence and an estimated saving.',
+		chip: 'harpeek analyze page.har',
+		code: true,
+		link: { href: '/guides/analyzing/', label: 'Analyzing a capture' },
+	},
+	{
+		title: 'Change',
+		icon: 'pencil',
+		text: 'Fix what the findings point at, in your code or configuration.',
+		chip: 'your code, your server',
+		code: false,
+		link: { href: '/reference/findings/', label: 'What each finding means' },
+	},
+	{
+		title: 'Compare',
+		icon: 'random',
+		text: 'Capture again and get a verdict, or a warning when the two aren’t fair to compare.',
+		chip: 'harpeek compare before.har after.har',
+		code: true,
+		link: { href: '/guides/comparing/', label: 'Comparing captures' },
+	},
+] as const;
+---
+
+<div class="workflow not-content">
+	<ol class="steps">
+		{
+			steps.map((s, i) => (
+				<li class:list={['step', { last: i === steps.length - 1 }]}>
+					<div class="top">
+						<span class="number" aria-hidden="true">{i + 1}</span>
+						<Icon name={s.icon} class="icon" size="1.4rem" />
+					</div>
+					<h3 class="title">{s.title}</h3>
+					<p class="text">{s.text}</p>
+					{s.code ? <code class="chip">{s.chip}</code> : <span class="chip plain">{s.chip}</span>}
+					{'link' in s && s.link && (
+						<a class="more" href={s.link.href}>
+							{s.link.label} <span aria-hidden="true">→</span>
+						</a>
+					)}
+				</li>
+			))
+		}
+	</ol>
+	<p class="repeat">
+		<span class="loop" aria-hidden="true">↻</span>
+		Then repeat: with one capture per side, a change and ordinary noise look alike, and the verdict
+		says so.
+	</p>
+</div>
+
+<style>
+	.workflow {
+		margin-block: 1.5rem 0.5rem;
+	}
+	.steps {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 1.75rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		counter-reset: none;
+	}
+	.step {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+		padding: 1.1rem 1.1rem 1.2rem;
+		background: var(--sl-color-black);
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.75rem;
+		transition: border-color 0.15s, transform 0.15s;
+	}
+	.step:hover {
+		border-color: var(--sl-color-gray-3);
+		transform: translateY(-2px);
+	}
+	/* The connector to the next step. */
+	.step:not(.last)::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: -1.45rem;
+		width: 1.15rem;
+		height: 1.15rem;
+		background: var(--sl-color-accent);
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5l7 7-7 7' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+			center / contain no-repeat;
+		transform: translateY(-50%);
+	}
+	.last {
+		border-color: var(--sl-color-accent);
+		background: linear-gradient(160deg, var(--sl-color-accent-low), var(--sl-color-black) 70%);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--sl-color-accent) 15%, transparent);
+	}
+	.top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.number {
+		display: grid;
+		place-items: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		border-radius: 999px;
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		color: var(--sl-color-black);
+		background: var(--sl-color-accent);
+	}
+	.step :global(.icon) {
+		color: var(--sl-color-accent-high);
+	}
+	.title {
+		margin: 0.2rem 0 0;
+		font-size: var(--sl-text-h4);
+		font-weight: 600;
+		color: var(--sl-color-white);
+	}
+	.text {
+		margin: 0;
+		flex: 1;
+		font-size: var(--sl-text-sm);
+		line-height: 1.5;
+		color: var(--sl-color-gray-2);
+	}
+	.chip {
+		align-self: flex-start;
+		max-width: 100%;
+		padding: 0.25rem 0.5rem;
+		border-radius: 0.35rem;
+		font-family: var(--__sl-font-mono);
+		font-size: 0.75rem;
+		line-height: 1.4;
+		color: var(--sl-color-white);
+		background: var(--sl-color-gray-6);
+		border: 1px solid var(--sl-color-gray-5);
+	}
+	code.chip::before {
+		content: '$ ';
+		color: var(--sl-color-accent-high);
+	}
+	.chip.plain {
+		font-family: inherit;
+		color: var(--sl-color-gray-2);
+		background: transparent;
+		border-style: dashed;
+	}
+	.more {
+		font-size: var(--sl-text-xs);
+		font-weight: 600;
+		color: var(--sl-color-text-accent);
+		text-decoration: none;
+	}
+	.more:hover {
+		text-decoration: underline;
+	}
+	.repeat {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		margin: 1.25rem 0 0;
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-gray-3);
+	}
+	.loop {
+		font-size: 1.3rem;
+		color: var(--sl-color-accent-high);
+	}
+
+	/* Two by two on mid-size screens, then one column, arrows pointing down. */
+	@media (max-width: 62rem) {
+		.steps {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.step:nth-child(2)::after {
+			display: none;
+		}
+	}
+	@media (max-width: 36rem) {
+		.steps {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.step:not(.last)::after {
+			display: block;
+			top: auto;
+			bottom: -1.45rem;
+			right: 50%;
+			transform: translateX(50%) rotate(90deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.step {
+			transition: none;
+		}
+		.step:hover {
+			transform: none;
+		}
+	}
+</style>

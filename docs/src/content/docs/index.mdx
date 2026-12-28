@@ -1,11 +1,13 @@
 ---
 title: Harpeek
-description: A fast, local CLI for HAR files. Analyze one capture, compare two fairly, and scan for what it would leak before you share it.
+description: Harpeek is a fast, local command-line tool for HAR files. Find what slows a page down, compare before and after fairly, and check what a capture would leak before you share it.
 template: splash
+head:
+  - tag: title
+    content: Harpeek — See what your HAR files say, and whether your change helped
 hero:
-  tagline: Uncover bottlenecks, understand regressions, and discover opportunities to make your applications faster. From the HAR files your browser already exports, on your own machine.
-  image:
-    file: ../../assets/harpeek-mark.svg
+  title: See what your HAR files say, and whether your change helped.
+  tagline: Harpeek is a fast, local command-line tool for the HAR files your browser exports. Find what slows a page down, compare before and after fairly, and check what a capture would leak before you share it.
   actions:
     - text: Get started
       link: /start/getting-started/
@@ -17,9 +19,14 @@ hero:
 ---
 
 import FeatureTabs from '../../components/FeatureTabs.astro';
+import Workflow from '../../components/Workflow.astro';
 import Output from '../../components/Output.astro';
 
 <FeatureTabs />
+
+## From capture to verdict
+
+<Workflow />
 
 ## Install
 
@@ -38,6 +45,15 @@ if you like. Or install with
 [download a release](/start/getting-started/#download), or
 [build from source](/start/getting-started/#build-from-source).
 
+## Findings you can act on
+
+Each finding says how much it matters, how sure Harpeek is, what it rests
+on, what fixing it could save, and which requests to look at:
+
+<Output name="analyze-finding" wrap />
+
+[All the findings and how they are rated](/reference/findings/).
+
 ## A verdict you can trust
 
 Two captures of the same page can differ for reasons that have nothing to
@@ -48,6 +64,26 @@ first, and says so when a before/after comparison isn't fair:
 
 It reports what changed, never why, and with one capture per side it
 always says to repeat.
+
+## Made for coding agents, too
+
+A HAR of one page load often runs to several megabytes, because it embeds
+the responses: too much for an agent to read, and full of tokens, cookies
+and personal data you shouldn't paste into an AI chat. Let your agent run
+Harpeek instead. The capture is read on your machine, and only a report of
+a few kilobytes goes to the model:
+
+```sh
+harpeek analyze page.har --format json           # findings, numbers and request numbers
+harpeek compare before.har after.har --format json
+harpeek scan page.har                            # exit code 3 if sharing it would leak
+```
+
+The JSON names requests by number and never includes URLs, headers or
+bodies, so the agent gets findings with their impact, confidence,
+estimated savings and evidence, and none of the secrets.
+[See the JSON reference](/reference/json/). These docs are also available
+as Markdown for agents, starting at [llms.txt](/llms.txt).
 
 ## Private by default
 

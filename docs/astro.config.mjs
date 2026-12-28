@@ -51,6 +51,7 @@ const sidebar = [
 		items: [
 			{ label: 'Privacy', slug: 'privacy' },
 			{ label: 'Limitations and FAQ', slug: 'faq' },
+			{ label: 'Changelog', link: 'https://github.com/rvanhoepen/harpeek/releases', attrs: { rel: 'noopener' } },
 		],
 	},
 ];
@@ -64,8 +65,20 @@ export default defineConfig({
 		starlight({
 			title,
 			description,
-			logo: { src: './src/assets/harpeek-mark.svg', alt: 'Harpeek' },
+			// The site name follows the mark, so the mark itself is decorative.
+			logo: { src: './src/assets/harpeek-mark.svg', alt: '' },
 			favicon: '/favicon.svg',
+			// public/og.png, from `npm run og` (scripts/og-image.mjs).
+			head: [
+				{ tag: 'meta', attrs: { property: 'og:image', content: `${site}/og.png` } },
+				{ tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+				{ tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+				{
+					tag: 'meta',
+					attrs: { property: 'og:image:alt', content: 'Harpeek: see what your HAR files say, and whether your change helped.' },
+				},
+				{ tag: 'meta', attrs: { name: 'twitter:image', content: `${site}/og.png` } },
+			],
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/rvanhoepen/harpeek' }],
 			customCss: ['./src/styles/brand.css'],
 			components: {
@@ -74,7 +87,9 @@ export default defineConfig({
 				SocialIcons: './src/components/SocialIcons.astro',
 			},
 			lastUpdated: false,
-			plugins: [starlightLinksValidator()],
+			// llms.txt and llms-full.txt are written after the build
+			// (integrations/markdown-pages.mjs), so the validator can't see them.
+			plugins: [starlightLinksValidator({ exclude: ['/llms.txt', '/llms-full.txt'] })],
 			sidebar,
 		}),
 		markdownPages({

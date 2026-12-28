@@ -30,7 +30,7 @@ const features = [
 		id: 'scan',
 		title: 'Scan before you share',
 		icon: 'warning',
-		text: 'Find the tokens, session cookies, API keys and personal data a HAR would leak to a vendor, a support desk or an AI chat. Named, never printed.',
+		text: 'Find the tokens, session cookies, API keys and personal data a HAR would leak to a vendor, a support desk or an AI chat. Named, with values masked.',
 		image: scan,
 		alt: 'The Exposure view for leaky.har: credentials, session cookies and email addresses by severity, values masked',
 	},
@@ -69,7 +69,7 @@ const features = [
 	</div>
 	{
 		features.map((f, i) => (
-			<div class="panel" role="tabpanel" id={`feature-panel-${f.id}`} aria-labelledby={`feature-tab-${f.id}`} hidden={i !== 0}>
+			<div class="panel" role="tabpanel" id={`feature-panel-${f.id}`} aria-labelledby={`feature-tab-${f.id}`} tabindex="0" hidden={i !== 0}>
 				<Image src={f.image} alt={f.alt} loading={i === 0 ? 'eager' : 'lazy'} />
 			</div>
 		))
@@ -157,12 +157,20 @@ const features = [
 		font-size: var(--sl-text-sm);
 		line-height: 1.5;
 	}
+	/* On phones the terminal stays readable and scrolls sideways. */
 	.panel {
 		margin-top: 1.5rem;
+		overflow-x: auto;
+		border-radius: 0.5rem;
+	}
+	.panel:focus-visible {
+		outline: 2px solid var(--sl-color-accent);
+		outline-offset: 2px;
 	}
 	.panel img {
 		display: block;
 		width: 100%;
+		min-width: 44rem;
 		height: auto;
 		border-radius: 0.5rem;
 	}

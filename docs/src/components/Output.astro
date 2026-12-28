@@ -8,10 +8,12 @@ interface Props {
 	name: string;
 	/** Optional title above the block. */
 	title?: string;
+	/** Wrap long lines (prose such as findings) instead of scrolling. */
+	wrap?: boolean;
 }
 
 const files = import.meta.glob<string>('../snippets/*.txt', { query: '?raw', import: 'default', eager: true });
-const { name, title } = Astro.props;
+const { name, title, wrap = false } = Astro.props;
 const code = files[`../snippets/${name}.txt`];
 
 if (code === undefined) {
@@ -21,4 +23,4 @@ if (code === undefined) {
 const lang = code.trimStart().startsWith('{') ? 'json' : 'text';
 ---
 
-<Code code={code.trimEnd()} lang={lang} title={title} />
+<Code code={code.trimEnd()} lang={lang} title={title} wrap={wrap} preserveIndent={wrap} />

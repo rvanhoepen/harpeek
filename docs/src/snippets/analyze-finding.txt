@@ -1,0 +1,7 @@
+$ harpeek analyze before.har
+High impact, medium confidence: Potential API waterfall
+  Three API requests appear to execute sequentially, consuming 929 ms collectively.
+  Why: Each request started within 6 ms of the previous one finishing, which suggests it waited for that result. The capture does not record the dependency, so the timing may be a coincidence.
+  Potential impact: Running them concurrently could save up to 505 ms (estimate: the chain minus its longest request).
+  Recommendation: Investigate whether these requests can execute concurrently.
+  Requests: #5, #6, #14

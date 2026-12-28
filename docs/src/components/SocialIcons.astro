@@ -1,17 +1,29 @@
 ---
-// Starlight's social links (GitHub), with the released version before
-// them, linking to that release's notes. The version comes from
-// .release-please-manifest.json (astro.config.mjs).
+// Starlight's social links (GitHub), after a Docs link (the landing page
+// has no sidebar) and the released version, which links to that release's
+// notes. The version comes from .release-please-manifest.json
+// (astro.config.mjs).
 import Default from '@astrojs/starlight/components/SocialIcons.astro';
 
 const version = __HARPEEK_VERSION__;
 const release = `https://github.com/rvanhoepen/harpeek/releases/tag/v${version}`;
 ---
 
+<a class="docs" href="/start/getting-started/">Docs</a>
 <a class="version" href={release} title={`Harpeek ${version}: release notes`}>v{version}</a>
 <Default />
 
 <style>
+	.docs {
+		align-self: center;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+	}
+	.docs:hover {
+		color: var(--sl-color-white);
+	}
 	.version {
 		align-self: center;
 		padding: 0.1em 0.55em;

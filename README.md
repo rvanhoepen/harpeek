@@ -36,7 +36,7 @@ exports from browser DevTools):
   when different cache use makes them unfair.
 - **[Scan](https://harpeek.dev/guides/scanning/)** a capture for what it
   would leak if you shared it: tokens, session cookies, API keys and
-  personal data, named but never printed.
+  personal data, named with their values masked.
 - **[Inspect](https://harpeek.dev/guides/inspector/)** it full screen in
   the terminal: requests, a waterfall, findings and exposures, down to a
   single request.
@@ -59,7 +59,8 @@ bodies. Harpeek runs entirely on your machine and never uploads anything.
 Its reports identify requests by entry number (`#12`) and never include
 URLs, headers, cookies, page titles or bodies; hosts appear only when you
 ask. The inspector shows redacted paths (`/api/users/:id/orders`), and
-`harpeek scan` names what it finds, never the values. Details are in
+`harpeek scan` names what it finds and masks the values (at most the
+first 4 and last 2 characters of a long token). Details are in
 [Privacy](https://harpeek.dev/privacy/).
 
 ## Install
