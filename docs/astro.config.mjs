@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
+import exampleCaptures from './integrations/example-captures.mjs';
 import markdownPages from './integrations/markdown-pages.mjs';
 
 import { readFileSync } from 'node:fs';
@@ -84,15 +85,18 @@ export default defineConfig({
 			customCss: ['./src/styles/brand.css'],
 			components: {
 				Head: './src/components/Head.astro',
+				Hero: './src/components/Hero.astro',
 				Footer: './src/components/Footer.astro',
 				SocialIcons: './src/components/SocialIcons.astro',
 			},
 			lastUpdated: false,
 			// llms.txt and llms-full.txt are written after the build
-			// (integrations/markdown-pages.mjs), so the validator can't see them.
-			plugins: [starlightLinksValidator({ exclude: ['/llms.txt', '/llms-full.txt'] })],
+			// (integrations/markdown-pages.mjs), and the example captures are copied
+			// in (integrations/example-captures.mjs), so the validator can't see them.
+			plugins: [starlightLinksValidator({ exclude: ['/llms.txt', '/llms-full.txt', '/examples/*.har'] })],
 			sidebar,
 		}),
+		exampleCaptures(),
 		markdownPages({
 			site,
 			sidebar,

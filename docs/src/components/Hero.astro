@@ -1,0 +1,31 @@
+---
+// Starlight's hero, with the install card (InstallCard.astro) beside it on
+// wide screens and under its buttons on narrow ones. Only the landing page
+// has a hero.
+import Default from '@astrojs/starlight/components/Hero.astro';
+import InstallCard from './InstallCard.astro';
+---
+
+<div class="landing-hero">
+	<Default />
+	<InstallCard />
+</div>
+
+<style>
+	.landing-hero {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.5rem;
+		padding-bottom: 1.5rem;
+	}
+	@media (min-width: 72rem) {
+		.landing-hero {
+			grid-template-columns: minmax(0, 1fr) 30rem;
+			align-items: center;
+			gap: 2.5rem;
+		}
+		.landing-hero :global(.hero h1) {
+			font-size: clamp(1.75rem, 0.9rem + 1.5vw, 2.25rem);
+		}
+	}
+</style>

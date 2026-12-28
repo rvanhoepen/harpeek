@@ -1130,6 +1130,14 @@ As built:
   `screens:check` and `demo:check` (installs tmux if the runner lacks it), `astro check`,
   `astro build` (link validation), `wrangler deploy --dry-run`, and on
   `main` the real deploy.
+- The landing hero (`Hero.astro`, overriding Starlight's) puts the
+  install card (`InstallCard.astro`: Script, Homebrew and mise tabs, each
+  a command with a copy button) beside the hero on wide screens and under
+  its buttons on narrow ones. The tab panels share one grid cell and the
+  hidden ones keep their space, so switching tabs never moves the page.
+- `integrations/example-captures.mjs` publishes `docs/examples/*.har` at
+  `/examples/*.har` (copied at build, served by the dev server), so
+  Getting started and the README can download them without a clone.
 - The landing page's features are `FeatureTabs.astro`: four cards that
   work as ARIA tabs (click, arrow keys, Home/End) and swap the screenshot
   below them (Issues, compare Overview, Exposure, Requests); a small

@@ -10,7 +10,7 @@ hero:
   tagline: >-
     Harpeek is a fast, local command-line tool for the HAR files your browser exports. Find what slows a page down, compare before and after fairly, and check what a capture would leak before you share it.
     <ul class="badges" aria-label="Highlights">
-    <li>Local-first, nothing uploaded</li>
+    <li>Local-first</li>
     <li>Open source, MIT</li>
     <li>Linux and macOS</li>
     </ul>
@@ -41,24 +41,6 @@ import Output from '../../components/Output.astro';
 ## From capture to verdict
 
 <Workflow />
-
-## Install
-
-On Linux on x86-64 or a Mac with Apple silicon (on Windows,
-[WSL 2 should work](/start/getting-started/#on-windows-with-wsl)):
-
-```sh
-curl -fsSL https://harpeek.dev/install.sh | sh
-```
-
-The script picks the build for your system, checks it against the
-release's checksums and installs `harpeek` into `~/.local/bin`, without
-root. [Read it first](https://github.com/rvanhoepen/harpeek/blob/main/docs/public/install.sh)
-if you like. Or install with
-[Homebrew](/start/getting-started/#install-with-homebrew) or
-[mise](/start/getting-started/#install-with-mise),
-[download a release](/start/getting-started/#download), or
-[build from source](/start/getting-started/#build-from-source).
 
 ## Findings you can act on
 

@@ -120,14 +120,16 @@ installing the compiler.
 
 ## Quick start
 
-The repository has synthetic sample captures in
-[`docs/examples/`](docs/examples):
+Four synthetic captures of a small shop's front page are in
+[`docs/examples/`](docs/examples), and on the website:
 
 ```sh
-./harpeek analyze docs/examples/before.har
-./harpeek compare docs/examples/before.har docs/examples/after.har
-./harpeek scan docs/examples/leaky.har
-./harpeek inspect docs/examples/before.har
+for f in before after warm leaky; do curl -fsSLO "https://harpeek.dev/examples/$f.har"; done
+
+harpeek analyze before.har
+harpeek compare before.har after.har
+harpeek scan leaky.har
+harpeek inspect before.har
 ```
 
 With no arguments in a terminal, `harpeek` opens a launcher that lists the

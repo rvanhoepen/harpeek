@@ -1,0 +1,109 @@
+---
+// The landing page's install card, beside the hero on wide screens and
+// under its buttons on narrow ones (Hero.astro): one tab per way to
+// install, each a command with a copy button.
+import { Code } from 'astro-expressive-code/components';
+import { TabItem, Tabs } from '@astrojs/starlight/components';
+---
+
+<div class="install-card">
+	<p class="heading">Install</p>
+	<Tabs>
+		<TabItem label="Script">
+			<Code code="curl -fsSL https://harpeek.dev/install.sh | sh" lang="sh" frame="none" />
+			<p class="note">
+				Checks the release's checksums and installs into <code>~/.local/bin</code>, without root.{' '}
+				<a href="https://github.com/rvanhoepen/harpeek/blob/main/docs/public/install.sh">Read it first</a>.
+			</p>
+		</TabItem>
+		<TabItem label="Homebrew">
+			<Code code="brew install rvanhoepen/tap/harpeek" lang="sh" frame="none" />
+			<p class="note">From the <a href="https://github.com/rvanhoepen/homebrew-tap">rvanhoepen/tap</a> tap; <code>brew upgrade</code> updates it.</p>
+		</TabItem>
+		<TabItem label="mise">
+			<Code code="mise use -g github:rvanhoepen/harpeek" lang="sh" frame="none" />
+			<p class="note">Installs the latest release from GitHub; <code>mise upgrade</code> updates it.</p>
+		</TabItem>
+	</Tabs>
+	<p class="platforms">
+		Linux on x86-64 and Macs with Apple silicon; Windows through{' '}
+		<a href="/start/getting-started/#on-windows-with-wsl">WSL 2</a>.{' '}
+		<a href="/start/getting-started/">More ways to install</a>
+	</p>
+	<p class="try">
+		<a href="/start/getting-started/#try-it-on-the-example-captures">Try it on the example captures <span aria-hidden="true">→</span></a>
+	</p>
+</div>
+
+<style>
+	.install-card {
+		min-width: 0;
+		padding: 1rem 1.25rem 1.1rem;
+		background: var(--sl-color-black);
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.75rem;
+		box-shadow: 0 8px 30px rgb(0 0 0 / 0.12);
+		text-align: start;
+	}
+	.heading {
+		margin: 0 0 0.25rem;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: var(--sl-color-gray-3);
+	}
+	.note,
+	.platforms {
+		margin: 0.6rem 0 0;
+		font-size: var(--sl-text-xs);
+		line-height: 1.5;
+		color: var(--sl-color-gray-3);
+	}
+	.platforms {
+		margin-top: 0.9rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	.try {
+		margin: 0.5rem 0 0;
+		font-size: var(--sl-text-sm);
+		font-weight: 600;
+	}
+	.try a {
+		text-decoration: none;
+	}
+	.try a:hover {
+		text-decoration: underline;
+	}
+	/* The commands are short enough to show whole. */
+	.install-card :global(.expressive-code) {
+		--ec-codeFontSize: 0.78rem;
+	}
+	/* Room for the copy button, so it never covers the end of a command. */
+	.install-card :global(.ec-line) {
+		padding-inline-end: 2.75rem;
+	}
+	/* All panels share one cell and the hidden ones keep their space, so
+	   the card is as tall as its tallest tab and nothing below it moves
+	   when you switch. */
+	.install-card :global(starlight-tabs) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.install-card :global(starlight-tabs > [role='tabpanel']) {
+		grid-row: 2;
+		grid-column: 1;
+		min-width: 0;
+	}
+	.install-card :global(starlight-tabs > [role='tabpanel'][hidden]) {
+		display: block;
+		visibility: hidden;
+	}
+	.install-card a {
+		color: var(--sl-color-text-accent);
+	}
+	.install-card code {
+		font-size: 0.95em;
+	}
+</style>

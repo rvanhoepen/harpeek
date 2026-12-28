@@ -173,17 +173,22 @@ download it if needed.
 
 </Steps>
 
-## Try it on the sample captures
+## Try it on the example captures
 
-The repository has synthetic captures of a small shop's front page in
-`docs/examples/`: `before.har`, `after.har` (the same page after a few
-fixes), `warm.har` (the fixed page again with a warm cache) and
-`leaky.har` (a login with made-up secrets). Every example on this site
-comes from them.
+Four synthetic captures of a small shop's front page come with Harpeek,
+and every example on this site comes from them:
+[`before.har`](/examples/before.har),
+[`after.har`](/examples/after.har) (the same page after a few fixes),
+[`warm.har`](/examples/warm.har) (the fixed page again with a warm cache)
+and [`leaky.har`](/examples/leaky.har) (a login with made-up secrets).
+Download them into a new folder:
 
 ```sh
-cd docs/examples
+mkdir harpeek-examples && cd harpeek-examples
+for f in before after warm leaky; do curl -fsSLO "https://harpeek.dev/examples/$f.har"; done
 ```
+
+In a clone of the repository they are in `docs/examples/`.
 
 ### Analyze one capture
 
