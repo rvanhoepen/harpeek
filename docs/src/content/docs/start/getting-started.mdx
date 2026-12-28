@@ -62,14 +62,19 @@ Anyway** in System Settings → Privacy & Security.
 
 If `harpeek` isn't found, add `~/.local/bin` to your `PATH`.
 
-GitHub Actions builds each release from the tagged source and signs a
+GitHub Actions builds each release from its release commit on `main` and
+signs a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations).
-With the [GitHub CLI](https://cli.github.com), check that your download
-came from that build:
+With the [GitHub CLI](https://cli.github.com) 2.49.0 or newer (older
+versions, such as the one Ubuntu 24.04 packages, have no `attestation`
+command), check that your download came from that build:
 
 ```sh
 gh attestation verify harpeek-*.tar.gz --repo rvanhoepen/harpeek
 ```
+
+`SHA256SUMS` only shows that a download arrived intact; the attestation
+shows where it came from.
 
 ## Build from source
 
