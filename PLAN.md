@@ -1118,7 +1118,7 @@ As built:
   on `leaky.har`) and the compare's Overview, Endpoints and Issues. The
   tmux, ANSI and SVG code lives in `docs/scripts/terminal.mjs`.
 - `docs/scripts/demo.mjs` records the demo the same way: `sh` (empty
-  environment, `PS1='$ '`, harpeek on PATH) types `analyze --color`,
+  environment, `PS1='$ '`, harpeek on PATH) types `analyze --color` (shown from the scrollback: a screen from the command, then one from Findings),
   `inspect` (Overview, Issues, the next finding, Requests), `compare` and
   `scan` on the examples, capturing a screen after each step. The screens
   become `docs/public/demo.svg`, shown in turn by CSS keyframes (typing is

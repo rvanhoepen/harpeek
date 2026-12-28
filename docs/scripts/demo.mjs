@@ -41,20 +41,26 @@ const gifOut = join(docs, 'public', 'demo.gif');
 const binary = resolve(process.env.HARPEEK ?? join(docs, '..', 'harpeek'));
 const check = process.argv.includes('--check');
 
-const TITLE = 'Harpeek demo: analyze a capture, explore it in the inspector, compare two captures and scan one before sharing it';
+const TITLE = 'Harpeek demo: analyze a capture and read its findings, explore it in the inspector, compare two captures and scan one before sharing it';
 const CURSOR = '#2dd4bf';
 /** Seconds per typed character, and the pause after a command is typed. */
 const TYPE_S = 0.045;
 const TYPED_HOLD_S = 0.5;
 
 /**
- * The script. `run` types a command and presses Enter; `key` presses one
- * key in a full-screen view. `expect` is text the screen must show before
- * it is captured, `hold` how long it stays, in seconds.
+ * The script. `run` types a command and presses Enter (`fullscreen` when
+ * it does not return to the prompt); `key` presses one key, `type` types
+ * text and presses Enter, in a full-screen program. `expect` is text the
+ * screen must show before it is captured, `hold` how long it stays, in
+ * seconds; `quiet` steps are not captured. `scroll` captures the
+ * scrollback instead, one screen starting at each line that begins with
+ * the given text, as if scrolled back up (`hold` then has one per screen).
  */
 const script = [
-	{ run: 'harpeek analyze before.har --color', expect: 'Large uncompressed resource', hold: 4.5 },
-	{ run: 'harpeek inspect before.har', expect: 'Decoded size by type', hold: 2.5 },
+	// Longer than the screen: shown as if scrolled back to the command, then
+	// to the findings.
+	{ run: 'harpeek analyze before.har --color', expect: 'Large uncompressed resource', scroll: ['$ harpeek analyze', 'Findings'], hold: [3.5, 5] },
+	{ run: 'harpeek inspect before.har', fullscreen: true, expect: 'Decoded size by type', hold: 2.5 },
 	{ key: '4', expect: 'Recommendation:', hold: 3 },
 	{ key: 'Down', expect: 'High confidence · Failed requests', hold: 2.5 },
 	{ key: '2', expect: 'Request #1', hold: 3 },
@@ -76,6 +82,18 @@ function settle(text, prompt = false) {
 		last = now;
 	}
 	throw new Error(`screen never showed "${text}"`);
+}
+
+/** One screen of the scrollback, from the last line that begins with `start`. */
+function scrolledTo(start) {
+	const lines = tmux('capture-pane', '-p', '-e', '-N', '-S', '-', '-E', '-', '-t', 'shot').stdout.split('\n');
+	const plain = lines.map((l) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''));
+	let at = -1;
+	plain.forEach((l, i) => {
+		if (l.startsWith(start)) at = i;
+	});
+	if (at < 0) throw new Error(`no line starting with "${start}" in the scrollback`);
+	return lines.slice(at, at + ROWS).join('\n');
 }
 
 function record() {
@@ -104,7 +122,16 @@ function record() {
 				const typed = settle(step.run);
 				frames.push({ screen: typed, typing: step.run, hold: step.run.length * TYPE_S + TYPED_HOLD_S });
 				tmux('send-keys', '-t', 'shot', 'Enter');
-				frames.push({ screen: settle(step.expect, !step.run.includes('inspect')), hold: step.hold });
+				const screen = settle(step.expect, !step.fullscreen);
+				if (step.scroll) {
+					step.scroll.forEach((start, k) => frames.push({ screen: scrolledTo(start), hold: step.hold[k] }));
+				} else {
+					frames.push({ screen, hold: step.hold });
+				}
+			} else if (step.type) {
+				tmux('send-keys', '-t', 'shot', '-l', step.type);
+				tmux('send-keys', '-t', 'shot', 'Enter');
+				frames.push({ screen: settle(step.expect), hold: step.hold });
 			} else {
 				tmux('send-keys', '-t', 'shot', step.key);
 				if (step.quiet) {
