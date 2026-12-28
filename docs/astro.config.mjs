@@ -34,6 +34,7 @@ const sidebar = [
 			{ label: 'The inspector', slug: 'guides/inspector' },
 			{ label: 'Interactive compare', slug: 'guides/interactive-compare' },
 			{ label: 'Reports for PRs and CI', slug: 'guides/reports' },
+			{ label: 'Using with coding agents', slug: 'guides/agents' },
 		],
 	},
 	{

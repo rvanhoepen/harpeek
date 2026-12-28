@@ -1,0 +1,56 @@
+---
+title: Using with coding agents
+description: Let a coding agent run Harpeek on your HAR files instead of reading them, with the Harpeek skill.
+---
+
+A HAR of one page load often runs to several megabytes, because it embeds
+the responses. That is too much for an agent to read well, and it is full
+of tokens, cookies and personal data you shouldn't paste into an AI chat.
+Harpeek reads the capture on your machine and gives the agent a report of
+a few kilobytes instead: findings with their impact, confidence, estimate,
+evidence and a [stable ID](/reference/json/#finding-ids), requests by
+number, and no URLs, headers or bodies.
+
+## Install the skill
+
+The Harpeek skill tells an agent when to use Harpeek, which commands to
+run, how to read the JSON, and what not to do: read the HAR itself, run
+the full-screen commands, or claim a comparison proves a cause. It is one
+file in the [Agent Skills](https://agentskills.io) format,
+[`skills/harpeek/SKILL.md`](https://github.com/rvanhoepen/harpeek/blob/main/skills/harpeek/SKILL.md).
+
+For Claude Code, install it for yourself:
+
+```sh
+mkdir -p ~/.claude/skills/harpeek
+curl -fsSL https://raw.githubusercontent.com/rvanhoepen/harpeek/main/skills/harpeek/SKILL.md \
+  -o ~/.claude/skills/harpeek/SKILL.md
+```
+
+or for one project, in `.claude/skills/harpeek/` instead. Other agents
+that support Agent Skills load the same folder from their own skills
+directory. Agents without skills can be pointed at the file, or at these
+docs as Markdown from [llms.txt](/llms.txt).
+
+Harpeek itself has to be installed too: see
+[Getting started](/start/getting-started/).
+
+## What the agent runs
+
+```sh
+harpeek analyze page.har --format json              # findings and numbers for one capture
+harpeek compare before.har after.har --format json  # the verdict, metrics and finding changes
+harpeek scan page.har --format json                 # what sharing the capture would leak
+```
+
+`harpeek scan` exits with code 3 when it finds a credential, session value
+or personal data, so an agent, or a script, can stop before a HAR is
+attached, uploaded or committed. The [JSON reference](/reference/json/)
+describes every field.
+
+## Things to ask
+
+- "Why is this page slow? The capture is in `~/Downloads/shop.har`."
+- "I saved `before.har` and `after.har` around my change. Did it help?"
+- "Is `support.har` safe to send to the vendor?"
+- "Fix `api_waterfall-7381f96d`."

@@ -1131,6 +1131,12 @@ As built:
   in sidebar order. Asides become quoted notes, the feature tabs a list,
   and links between pages point at the `.md` versions. `Head.astro` adds
   `<link rel="alternate" type="text/markdown">` to each page.
+- Agent skill: `skills/harpeek/SKILL.md` (Agent Skills format) tells an
+  agent to run Harpeek with `--format json` rather than read a HAR, to
+  scan before a HAR leaves the machine, not to run the full-screen
+  commands, and not to claim cause; it explains the JSON. The
+  "Using with coding agents" guide installs it from GitHub. Keep it in
+  step with the commands and the JSON.
 - `Footer.astro` keeps Starlight's footer and adds "© 2026 Ricardo van
   Hoepen · MIT License", matching `LICENSE`.
 - `SocialIcons.astro` puts the released version ("v0.1.0", linking to
