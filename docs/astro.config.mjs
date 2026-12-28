@@ -4,7 +4,16 @@ import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import markdownPages from './integrations/markdown-pages.mjs';
 
+import { readFileSync } from 'node:fs';
+
 const site = 'https://harpeek.dev';
+
+// The released version, shown in the header. release-please writes the
+// manifest only when a release is merged, so unreleased work on main never
+// shows up here.
+const manifest = JSON.parse(readFileSync(new URL('../.release-please-manifest.json', import.meta.url), 'utf8'));
+const version = manifest['.'];
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`unexpected version in .release-please-manifest.json: ${version}`);
 const title = 'Harpeek';
 const description = 'A fast, local CLI for HAR files: analyze, compare and scan browser network captures.';
 
@@ -50,6 +59,7 @@ const sidebar = [
 // third-party scripts. Cloudflare serves dist/ (see wrangler.jsonc).
 export default defineConfig({
 	site,
+	vite: { define: { __HARPEEK_VERSION__: JSON.stringify(version) } },
 	integrations: [
 		starlight({
 			title,
@@ -58,7 +68,11 @@ export default defineConfig({
 			favicon: '/favicon.svg',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/rvanhoepen/harpeek' }],
 			customCss: ['./src/styles/brand.css'],
-			components: { Head: './src/components/Head.astro', Footer: './src/components/Footer.astro' },
+			components: {
+				Head: './src/components/Head.astro',
+				Footer: './src/components/Footer.astro',
+				SocialIcons: './src/components/SocialIcons.astro',
+			},
 			lastUpdated: false,
 			plugins: [starlightLinksValidator()],
 			sidebar,

@@ -1119,6 +1119,12 @@ As built:
   `<link rel="alternate" type="text/markdown">` to each page.
 - `Footer.astro` keeps Starlight's footer and adds "© 2026 Ricardo van
   Hoepen · MIT License", matching `LICENSE`.
+- `SocialIcons.astro` puts the released version ("v0.1.0", linking to
+  its release notes) before the GitHub link in the header (and the
+  mobile menu). `astro.config.mjs` reads it from
+  `.release-please-manifest.json`, which changes only when a release is
+  merged, so unreleased work never shows; `docs.yml` runs on that file
+  so a release redeploys the site.
 - Pages: landing (splash), Getting started, Capturing comparable HARs;
   guides for analyze, compare, scan, the inspector, the interactive compare
   and reports; reference for commands and options, keys, metrics, findings
