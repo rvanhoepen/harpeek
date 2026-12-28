@@ -1,0 +1,23 @@
+namespace harpeek.scan
+
+priv fn found(kind: ExposureKind, location: Location, name: str) -> str {
+    Exposure { severity: .Credential, kind: kind, location: location, name: name.clone() }.place()
+}
+
+test "says what was found and where once" {
+    assert found(.Authorization, .RequestHeader, "Authorization") == "Authorization header"
+    assert found(.Cookie, .RequestHeader, "sid") == "Cookie sid"
+    assert found(.SetCookie, .ResponseHeader, "sid") == "Set-Cookie sid"
+    assert found(.SecretHeader, .RequestHeader, "X-Api-Key") == "Secret header X-Api-Key in the request"
+    assert found(.SecretHeader, .ResponseHeader, "X-Api-Key") == "Secret header X-Api-Key in the response"
+    assert found(.SecretField, .RequestBody, "password") == "Secret field password in the request body"
+    assert found(.SecretField, .Url, "token") == "Secret field token in the URL"
+    assert found(.UrlCredentials, .Url, "") == "Credentials in URL"
+    assert found(.Email, .ResponseBody, "email") == "Email address in the response body · email"
+    assert found(.Jwt, .WebSocket, "") == "JSON Web Token in a WebSocket message"
+}
+
+test "names the place when a header kind turns up elsewhere" {
+    assert found(.Authorization, .ResponseHeader, "Authorization") == "Authorization header in a response header"
+    assert found(.Cookie, .RequestBody, "sid") == "Cookie sid in the request body"
+}

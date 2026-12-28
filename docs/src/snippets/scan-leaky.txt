@@ -14,6 +14,6 @@ Personal    Email address         request body     email               1  #2    
 Personal    Email address         response body    email               1  #3        (16 chars)
 
 Checked 4 requests: URLs, headers, cookies and 3 text bodies and messages.
-Values are never printed: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses.
+Values are masked: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses.
 $ echo $?
 3

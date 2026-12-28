@@ -169,6 +169,18 @@ pub fn Location.label(l: Location) -> str {
     }
 }
 
+/// The location inside a sentence: "in a request header".
+pub fn Location.phrase(l: Location) -> str {
+    match l {
+        .Url => "in the URL",
+        .RequestHeader => "in a request header",
+        .RequestBody => "in the request body",
+        .ResponseHeader => "in a response header",
+        .ResponseBody => "in the response body",
+        .WebSocket => "in a WebSocket message",
+    }
+}
+
 pub fn Location.key(l: Location) -> str {
     match l {
         .Url => "url",
@@ -206,6 +218,29 @@ pub struct Exposure {
     /// Each distinct value per entry, at most VALUES_KEPT; empty unless
     /// values were kept. Never written by any report.
     pub values: Vec<FoundValue> = [],
+}
+
+/// What was found and where, as a phrase that says each thing once:
+/// "Authorization header", "Cookie sid", "Secret field password in the
+/// request body", "Email address in the response body · email". The name
+/// is untrusted capture text.
+pub fn Exposure.place(e: Exposure) -> str {
+    let kind = e.kind.label()
+    let named = if e.name.is_empty() { kind } else { "$kind ${e.name}" }
+
+    match e.kind {
+        .Authorization => if e.location == .RequestHeader { kind.clone() } else { "$kind ${e.location.phrase()}" },
+        .Cookie => if e.location == .RequestHeader { named.clone() } else { "$named ${e.location.phrase()}" },
+        .SetCookie => if e.location == .ResponseHeader { named.clone() } else { "$named ${e.location.phrase()}" },
+        .SecretHeader => match e.location {
+            .RequestHeader => "$named in the request",
+            .ResponseHeader => "$named in the response",
+            _ => "$named ${e.location.phrase()}",
+        },
+        .SecretField => "$named ${e.location.phrase()}",
+        .UrlCredentials => kind.clone(),
+        _ => if e.name.is_empty() { "$kind ${e.location.phrase()}" } else { "$kind ${e.location.phrase()} · ${e.name}" },
+    }
 }
 
 /// Values kept per exposure when values are kept.

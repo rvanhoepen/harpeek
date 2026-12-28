@@ -59,7 +59,7 @@ priv fn scan_rows(r: harpeek.scan.ScanReport) -> Vec<Vec<str>> {
     ] for e in r.exposures]
 }
 
-priv const SCAN_FOOTNOTE: str = "Values are never printed: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses."
+priv const SCAN_FOOTNOTE: str = "Values are masked: examples show at most the first 4 and last 2 characters of a token, and only the length of passwords and addresses."
 
 /// Credential red, Session bold yellow, Personal yellow, Low dim.
 priv fn severity_style(s: harpeek.scan.Severity) -> harpeek.fmt.Style {

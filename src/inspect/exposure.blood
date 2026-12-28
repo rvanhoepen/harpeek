@@ -100,9 +100,7 @@ priv fn exposure_texts(e: harpeek.scan.Exposure) -> Vec<str> {
 }
 
 priv fn exposure_title(e: harpeek.scan.Exposure) -> str {
-    let place = "${e.kind.label()} in ${e.location.label()}"
-
-    if e.name.is_empty() { "${e.severity.label()} · $place" } else { "${e.severity.label()} · $place · ${e.name}" }
+    "${e.severity.label()} · ${e.place()}"
 }
 
 @derive(Copy)

@@ -171,7 +171,7 @@ priv fn exposure_lines(mut lines: Vec<Line>, entry: u64, exposures: Vec<harpeek.
     lines.push(toned(if values { "Exposures  values shown" } else { "Exposures  V shows values" }, .Heading))
 
     for e in found {
-        let place = if e.name.is_empty() { "${e.kind.label()} · ${e.location.label()}" } else { "${e.kind.label()} · ${e.location.label()} · ${e.name}" }
+        let place = e.place()
 
         lines.push(Line {
             spans: [

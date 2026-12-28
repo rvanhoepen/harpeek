@@ -27,7 +27,7 @@ test "writes the verdict, table and coverage as text" {
     assert out.contains("Severity    Found")
     assert out.contains("Authorization header")
     assert out.contains("Checked 4 requests: URLs, headers, cookies and 4 text bodies and messages; 1 binary body skipped.")
-    assert out.contains("Values are never printed")
+    assert out.contains("Values are masked")
 }
 
 test "never calls a clean capture safe" {

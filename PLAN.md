@@ -566,7 +566,8 @@ Output (`render/scan.blood`): a verdict ("Not safe to share as it is: 7
 credentials, 2 session values and 2 personal data items." plus low-risk
 values; never "safe": "Nothing found in the places Harpeek checks.
 Review before sharing."), a table (Severity, Found, Where, Name, Values,
-Requests, Example), what was checked and a footnote. Markdown uses a
+Requests, Example), what was checked and a footnote ("Values are masked:
+examples show at most the first 4 and last 2 characters…"). Markdown uses a
 CAUTION or NOTE alert; JSON (kind "scan") has `exposed`, `verdict`,
 `counts` per severity, `checked` and `exposures` (`severity`, `kind`,
 `location`, `name` or null, `values`, `occurrences`, `requests`,
@@ -581,7 +582,10 @@ The inspector's Exposure view (`inspect/exposure.blood`, tab 5) shows the
 same scan: `main.inspectable` reads the file once, builds the report and
 scans the same text into `State.scan`. The verdict line, then a list
 (Severity in its tone, Found, Where, Name, Values, Requests), then a panel
-sized for the tallest exposure: "Severity · Kind in location · name", what
+sized for the tallest exposure: "Severity · place" (`Exposure.place`,
+which says each thing once: "Authorization header", "Cookie sid", "Secret
+field password in the request body", "Email address in the response body ·
+email"), what
 the severity means and what to do (revoke keys; log out for cookies;
 remove personal data), "N values, seen M times · Example: preview", and the
 exposure's requests (←/→ pick, Enter opens it in Requests, as in Issues).
@@ -590,7 +594,7 @@ Values found by format inside a named field (JSON key, parameter,
 header) carry that field's name; values in free text have none.
 
 A request's details pane lists its exposures under "Exposures" (after
-Page, before Timing): severity, "kind · location · name" and the masked
+Page, before Timing): severity, the same place and the masked
 example. `V` (any view, not while typing a filter) shows the values
 themselves on screen until pressed again: in the details (up to 3 per
 exposure, "+N more values") and as a "Value" line in the Exposure panel

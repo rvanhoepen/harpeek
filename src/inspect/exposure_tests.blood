@@ -60,7 +60,7 @@ test "explains the selected exposure in the panel" {
 
     let app = frame(s, 120, 34)
 
-    assert app.contains("Credential · Authorization header in request header · Authorization")
+    assert app.contains("Credential · Authorization header")
     assert app.contains("Lets someone act as the user or the service until it is revoked.")
     assert app.contains("Example: (86 chars)")
     assert app.contains("#1")
@@ -120,7 +120,7 @@ test "lists a request's exposures in its details, masked" {
     let app = frame(s, 160, 60)
 
     assert app.contains("Exposures  V shows values")
-    assert app.contains("Authorization header · request header")
+    assert app.contains("Authorization header")
     assert app.contains("(86 chars)")
 
     for secret in harpeek.scan.secrets() {

@@ -93,7 +93,7 @@
 <text x="440.4" y="223.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">email</text>
 <text x="910.8" y="223.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1</text>
 <text x="936.0" y="223.5" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#9a9fa6">1 request</text>
-<text x="28.8" y="493.5" textLength="562.8" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Credential · Authorization header in request header · authorization</text>
+<text x="28.8" y="493.5" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7" font-weight="bold">Credential · Authorization header</text>
 <text x="28.8" y="529.5" textLength="924.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">Lets someone act as the user or the service until it is revoked. Remove it from the file, or revoke it, before</text>
 <text x="28.8" y="547.5" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">sharing.</text>
 <text x="28.8" y="565.5" textLength="336.0" lengthAdjust="spacingAndGlyphs" fill="#dee2e7">1 value, seen once · Example: (90 chars)</text>
