@@ -3,4 +3,4 @@ namespace harpeek
 /// Harpeek's version, printed by `harpeek --version`. release-please
 /// updates it with the version in package.blood (see
 /// release-please-config.json); don't edit it by hand.
-pub const VERSION: str = "0.1.0" // x-release-please-version
+pub const VERSION: str = "0.1.1" // x-release-please-version

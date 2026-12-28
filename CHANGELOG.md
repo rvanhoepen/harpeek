@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.1](https://github.com/rvanhoepen/harpeek/compare/v0.1.0...v0.1.1) (2026-12-28)
+
+
+### Features
+
+* give each finding a stable ID ([599728f](https://github.com/rvanhoepen/harpeek/commit/599728fe894453db659502359dff20a05eb2a975))
+
+
+### Bug Fixes
+
+* name each exposure's place once and say scan values are masked ([c18dce8](https://github.com/rvanhoepen/harpeek/commit/c18dce8119fa05931e792ed21789c84ec5c59979))
+* read Playwright HARs with requests that got no response ([7284768](https://github.com/rvanhoepen/harpeek/commit/72847683bb4d7d517aecaa1f7c2e0e9e01dce543))
+
+
+### Miscellaneous Chores
+
+* release 0.1.1 with finding IDs ([63ef5b4](https://github.com/rvanhoepen/harpeek/commit/63ef5b4518755bf4a3a5c2bb6c849550f4855413))
+
 ## 0.1.0 (2026-12-28)
 
 
