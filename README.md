@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/rvanhoepen/harpeek.svg)](https://bloodpkg.org/pkg/rvanhoepen/harpeek/)
+
 <p align="center">
   <img src="assets/harpeek-mark.svg" width="96" height="96" alt="Harpeek mark">
 </p>
